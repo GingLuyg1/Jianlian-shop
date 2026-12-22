@@ -82,7 +82,15 @@ export function isAppleGiftCardProduct(product: AppleGiftCardDetailProduct | nul
 
   if (id.startsWith("gift-apple-") || slug.startsWith("gift-apple-")) return true;
   if (catId === APPLE_GIFT_CARD_CATEGORY_ID || catSlug === "apple-gift-card") return true;
-  if (/^bitrefill-(?:itunes|apple|app-store)/i.test(slug) || /^bitrefill-(?:itunes|apple|app-store)/i.test(id)) return true;
+  if (
+    /^(?:bitrefill-)?(?:itunes|app-store)(?:-|$)/i.test(slug) ||
+    /^(?:bitrefill-)?(?:itunes|app-store)(?:-|$)/i.test(id) ||
+    (/^bitrefill-apple/i.test(slug) && !/apple-id/i.test(slug)) ||
+    (/^bitrefill-apple/i.test(id) && !/apple-id/i.test(id)) ||
+    (!/apple-id/i.test(slug) &&
+      !/apple\s*id|苹果\s*id|账号/i.test(name) &&
+      /^apple-(?:gift|card|store|us|usa|jp|japan|hk|hong-kong|uk|gb|united-kingdom|tr|turkey|in|india|ca|canada|au|australia|de|germany|fr|france|es|spain|it|italy|nl|netherlands|br|brazil|mx|mexico|sg|singapore|tw|taiwan|kr|korea|indonesia|my|malaysia|th|thailand|vn|vietnam|pl|poland|ch|switzerland|at|be|ie|pt|dk|no|se|fi|cz|hu|ro|za|ae|sa|nz)(?:-|$)/i.test(slug))
+  ) return true;
   if (/^(?:itunes|apple|app-store)/i.test(spid)) return true;
   if (
     /礼品卡|gift\s*card/i.test(name) &&
@@ -112,8 +120,8 @@ export function resolveSimTopupCarrier(product: SimTopupDetailProduct): SimTopup
 
   if (/giff\s*-?\s*gaff/.test(combined)) return "giffgaff-uk";
   if (/vodafone/.test(combined)) return "vodafone-uk";
-  if (/(bitrefill-ee-|\bee\b|ee\s*英国)/.test(combined)) return "ee-uk";
-  if (/(bitrefill-3-pin|\bthree\b|three\s*\(3\))/.test(combined)) return "three-uk";
+  if (/(bitrefill-ee-|(?:^|\s)ee-|\bee\b|\bee\s*英国)/.test(combined)) return "ee-uk";
+  if (/(bitrefill-3-pin|(?:^|\s)3-pin|\bthree\b|three\s*\(3\))/.test(combined)) return "three-uk";
   if (/lebara/.test(combined)) return "lebara-uk";
   if (/lyca/.test(combined)) {
     return /(usa|美国|\bus\b)/.test(combined) ? "lyca-us" : "lyca-uk";
@@ -220,6 +228,7 @@ export function resolveGiftCardBrand(
 
   const catPath = String(product.metadata?.category_path ?? "").toLowerCase();
   const looksLikeGiftCard =
+    product.category === "gift-cards" ||
     slug.startsWith("bitrefill-") ||
     id.startsWith("bitrefill-") ||
     Boolean(spid) ||

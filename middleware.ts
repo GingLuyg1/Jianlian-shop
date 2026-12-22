@@ -12,6 +12,7 @@ import {
   resolveServerMfaAssuranceLevel,
 } from "@/lib/auth/admin-security-policy.mjs";
 import { getSafeInternalRedirect } from "@/lib/auth/redirect";
+import { resolveLegacyProductPathRedirect } from "@/lib/products/public-slug.mjs";
 
 function isBlockedProbePath(pathname: string) {
   const lower = pathname.toLowerCase();
@@ -168,6 +169,18 @@ export async function middleware(request: NextRequest) {
   const isAdminPage = isAdminPagePath(normalizedPathname);
 
   if (normalizedPathname.startsWith("/api/") && !isAdminApi) return NextResponse.next();
+
+  // Permanent 301 redirect for legacy upstream-prefixed product URLs (e.g. /products/bitrefill-*
+  // or /products/temp-phone-5sim-service) to clean white-label public slugs.
+  // Runs AFTER Host isolation and static-asset checks so admin isolation is never bypassed.
+  const legacyProductRedirect = resolveLegacyProductPathRedirect(
+    normalizedPathname,
+    request.nextUrl.search
+  );
+  if (legacyProductRedirect) {
+    const targetUrl = new URL(legacyProductRedirect.destinationPath, getPublicOrigin(request));
+    return NextResponse.redirect(targetUrl, 301);
+  }
 
   const forwardedHeaders = buildForwardedHeaders(request, normalizedPathname || pathname);
   let response = NextResponse.next({ request: { headers: forwardedHeaders } });

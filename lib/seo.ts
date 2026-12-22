@@ -27,6 +27,12 @@ import {
   filterEffectivelyVisibleProducts,
   isProductEffectivelyVisible,
 } from "@/lib/catalog/effective-category-visibility.mjs";
+import {
+  getDbProductSlugCandidates,
+  pickPreferredProductRowBySlugCandidates,
+  toPublicMerchantSku,
+  toPublicProductSlug,
+} from "@/lib/products/public-slug.mjs";
 
 export const SITE_URL = "https://www.jianlian.shop";
 export const SITE_NAME = "Jianlian Shop";
@@ -229,22 +235,34 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         cleanId
       );
+    const slugCandidates = isUuid ? [] : getDbProductSlugCandidates(cleanId);
     let data: unknown = null;
     let lastError: unknown = null;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const query = supabase
+      const baseQuery = supabase
         .from("products")
-        .select("id,name,slug,short_description,description,image_url,price,original_price,stock,has_skus,delivery_type,metadata,status,updated_at,category_id")
-        .limit(1);
-      const res = isUuid
-        ? await query.eq("id", cleanId).maybeSingle()
-        : await query.eq("slug", cleanId).maybeSingle();
-      if (!res.error) {
-        data = res.data;
-        lastError = null;
-        break;
+        .select("id,name,slug,short_description,description,image_url,price,original_price,stock,has_skus,delivery_type,metadata,status,updated_at,category_id");
+      if (isUuid) {
+        const res = await baseQuery.eq("id", cleanId).limit(1).maybeSingle();
+        if (!res.error) {
+          data = res.data;
+          lastError = null;
+          break;
+        }
+        lastError = res.error;
+      } else {
+        const res =
+          slugCandidates.length > 1
+            ? await baseQuery.in("slug", slugCandidates).limit(slugCandidates.length)
+            : await baseQuery.eq("slug", slugCandidates[0] ?? cleanId).limit(1);
+        if (!res.error) {
+          const rows = Array.isArray(res.data) ? (res.data as Array<{ slug?: string | null }>) : [];
+          data = pickPreferredProductRowBySlugCandidates(rows, slugCandidates);
+          lastError = null;
+          break;
+        }
+        lastError = res.error;
       }
-      lastError = res.error;
       if (attempt === 0) {
         await new Promise((resolve) => setTimeout(resolve, 150));
       }
@@ -528,19 +546,8 @@ export function normalizeMerchantProductName(rawName: string | null | undefined,
   return `${trimmed || result.trim()}…`;
 }
 
-const MERCHANT_SKU_MAX_LENGTH = 50;
-
 export function normalizeMerchantSku(slugOrId: string | null | undefined, fallbackId: string): string {
-  const raw = String(slugOrId || fallbackId || "").trim();
-  if (raw.length <= MERCHANT_SKU_MAX_LENGTH) return raw;
-  // Deterministic 50-char SKU (Google Merchant Center structured data caps sku at 50 chars)
-  let hash = 2166136261;
-  for (let i = 0; i < raw.length; i += 1) {
-    hash ^= raw.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const suffix = (hash >>> 0).toString(36).padStart(7, "0").slice(0, 7);
-  return `${raw.slice(0, MERCHANT_SKU_MAX_LENGTH - 8)}-${suffix}`;
+  return toPublicMerchantSku(slugOrId, fallbackId);
 }
 
 export function productJsonLd(
@@ -560,7 +567,8 @@ export function productJsonLd(
           ? "https://schema.org/OutOfStock"
           : "https://schema.org/InStock";
   const pathPrefix = locale === "en" ? "/en" : "";
-  const path = `${pathPrefix}/products/${product.slug || product.id}`;
+  const publicSlug = toPublicProductSlug(product.slug) || product.id;
+  const path = `${pathPrefix}/products/${publicSlug}`;
   const now = new Date();
   const nextYear = new Date(now);
   nextYear.setFullYear(nextYear.getFullYear() + 1);
@@ -573,7 +581,7 @@ export function productJsonLd(
   const isPhysicalShipping = product.delivery_type === "shipping";
   const servedRegions = ["HK", "US", "SG", "JP", "GB"];
   const rawName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
-  const safeProductName = normalizeMerchantProductName(rawName, product.slug || product.id);
+  const safeProductName = normalizeMerchantProductName(rawName, publicSlug);
   const safeDescription =
     locale === "en"
       ? buildEnglishProductSeoDescription({
@@ -685,11 +693,12 @@ export function productBreadcrumbJsonLd(
     });
   }
   const rawName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
+  const publicSlug = toPublicProductSlug(product.slug) || product.id;
   items.push({
     "@type": "ListItem",
     position: items.length + 1,
-    name: normalizeMerchantProductName(rawName, product.slug || product.id),
-    item: absoluteUrl(`${prefix}/products/${product.slug || product.id}`),
+    name: normalizeMerchantProductName(rawName, publicSlug),
+    item: absoluteUrl(`${prefix}/products/${publicSlug}`),
   });
   return {
     "@context": "https://schema.org",

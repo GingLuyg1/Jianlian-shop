@@ -12,6 +12,7 @@ import {
   prewarmStorefrontCategoryIcons,
 } from "@/lib/catalog/storefront-icon-preloader";
 import { checkoutHref } from "@/lib/products/checkout-navigation";
+import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
 import {
   ArrowUpDown,
@@ -2330,7 +2331,8 @@ function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: st
       ? `${currencySymbol}${minPrice.toFixed(2)} ~ ${currencySymbol}${maxPrice.toFixed(2)}`
       : `${currencySymbol}${product.price.toFixed(2)}`;
 
-  const productDetailHref = `/products/${encodeURIComponent(product.slug || product.id)}`;
+  const publicTargetSlugOrId = toPublicProductSlug(product.slug) || product.id;
+  const productDetailHref = `/products/${encodeURIComponent(publicTargetSlugOrId)}`;
 
   return (
     <a
@@ -2339,7 +2341,7 @@ function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: st
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
         event.preventDefault();
-        const href = checkoutHref(product.slug || product.id, typeof window !== "undefined" ? window.location.pathname + window.location.search : "");
+        const href = checkoutHref(publicTargetSlugOrId, typeof window !== "undefined" ? window.location.pathname + window.location.search : "");
         safeNavigate(router, href);
       }}
       className={cn(compactProductRowClassName, selectionMotion.item, catalogMotion.card, "group block")}
@@ -2463,7 +2465,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
     rememberProductCardPreview(product);
   };
 
-  const targetSlugOrId = product.slug || product.id;
+  const targetSlugOrId = toPublicProductSlug(product.slug) || product.id;
   const productDetailHref = `/products/${encodeURIComponent(targetSlugOrId)}`;
 
   const handleCardClick = (event: React.MouseEvent<HTMLAnchorElement>) => {

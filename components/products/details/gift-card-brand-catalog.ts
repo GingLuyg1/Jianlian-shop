@@ -164,6 +164,7 @@ export function resolveGiftCardBrand(
   // Avoid catching digital accounts (e.g. Steam account or Twitch account under digital-accounts)
   const catPath = String(product.metadata?.category_path ?? "").toLowerCase();
   const looksLikeGiftCard =
+    product.category === "gift-cards" ||
     slug.startsWith("bitrefill-") ||
     id.startsWith("bitrefill-") ||
     Boolean(spid) ||

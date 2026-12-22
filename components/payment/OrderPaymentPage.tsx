@@ -199,7 +199,9 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   );
   const isTempPhoneOrder = Boolean(
     productSlug === "temp-phone-5sim-service" ||
+      productSlug === "global-sms-verification" ||
       String(firstSnapshot?.slug ?? "") === "temp-phone-5sim-service" ||
+      String(firstSnapshot?.slug ?? "") === "global-sms-verification" ||
       String(firstSupplierBinding?.supplier ?? "").trim() === "fivesim"
   );
   const apiOtpWorkbenchHref = order?.order_no

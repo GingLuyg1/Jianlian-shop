@@ -16,7 +16,7 @@ test("Product detail layout SSR-hydrates initial product, redirects UUID & hidde
   const seo = readRepoFile("lib/seo.ts");
 
   assert.match(layout, /InitialProductProvider/);
-  assert.match(layout, /permanentRedirect\(`\$\{prefix\}\/products\/\$\{encodeURIComponent\(product\.slug\)\}`\)/);
+  assert.match(layout, /permanentRedirect\(`\$\{prefix\}\/products\/\$\{encodeURIComponent\(canonicalPublicSlug\)\}`\)/);
   assert.match(layout, /const zhPath =\s*`\/products\/\$\{encodeURIComponent\(canonicalSlug\)\}`/);
   assert.match(layout, /resolveHiddenCatalogProductRedirect/);
   assert.match(layout, /const noIndex = isSoldOut;/);

@@ -290,7 +290,7 @@ export function CheckoutDialogs({
         onOpenChange={(open) => setBitrefillBulkDialogOpen?.(open)}
       >
         <DialogContent
-          data-testid="bitrefill-bulk-order-dialog"
+          data-testid="giftcard-bulk-order-dialog"
           overlayClassName="z-[94]"
           className="z-[95] max-w-[420px] rounded-2xl border border-amber-200/80 bg-[#fffdf9] p-6 shadow-xl"
         >

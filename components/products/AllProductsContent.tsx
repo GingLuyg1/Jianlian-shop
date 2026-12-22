@@ -21,6 +21,7 @@ import {
   storefrontCategoryPaths,
 } from "@/lib/catalog/visible-storefront-category-routes";
 import { checkoutHref } from "@/lib/products/checkout-navigation";
+import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 import { formatStorefrontProductName, resolveProductCardDescription } from "@/lib/products/sim-brand-presentation";
 import { prewarmSimCarrierIcons, prewarmStorefrontCategoryIcons } from "@/lib/catalog/storefront-icon-preloader";
 import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
@@ -181,7 +182,7 @@ function isGiftCardProductRow(product: Product) {
 
 function inferProductCategoryFromRow(row: { category_path?: string | null; slug?: string | null; name?: string | null }): ProductCategory {
   const text = `${row.category_path ?? ""} ${row.slug ?? ""} ${row.name ?? ""}`.toLowerCase();
-  if (/礼品卡|充值卡|gift-?card|recharge-?card|bitrefill-.*(apple|google-play|steam|netflix|playstation|psn|xbox|nintendo|amazon|airbnb|minecraft|blizzard|twitch)/i.test(text)) {
+  if (/礼品卡|充值卡|gift-?card|recharge-?card|(?:^|[\s-])(?:bitrefill-)?(?:google-play|steam|netflix|playstation|psn|xbox|nintendo|amazon|airbnb|minecraft|blizzard|twitch|itunes|app-store)/i.test(text)) {
     return "gift-cards";
   }
   if (/ai\s*会员|chatgpt|claude|gemini|grok|cursor|midjourney/i.test(text)) {
@@ -585,7 +586,7 @@ export default function AllProductsContent({
 
   const handleOpenProduct = (product: Product) => {
     rememberProductCardPreview(product);
-    const slugOrId = product.slug || product.id;
+    const slugOrId = toPublicProductSlug(product.slug) || product.id;
     setQuickCheckoutProduct(slugOrId);
     if (typeof window !== "undefined") {
       try {
@@ -1064,10 +1065,11 @@ export default function AllProductsContent({
                 const cleanDesc = stripProductSubcategoryPrefix(resolveProductCardDescription(product));
                 const imageSrc = resolveProductImageSrc(product.imageUrl, product);
                 const displayName = formatStorefrontProductName(product.name, product);
-                const slugOrId =
+                const rawSlugOrId =
                   (typeof product.slug === "string" && product.slug.trim()) ||
                   (typeof product.metadata?.slug === "string" && product.metadata.slug.trim()) ||
                   product.id;
+                const slugOrId = toPublicProductSlug(rawSlugOrId) || product.id;
                 const productDetailHref = `/products/${encodeURIComponent(slugOrId)}`;
                 const handleProductAnchorClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {

@@ -47,6 +47,7 @@ import {
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
 import { getPublicStockDisplay, resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
+import { toPublicMerchantSku } from "@/lib/products/public-slug.mjs";
 import { usePublicSettings } from "@/components/settings/SettingsProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -657,7 +658,7 @@ function ProductDetailSsrFallback() {
   const categoryPath = summary?.categoryPath || getCategoryPath(initialSeo.categories, product.category_id ?? null);
   const displayPrice = summary?.priceText || formatPrice("¥", product.price);
   const displayDescription = summary?.description || product.description || "";
-  const skuCode = product.slug || product.id;
+  const skuCode = toPublicMerchantSku(product.slug, product.id);
   const stock = Number(product.stock ?? 0);
   const soldOut = product.status === "sold_out" || stock <= 0;
   const fallbackDeliveryCopy = resolvePublicDeliveryCopy({

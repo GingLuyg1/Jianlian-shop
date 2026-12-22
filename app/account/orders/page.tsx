@@ -35,6 +35,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Bep20OrderPaymentSummary } from "@/components/account/orders/Bep20OrderPaymentSummary";
 import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
 import { GiftCardDeliveryView } from "@/components/orders/GiftCardDeliveryView";
+import { WhiteLabelReceiptButton } from "@/components/orders/WhiteLabelReceiptModal";
 import { SecureOrderDelivery } from "@/components/account/orders/SecureOrderDelivery";
 import {
   extractFaceValueParts,
@@ -98,13 +99,19 @@ type GuestLookupOrder = {
   orderNo: string;
   status: string;
   paymentStatus: string;
+  paymentMethod?: string | null;
   deliveryStatus: string;
+  subtotal?: number;
+  discountAmount?: number;
+  refundedAmount?: number;
   totalAmount: number;
   currency: string;
+  paidAt?: string | null;
   createdAt: string;
   updatedAt: string;
   items: Array<{
     productName: string;
+    productSlug?: string | null;
     skuTitle: string | null;
     skuCode: string | null;
     quantity: number;
@@ -1453,7 +1460,12 @@ function MyOrdersContent() {
 
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[#EAD8C8]/75 pt-3 text-xs text-[#7A685B]">
                   <span>最近更新：{formatDate(tokenOrder.updatedAt)}</span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <WhiteLabelReceiptButton
+                      order={tokenOrder}
+                      label="英文电子收据"
+                      className="h-8 rounded-full border-orange-200/90 bg-white/90 text-xs font-semibold text-[#9a3412] hover:bg-orange-50"
+                    />
                     <Button type="button" variant="outline" size="sm" className="h-8 rounded-full border-transparent bg-white/85 text-xs hover:border-[#dfbe9e]" onClick={openPublicSupport}>
                       <Headphones className="mr-1.5 h-3.5 w-3.5 text-[#D96325]" />
                       联系客服
@@ -2502,6 +2514,11 @@ function GuestOrderDetailModal({
               )}
 
               <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <WhiteLabelReceiptButton
+                  order={order}
+                  label="英文电子收据 / Receipt"
+                  className="border-orange-200/90 bg-white text-xs font-semibold text-[#9a3412] hover:bg-orange-50"
+                />
                 <Button type="button" variant="outline" size="sm" onClick={openPublicSupport}>
                   <Headphones className="mr-1.5 h-4 w-4" />
                   联系在线客服
@@ -2593,6 +2610,11 @@ function UserOrderDrawer({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            <WhiteLabelReceiptButton
+              order={order}
+              label="英文收据"
+              className="h-8 rounded-xl border-orange-200/80 bg-white/85 px-2.5 text-xs font-semibold text-[#9a3412] hover:bg-orange-50"
+            />
             <Button
               variant="outline"
               size="sm"

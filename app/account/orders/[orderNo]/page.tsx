@@ -10,6 +10,7 @@ import styles from "@/components/account/orders/OrdersGlass.module.css";
 
 import { Bep20OrderPaymentSummary } from "@/components/account/orders/Bep20OrderPaymentSummary";
 import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
+import { WhiteLabelReceiptButton } from "@/components/orders/WhiteLabelReceiptModal";
 import { SecureOrderDelivery } from "@/components/account/orders/SecureOrderDelivery";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -298,6 +299,11 @@ export default function AccountOrderDetailPage() {
                       {paymentNotice}
                     </div>
                   ) : null}
+                  <WhiteLabelReceiptButton
+                    order={order}
+                    label="英文电子收据 / Receipt"
+                    className="h-10 w-full rounded-full border-[#E6D3C1] bg-white/85 font-semibold text-[#9a3412] hover:bg-orange-50"
+                  />
                   <Button asChild variant="outline" className="h-10 w-full rounded-full border-[#E6D3C1] bg-white/85 font-semibold text-[#3D2E24] hover:bg-white">
                     <Link href="/account/orders">查看我的订单</Link>
                   </Button>

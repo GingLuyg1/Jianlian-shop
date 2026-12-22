@@ -19,6 +19,12 @@ import {
   BITREFILL_MAX_ORDER_QUANTITY,
   isBitrefillMetadata,
 } from "@/lib/providers/bitrefill/daily-spend-cap.mjs";
+import {
+  getDbProductSlugCandidates,
+  pickPreferredProductRowBySlugCandidates,
+  sanitizePublicSkuCode,
+  toPublicProductSlug,
+} from "@/lib/products/public-slug.mjs";
 
 const PRODUCT_SELECT =
   "id,category_id,name,slug,short_description,description,image_url,price,original_price,stock,has_skus,delivery_type,status,sort_order,created_at,updated_at";
@@ -108,21 +114,47 @@ export async function GET(
     };
     const resolvedIdentifier = SLUG_ALIASES[identifier.toLowerCase()] || identifier;
     const isUuid = UUID_RE.test(resolvedIdentifier);
-    const queryProduct = (field: "id" | "slug", value = resolvedIdentifier) =>
+    const queryProductById = (value = resolvedIdentifier) =>
       supabase
         .from("products")
         .select(PRODUCT_SELECT)
-        .eq(field, value)
+        .eq("id", value)
         .in("status", VISIBLE_PRODUCT_STATUSES)
         .limit(1)
         .maybeSingle();
 
+    const queryProductBySlugCandidates = async (slugValue: string) => {
+      const candidates = getDbProductSlugCandidates(slugValue);
+      if (candidates.length === 0) return { data: null, error: null };
+      if (candidates.length === 1) {
+        return supabase
+          .from("products")
+          .select(PRODUCT_SELECT)
+          .eq("slug", candidates[0])
+          .in("status", VISIBLE_PRODUCT_STATUSES)
+          .limit(1)
+          .maybeSingle();
+      }
+      const res = await supabase
+        .from("products")
+        .select(PRODUCT_SELECT)
+        .in("slug", candidates)
+        .in("status", VISIBLE_PRODUCT_STATUSES)
+        .limit(candidates.length);
+      if (res.error) return { data: null, error: res.error };
+      const rows = Array.isArray(res.data) ? (res.data as Array<{ slug?: string | null }>) : [];
+      return {
+        data: pickPreferredProductRowBySlugCandidates(rows, candidates),
+        error: null,
+      };
+    };
+
     let { data: productData, error: productError } = isUuid
-      ? await queryProduct("id")
-      : await queryProduct("slug");
+      ? await queryProductById()
+      : await queryProductBySlugCandidates(resolvedIdentifier);
 
     if (!productError && !productData && resolvedIdentifier !== identifier) {
-      const fallbackOriginal = await queryProduct("slug", identifier);
+      const fallbackOriginal = await queryProductBySlugCandidates(identifier);
       if (fallbackOriginal.data) {
         productData = fallbackOriginal.data;
         productError = fallbackOriginal.error;
@@ -130,7 +162,7 @@ export async function GET(
     }
 
     if (!productError && !productData && isUuid) {
-      const fallback = await queryProduct("slug");
+      const fallback = await queryProductBySlugCandidates(resolvedIdentifier);
       productData = fallback.data;
       productError = fallback.error;
     }
@@ -184,7 +216,9 @@ export async function GET(
       return jsonError(404, "PRODUCT_NOT_FOUND", "商品不存在", requestId);
     }
 
+    const rawDbProductSlug = String((productData as Record<string, unknown>).slug ?? "");
     const product = normalizePublicProduct(productData as Record<string, unknown>);
+    product.slug = toPublicProductSlug(rawDbProductSlug) || product.id;
     const service = getSupabaseServiceRoleClient();
     const skuReadPromise = supabase
       .from("product_skus")
@@ -287,7 +321,13 @@ export async function GET(
     if (rawSkuError && !isOptionalSkuSchemaError(rawSkuError)) {
       skuError = "SKU query failed";
     } else if (!rawSkuError) {
-      skus = ((skuData ?? []) as Array<Record<string, unknown>>).map(normalizePublicSku);
+      skus = ((skuData ?? []) as Array<Record<string, unknown>>).map((row) => {
+        const normalized = normalizePublicSku(row);
+        return {
+          ...normalized,
+          sku_code: sanitizePublicSkuCode(normalized.sku_code),
+        };
+      });
     }
 
     if (enrichment) {
@@ -310,7 +350,7 @@ export async function GET(
                 return computed;
               })();
         product.sales_count = boost + paidQty;
-        const productIsBitrefill = isBitrefillMetadata(meta, product.slug);
+        const productIsBitrefill = isBitrefillMetadata(meta, rawDbProductSlug);
         const bitrefillSkuIds = new Set<string>();
         for (const row of skuMetaRows ?? []) {
           const skuId = typeof row.id === "string" ? row.id : "";

@@ -24,6 +24,16 @@ import { formatCnyAsUsd } from "@/lib/i18n/storefront-currency";
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import { resolveLegacyProductSlugFallbackPath } from "@/lib/seo-redirects.mjs";
 import { resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
+import {
+  isLegacyUpstreamProductSlug,
+  sanitizePublicSkuCode,
+  toPublicMerchantSku,
+  toPublicProductSlug,
+} from "@/lib/products/public-slug.mjs";
+import {
+  BITREFILL_MAX_ORDER_QUANTITY,
+  isBitrefillMetadata,
+} from "@/lib/providers/bitrefill/daily-spend-cap.mjs";
 import type { PublicCategory, PublicProductRow, PublicProductSkuRow } from "@/lib/supabase/public-catalog";
 
 function pickPublicProductMetadata(raw: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
@@ -46,11 +56,17 @@ function pickPublicProductMetadata(raw: Record<string, unknown> | null | undefin
 }
 
 function toInitialPublicProduct(product: SeoProduct): PublicProductRow {
+  const safeMeta = pickPublicProductMetadata(product.metadata);
+  const publicMeta: Record<string, unknown> = safeMeta ? { ...safeMeta } : {};
+  if (isBitrefillMetadata(product.metadata, product.slug)) {
+    publicMeta.max_order_quantity = BITREFILL_MAX_ORDER_QUANTITY;
+    publicMeta.order_quantity_unit = "张";
+  }
   return {
     id: product.id,
     category_id: product.category_id,
     name: product.name,
-    slug: product.slug,
+    slug: toPublicProductSlug(product.slug) || product.id,
     short_description: product.short_description,
     description: product.description,
     image_url: product.image_url,
@@ -61,7 +77,7 @@ function toInitialPublicProduct(product: SeoProduct): PublicProductRow {
     delivery_type: String(product.delivery_type || "manual"),
     status: product.status,
     sort_order: 0,
-    metadata: pickPublicProductMetadata(product.metadata),
+    metadata: Object.keys(publicMeta).length > 0 ? publicMeta : null,
     created_at: null,
     updated_at: product.updated_at,
   };
@@ -72,7 +88,7 @@ function toInitialPublicSkus(product: SeoProduct): PublicProductSkuRow[] {
   return product.initial_skus.map((sku) => ({
     id: sku.id,
     product_id: sku.product_id || product.id,
-    sku_code: sku.sku_code,
+    sku_code: sanitizePublicSkuCode(sku.sku_code),
     sku_title: sku.sku_title,
     price: Number(sku.price ?? product.price ?? 0),
     original_price: sku.original_price !== null ? Number(sku.original_price) : null,
@@ -179,6 +195,8 @@ export async function generateLocalizedProductMetadata(
   const usdtRate = rateInfo?.rate ?? null;
   const prefix = locale === "en" ? "/en" : "";
 
+  const safeDecodedPathSlug = toPublicProductSlug(decodedId) || decodedId;
+
   if (productLookupFailed) {
     return buildPageMetadata({
       title: locale === "en" ? "Product Details" : "商品详情",
@@ -186,7 +204,7 @@ export async function generateLocalizedProductMetadata(
         locale === "en"
           ? `${SITE_NAME} digital product details.`
           : `${SITE_NAME} 数字商品详情。`,
-      path: `${prefix}/products/${encodeURIComponent(decodedId)}`,
+      path: `${prefix}/products/${encodeURIComponent(safeDecodedPathSlug)}`,
       locale,
       noIndex: true,
     });
@@ -196,13 +214,13 @@ export async function generateLocalizedProductMetadata(
     return buildPageMetadata({
       title: locale === "en" ? "Product Unavailable" : "商品不存在",
       description: locale === "en" ? "This product is unavailable or retired." : "商品不存在或已下架。",
-      path: `${prefix}/products/${encodeURIComponent(decodedId)}`,
+      path: `${prefix}/products/${encodeURIComponent(safeDecodedPathSlug)}`,
       locale,
       noIndex: true,
     });
   }
 
-  const canonicalSlug = product.slug || product.id;
+  const canonicalSlug = toPublicProductSlug(product.slug) || product.id;
   const zhPath = `/products/${encodeURIComponent(canonicalSlug)}`;
   const enPath = `/en/products/${encodeURIComponent(canonicalSlug)}`;
   const { categoryPath } = resolveCategoryContext(product, categories);
@@ -303,8 +321,9 @@ export async function ProductSeoLayoutShell(props: {
   //    to eliminate GSC "Duplicate, Google chose different canonical than user" conflicts.
   if (!product || !isIndexableProduct(product.status)) {
     const replacement = await findCanonicalActiveReplacementProduct(product, decodedId).catch(() => null);
-    if (replacement?.slug && replacement.slug !== decodedId) {
-      permanentRedirect(`${prefix}/products/${encodeURIComponent(replacement.slug)}`);
+    const replacementSlug = replacement?.slug ? toPublicProductSlug(replacement.slug) || replacement.slug : "";
+    if (replacementSlug && replacementSlug !== decodedId) {
+      permanentRedirect(`${prefix}/products/${encodeURIComponent(replacementSlug)}`);
     }
     const legacyFallback = resolveLegacyProductSlugFallbackPath(decodedId, locale);
     if (legacyFallback) {
@@ -313,9 +332,14 @@ export async function ProductSeoLayoutShell(props: {
     notFound();
   }
 
-  // 2. Consolidate UUID URLs onto canonical slug URL (308)
-  if (product.slug && decodedId !== product.slug && decodedId.toLowerCase() === product.id.toLowerCase()) {
-    permanentRedirect(`${prefix}/products/${encodeURIComponent(product.slug)}`);
+  // 2. Consolidate UUID or legacy upstream-prefixed URLs onto canonical white-label slug URL
+  const canonicalPublicSlug = toPublicProductSlug(product.slug) || product.id;
+  if (
+    canonicalPublicSlug &&
+    decodedId !== canonicalPublicSlug &&
+    (decodedId.toLowerCase() === product.id.toLowerCase() || isLegacyUpstreamProductSlug(decodedId))
+  ) {
+    permanentRedirect(`${prefix}/products/${encodeURIComponent(canonicalPublicSlug)}`);
   }
 
   const { categoryPath, primaryBreadcrumb } = resolveCategoryContext(product, categories);
@@ -375,8 +399,8 @@ export async function ProductSeoLayoutShell(props: {
         <h2>{displayName}</h2>
         <p>
           {locale === "en"
-            ? `Catalog SKU: ${product.slug || product.id}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. ${deliveryCopy.ssrSummarySentenceEn}`
-            : `商品编号：${product.slug || product.id}。所属类目：${displayCategory || (deliveryCopy.kind === "shipping" ? "国际实体 SIM 卡服务" : "数字商品服务")}。售价：¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? `（约合 ${usdHint}，仅供参考）` : ""}。库存状态：${stockCount > 0 ? `现货 ${stockCount} 件` : "暂缺货"}。${deliveryCopy.ssrSummarySentenceZh}`}
+            ? `Catalog SKU: ${toPublicMerchantSku(product.slug, product.id)}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. ${deliveryCopy.ssrSummarySentenceEn}`
+            : `商品编号：${toPublicMerchantSku(product.slug, product.id)}。所属类目：${displayCategory || (deliveryCopy.kind === "shipping" ? "国际实体 SIM 卡服务" : "数字商品服务")}。售价：¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? `（约合 ${usdHint}，仅供参考）` : ""}。库存状态：${stockCount > 0 ? `现货 ${stockCount} 件` : "暂缺货"}。${deliveryCopy.ssrSummarySentenceZh}`}
         </p>
         {displayDesc ? <p>{displayDesc.slice(0, 1200)}</p> : null}
       </article>

@@ -58,7 +58,15 @@ export function isAppleGiftCardProduct(product: AppleGiftCardDetailProduct | nul
 
   if (id.startsWith("gift-apple-") || slug.startsWith("gift-apple-")) return true;
   if (catId === APPLE_GIFT_CARD_CATEGORY_ID || catSlug === "apple-gift-card") return true;
-  if (/^bitrefill-(?:itunes|apple|app-store)/i.test(slug) || /^bitrefill-(?:itunes|apple|app-store)/i.test(id)) return true;
+  if (
+    /^(?:bitrefill-)?(?:itunes|app-store)(?:-|$)/i.test(slug) ||
+    /^(?:bitrefill-)?(?:itunes|app-store)(?:-|$)/i.test(id) ||
+    (/^bitrefill-apple/i.test(slug) && !/apple-id/i.test(slug)) ||
+    (/^bitrefill-apple/i.test(id) && !/apple-id/i.test(id)) ||
+    (!/apple-id/i.test(slug) &&
+      !/apple\s*id|苹果\s*id|账号/i.test(name) &&
+      /^apple-(?:gift|card|store|us|usa|jp|japan|hk|hong-kong|uk|gb|united-kingdom|tr|turkey|in|india|ca|canada|au|australia|de|germany|fr|france|es|spain|it|italy|nl|netherlands|br|brazil|mx|mexico|sg|singapore|tw|taiwan|kr|indonesia|my|malaysia|th|thailand|vn|vietnam|pl|poland|ch|switzerland|at|be|ie|pt|dk|no|se|fi|cz|hu|ro|za|ae|sa|nz)(?:-|$)/i.test(slug))
+  ) return true;
   if (/^(?:itunes|apple|app-store)/i.test(spid)) return true;
   if (
     /礼品卡|gift\s*card/i.test(name) &&

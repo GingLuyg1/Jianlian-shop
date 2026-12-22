@@ -1128,3 +1128,26 @@ html[data-perf-tier="lite"] [data-scroll-depth="true"] {
 html[data-perf-tier="lite"] * {
   scroll-behavior: auto !important;
 }
+
+/* Isolated print styling for White-label Official Digital Receipt (zero innerHTML/document.write) */
+[data-jianlian-receipt-print-root="true"] {
+  display: none;
+}
+
+@media print {
+  html[data-jianlian-receipt-printing="true"] body > *:not([data-jianlian-receipt-print-root="true"]) {
+    display: none !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] [data-jianlian-receipt-print-root="true"] {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+}

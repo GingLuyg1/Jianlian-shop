@@ -3,6 +3,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { sanitizePublicSkuCode, toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 
 export type PublicOrderDeliveryItem = {
   id: string;
@@ -18,13 +19,19 @@ export type PublicOrderLookupResult = {
   orderNo: string;
   status: string;
   paymentStatus: string;
+  paymentMethod?: string | null;
   deliveryStatus: string;
+  subtotal?: number;
+  discountAmount?: number;
+  refundedAmount?: number;
   totalAmount: number;
   currency: string;
+  paidAt?: string | null;
   createdAt: string;
   updatedAt: string;
   items: Array<{
     productName: string;
+    productSlug?: string | null;
     skuTitle: string | null;
     skuCode: string | null;
     quantity: number;
@@ -35,16 +42,16 @@ export type PublicOrderLookupResult = {
 };
 
 const ORDER_LOOKUP_SELECT = `
-  id,order_no,status,payment_status,total_amount,currency,created_at,updated_at,
+  id,order_no,status,payment_status,payment_method,subtotal,discount_amount,refunded_amount,total_amount,currency,paid_at,created_at,updated_at,
   order_query_token_hash,order_query_token_expires_at,order_query_token_revoked_at,
-  order_items(product_name,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
-  order_deliveries(delivery_status)
+  order_items(product_name,product_slug,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
+  order_deliveries(delivery_status,delivered_at)
 `;
 
 const ORDER_EMAIL_LOOKUP_SELECT = `
-  id,order_no,status,payment_status,total_amount,currency,created_at,updated_at,
-  order_items(product_name,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
-  order_deliveries(delivery_status)
+  id,order_no,status,payment_status,payment_method,subtotal,discount_amount,refunded_amount,total_amount,currency,paid_at,created_at,updated_at,
+  order_items(product_name,product_slug,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
+  order_deliveries(delivery_status,delivered_at)
 `;
 
 export function generateOrderQueryToken() {
@@ -87,15 +94,21 @@ function normalizeOrder(row: Record<string, any>): PublicOrderLookupResult {
     orderNo: String(row.order_no ?? ""),
     status: String(row.status ?? ""),
     paymentStatus: String(row.payment_status ?? ""),
+    paymentMethod: row.payment_method ? String(row.payment_method) : null,
     deliveryStatus: String(deliveryStatus ?? "pending"),
+    subtotal: normalizeNumber(row.subtotal),
+    discountAmount: normalizeNumber(row.discount_amount),
+    refundedAmount: normalizeNumber(row.refunded_amount),
     totalAmount: normalizeNumber(row.total_amount),
     currency: String(row.currency ?? "CNY"),
+    paidAt: row.paid_at ? String(row.paid_at) : null,
     createdAt: String(row.created_at ?? ""),
     updatedAt: String(row.updated_at ?? ""),
     items: items.map((item: Record<string, unknown>) => ({
       productName: String(item.product_name ?? "订单商品"),
+      productSlug: item.product_slug ? toPublicProductSlug(String(item.product_slug)) : null,
       skuTitle: item.sku_title ? String(item.sku_title) : null,
-      skuCode: item.sku_code ? String(item.sku_code) : null,
+      skuCode: sanitizePublicSkuCode(item.sku_code ? String(item.sku_code) : null),
       quantity: Number(item.quantity ?? 1),
       unitPrice: normalizeNumber(item.unit_price),
       lineTotal: normalizeNumber(item.line_total),

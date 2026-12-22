@@ -7,6 +7,7 @@ import {
   buildEffectiveCategoryVisibility,
   filterEffectivelyVisibleProducts,
 } from "@/lib/catalog/effective-category-visibility.mjs";
+import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -140,7 +141,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   for (const product of visibleProducts) {
-    const slug = product.slug || product.id;
+    const slug = toPublicProductSlug(product.slug) || product.id;
     if (!slug) continue;
     const encodedSlug = encodeURIComponent(slug);
     const zhUrl = `${SITE_URL}/products/${encodedSlug}`;

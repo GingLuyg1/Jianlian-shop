@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ArrowRight, Loader2, Search, Sparkles, X } from "lucide-react";
 
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
+import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 import { cn } from "@/lib/utils";
 import { resolveProductImageSrc } from "@/components/products/product-ui";
 import { formatStorefrontProductName, resolveProductBrandImageUrl } from "@/lib/products/sim-brand-presentation";
@@ -307,7 +308,8 @@ export default function LiquidGlobalSearchBar({
                 <span>共找到 {totalMatches} 款</span>
               </div>
               {results.map((item) => {
-                const targetHref = `/products/${encodeURIComponent(item.slug)}`;
+                const publicSlug = toPublicProductSlug(item.slug) || item.id;
+                const targetHref = `/products/${encodeURIComponent(publicSlug)}`;
                 const resolvedImg = resolveProductBrandImageUrl(item.imageUrl, {
                   id: item.id,
                   slug: item.slug,

@@ -4,6 +4,8 @@ export const SIM_CARDS_SEO_TITLE =
 export const SIM_CARDS_SEO_DESCRIPTION =
   "提供英国（Giffgaff、Vodafone、EE、Three、Lebara、Lyca Mobile）与美国（T-Mobile、AT&T、Verizon）等官方话费充值卡 PIN 卡密，以及香港、新西兰、西班牙、日本、新加坡等多国海外实体 SIM 卡服务，支持按国家筛选，支付后自动发放并附中文使用指引。";
 
+import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
+
 export const SIM_CARDS_SEO_H1 = "SIM 卡服务：国际 SIM 卡与海外话费充值";
 
 export const SIM_CARDS_SEO_INTRO =
@@ -100,14 +102,16 @@ export function buildSimCardsJsonLd(input: {
     itemListElement: breadcrumbItems,
   };
 
-  const itemListElements = products.slice(0, 100).map((item, idx) => ({
+  const itemListElements = products.slice(0, 100).map((item, idx) => {
+    const publicSlug = toPublicProductSlug(item.slug) || item.slug;
+    return {
     "@type": "ListItem",
     position: idx + 1,
-    url: `${siteUrl}/products/${encodeURIComponent(item.slug)}`,
+    url: `${siteUrl}/products/${encodeURIComponent(publicSlug)}`,
     item: {
       "@type": "Product",
       name: item.name,
-      url: `${siteUrl}/products/${encodeURIComponent(item.slug)}`,
+      url: `${siteUrl}/products/${encodeURIComponent(publicSlug)}`,
       offers: {
         "@type": "Offer",
         priceCurrency: "CNY",
@@ -117,7 +121,8 @@ export function buildSimCardsJsonLd(input: {
           : "https://schema.org/OutOfStock",
       },
     },
-  }));
+    };
+  });
 
   const collectionPage = {
     "@context": "https://schema.org",

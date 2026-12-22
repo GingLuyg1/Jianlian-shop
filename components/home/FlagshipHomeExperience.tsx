@@ -46,6 +46,7 @@ import {
   type PartnerPromoSlot,
 } from "@/lib/home-showcase-projects";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 import { cn } from "@/lib/utils";
 import FlagshipHeroVariants from "./FlagshipHeroVariants";
 import FlagshipMobileHome from "./FlagshipMobileHome";
@@ -2496,11 +2497,12 @@ export default function FlagshipHomeExperience({
                     ? `¥${minPrice.toFixed(2)} 起`
                     : `¥${minPrice.toFixed(2)}`
                   : "现货";
+            const publicSlugOrId = toPublicProductSlug(slugOrId) || slugOrId;
             mapped.push({
-              id: slugOrId,
+              id: publicSlugOrId,
               name: title,
               priceText,
-              href: `/products/${encodeURIComponent(slugOrId)}`,
+              href: `/products/${encodeURIComponent(publicSlugOrId)}`,
             });
             if (mapped.length >= 10) break;
           }

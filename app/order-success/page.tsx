@@ -43,6 +43,7 @@ import {
 } from "@/lib/orders/order-status";
 import type { OrderRecord } from "@/lib/orders/order-types";
 import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
+import { WhiteLabelReceiptButton } from "@/components/orders/WhiteLabelReceiptModal";
 import { extractFaceValueParts, isGiftCardOrderProduct } from "@/lib/orders/gift-card-delivery";
 import { formatOrderPaymentMethodLabel, getAdminDemoOrderByNo, isAdminDemoOrderNo } from "@/lib/orders/admin-demo-orders";
 import { parseOrderShippingInfo } from "@/lib/orders/shipping-info";
@@ -243,7 +244,9 @@ function OrderSuccessPageContent() {
   );
   const isTempPhoneOrder = Boolean(
     productSlug === "temp-phone-5sim-service" ||
+      productSlug === "global-sms-verification" ||
       String(firstSnapshot?.slug ?? "") === "temp-phone-5sim-service" ||
+      String(firstSnapshot?.slug ?? "") === "global-sms-verification" ||
       String(firstSupplierBinding?.supplier ?? "").trim() === "fivesim"
   );
   const apiOtpWorkbenchHref = order?.order_no
@@ -861,6 +864,16 @@ function OrderSuccessPageContent() {
                   <InfoRow label="下单时间" value={formatDate(order.created_at)} />
                   {isShippingOrder ? <InfoRow label="收货信息" value={formatShippingAddress(order)} /> : null}
                   {visibleCustomerNote ? <InfoRow label="订单备注" value={visibleCustomerNote} /> : null}
+                  {isPaid ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-2.5">
+                      <span className="text-xs text-muted-foreground">官方风控申诉凭证</span>
+                      <WhiteLabelReceiptButton
+                        order={order}
+                        label="英文电子收据 / Receipt"
+                        className="h-8 rounded-lg border-orange-200/90 bg-white/90 px-3 text-xs font-semibold text-[#9a3412] hover:bg-orange-50"
+                      />
+                    </div>
+                  ) : null}
                 </div>
                 <OrderAddonsSummaryCard order={order} compact />
               </div>

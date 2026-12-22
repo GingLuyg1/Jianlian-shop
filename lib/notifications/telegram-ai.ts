@@ -9,6 +9,7 @@ import {
   sanitizeGroupAiReply,
 } from "@/lib/notifications/telegram-ai-core.mjs";
 import { appendTelegramAiLog } from "@/lib/notifications/telegram-ai-log";
+import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 type ChatTurn = { role: "user" | "assistant"; content: string };
@@ -289,7 +290,8 @@ function selectRelevantProductsSnippet(
       p.skus.length > 0
         ? p.skus.map((s) => `${s.title} ¥${s.price.toFixed(2)}(${s.inStock ? "有货" : "缺货"})`).join(" / ")
         : `¥${p.price.toFixed(2)}(${p.inStock ? "有货" : "缺货"})`;
-    return `- ${p.name}：${skuText} | 链接：https://www.jianlian.shop/products/${p.slug}`;
+    const publicSlug = toPublicProductSlug(p.slug) || p.slug;
+    return `- ${p.name}：${skuText} | 链接：https://www.jianlian.shop/products/${publicSlug}`;
   });
   return lines.join("\n");
 }

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { safeProductReturnTo } from "@/lib/products/checkout-navigation";
 import { getPublicDeliveryLabel, getPublicStockDisplay, isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
+import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 import { findCheckoutSkuOption, mergeCheckoutSkuOptions } from "@/lib/products/checkout-sku-options.mjs";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
@@ -101,10 +102,13 @@ export type UseCheckoutStateOptions = {
 function matchesProductIdentifier(row: PublicProductRow | null | undefined, identifier: string): boolean {
   if (!row || !identifier) return false;
   const normalizedPid = identifier.toLowerCase();
+  const rowPublicSlug = toPublicProductSlug(row.slug);
+  const identifierPublicSlug = toPublicProductSlug(identifier);
   return (
     row.id === identifier ||
     row.slug === identifier ||
     encodeURIComponent(row.slug) === identifier ||
+    (Boolean(rowPublicSlug) && rowPublicSlug.toLowerCase() === identifierPublicSlug.toLowerCase()) ||
     (normalizedPid === "sim-001" && row.slug === "giffgaff-sim-blank") ||
     (normalizedPid === "sim-002" && row.slug === "giffgaff-sim-5gbp") ||
     (normalizedPid === "sim-003" && row.slug === "giffgaff-sim-active-15gbp")

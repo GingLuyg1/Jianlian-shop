@@ -1,5 +1,6 @@
 ﻿import type { SupabaseClient } from "@supabase/supabase-js";
 import { humanizeErrorMessage } from "@/lib/errors/humanize-error.mjs";
+import { sanitizePublicSkuCode, toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 import {
   ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES,
@@ -197,6 +198,14 @@ function sanitizeSnapshotForUser(snapshot: Record<string, unknown> | null): Reco
     ) {
       continue;
     }
+    if ((lower === "slug" || lower === "product_slug") && typeof value === "string") {
+      cleaned[key] = toPublicProductSlug(value) || value;
+      continue;
+    }
+    if (lower === "sku_code" && typeof value === "string") {
+      cleaned[key] = sanitizePublicSkuCode(value);
+      continue;
+    }
     cleaned[key] = value;
   }
   return Object.keys(cleaned).length > 0 ? cleaned : null;
@@ -208,6 +217,8 @@ export function sanitizeOrderForUser(order: OrderRecord): OrderRecord {
     admin_note: null,
     order_items: (order.order_items ?? []).map((item) => ({
       ...item,
+      product_slug: item.product_slug ? toPublicProductSlug(item.product_slug) : item.product_slug,
+      sku_code: sanitizePublicSkuCode(item.sku_code),
       sku_title: item.sku_title
         ? item.sku_title
             .replace(/\s*[（(]\s*g_(?:api|account)_[a-z0-9_-]+\s*[)）]\s*/gi, " ")

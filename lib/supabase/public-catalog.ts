@@ -2,6 +2,12 @@ import { getSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/clie
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { getPublicDeliveryLabel, getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
 import {
+  getDbProductSlugCandidates,
+  pickPreferredProductRowBySlugCandidates,
+  sanitizePublicSkuCode,
+  toPublicProductSlug,
+} from "@/lib/products/public-slug.mjs";
+import {
   buildEffectiveCategoryVisibility,
   filterEffectivelyVisibleCategories,
   isCategoryIndividuallyEnabled,
@@ -211,11 +217,12 @@ function normalizeCategory(row: Record<string, unknown>): PublicCategory {
 }
 
 export function normalizePublicProduct(row: Record<string, unknown>): PublicProductRow {
+  const rawSlug = String(row.slug ?? "");
   return {
     id: String(row.id),
     category_id: row.category_id ? String(row.category_id) : null,
     name: String(row.name ?? ""),
-    slug: String(row.slug ?? ""),
+    slug: toPublicProductSlug(rawSlug),
     short_description: row.short_description ? String(row.short_description) : null,
     description: row.description ? String(row.description) : null,
     image_url: row.image_url ? String(row.image_url) : null,
@@ -240,7 +247,7 @@ export function normalizePublicSku(row: Record<string, unknown>): PublicProductS
   return {
     id: String(row.id),
     product_id: String(row.product_id),
-    sku_code: row.sku_code ? String(row.sku_code) : null,
+    sku_code: sanitizePublicSkuCode(row.sku_code ? String(row.sku_code) : null),
     sku_title: row.sku_title ? String(row.sku_title) : null,
     price: normalizeNumber(row.price),
     original_price:
@@ -408,16 +415,35 @@ export async function getProductByIdOrSlug(
   const normalizedIdentifier = identifier.trim();
   const isUuid = UUID_RE.test(normalizedIdentifier);
 
-  const queryBy = (field: "id" | "slug") => {
-    let query = supabase.from("products").select(productSelect).eq(field, normalizedIdentifier).limit(1);
+  const queryById = () => {
+    let query = supabase.from("products").select(productSelect).eq("id", normalizedIdentifier).limit(1);
     if (options.activeOnly) query = query.eq("status", FRONTEND_ACTIVE_PRODUCT_STATUS);
     return query.maybeSingle();
   };
 
-  let { data, error } = isUuid ? await queryBy("id") : await queryBy("slug");
+  const queryBySlug = async () => {
+    const candidates = getDbProductSlugCandidates(normalizedIdentifier);
+    if (candidates.length === 0) return { data: null, error: null };
+    if (candidates.length === 1) {
+      let query = supabase.from("products").select(productSelect).eq("slug", candidates[0]).limit(1);
+      if (options.activeOnly) query = query.eq("status", FRONTEND_ACTIVE_PRODUCT_STATUS);
+      return query.maybeSingle();
+    }
+    let query = supabase.from("products").select(productSelect).in("slug", candidates).limit(candidates.length);
+    if (options.activeOnly) query = query.eq("status", FRONTEND_ACTIVE_PRODUCT_STATUS);
+    const res = await query;
+    if (res.error) return { data: null, error: res.error };
+    const rows = Array.isArray(res.data) ? (res.data as Array<{ slug?: string | null }>) : [];
+    return {
+      data: pickPreferredProductRowBySlugCandidates(rows, candidates),
+      error: null,
+    };
+  };
+
+  let { data, error } = isUuid ? await queryById() : await queryBySlug();
 
   if (!error && !data && isUuid) {
-    const fallback = await queryBy("slug");
+    const fallback = await queryBySlug();
     data = fallback.data;
     error = fallback.error;
   }
@@ -648,6 +674,6 @@ export function getDeliveryLabel(deliveryType: string, metadata?: unknown) {
 }
 
 export function getProductDetailPath(product: { id: string; slug?: string | null }) {
-  const identifier = String(product.slug ?? "").trim() || product.id;
+  const identifier = toPublicProductSlug(product.slug) || product.id;
   return `/products/${encodeURIComponent(identifier)}`;
 }

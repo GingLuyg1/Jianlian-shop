@@ -14,6 +14,7 @@ import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import OrderFulfillmentPanel from "@/components/admin/orders/OrderFulfillmentPanel";
+import { WhiteLabelReceiptButton } from "@/components/orders/WhiteLabelReceiptModal";
 import {
   deriveCombinedStatusFilterValue,
   getCombinedOrderStatusBadge,
@@ -1539,6 +1540,11 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
                     </Button>
                   </>
                 ) : null}
+                <WhiteLabelReceiptButton
+                  order={order}
+                  label="英文电子收据 / Receipt"
+                  className="border-orange-200 bg-orange-50/70 text-orange-800 hover:bg-orange-100 hover:text-orange-900"
+                />
                 <Button size="sm" variant="ghost" disabled={working || relationsLoading} onClick={() => void loadRelations()}>
                   重新读取处理记录
                 </Button>

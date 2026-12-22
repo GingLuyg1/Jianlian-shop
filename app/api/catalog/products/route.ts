@@ -18,6 +18,7 @@ import {
 import { extractDeliveryModeFromMetadata, isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
 import { scoreProductSearch } from "@/lib/catalog/catalog-search";
 import { getProductCtrScoreMap, resolveProductCtrScore } from "@/lib/catalog/product-click-score";
+import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -395,7 +396,7 @@ function enrichProduct(
   return {
     ...product,
     name: product.name ?? "",
-    slug: product.slug ?? "",
+    slug: toPublicProductSlug(product.slug) || product.id,
     short_description: product.short_description ?? null,
     image_url: preferredImage ?? null,
     price: minPrice,

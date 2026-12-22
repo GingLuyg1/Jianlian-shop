@@ -106,7 +106,8 @@ test("checkout hook, purchase panel, bulk support dialog, catalog detail API, an
   assert.match(panel, /单笔限购 10 张/);
 
   const dialogs = fs.readFileSync(path.join(repoRoot, "components/checkout/CheckoutDialogs.tsx"), "utf8");
-  assert.match(dialogs, /bitrefill-bulk-order-dialog/);
+  assert.match(dialogs, /giftcard-bulk-order-dialog/);
+  assert.doesNotMatch(dialogs, /bitrefill-bulk-order-dialog/);
   assert.match(dialogs, /单笔超过 10 张需人工处理/);
   assert.match(dialogs, /openPublicSupport\(\)/);
 

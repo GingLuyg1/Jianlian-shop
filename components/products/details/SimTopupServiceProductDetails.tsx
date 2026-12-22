@@ -1375,8 +1375,8 @@ export function resolveSimTopupCarrier(product: SimTopupDetailProduct): CarrierK
 
   if (/giff\s*-?\s*gaff/.test(combined)) return "giffgaff-uk";
   if (/vodafone/.test(combined)) return "vodafone-uk";
-  if (/(bitrefill-ee-|\bee\b|ee\s*英国)/.test(combined)) return "ee-uk";
-  if (/(bitrefill-3-pin|\bthree\b|three\s*\(3\))/.test(combined)) return "three-uk";
+  if (/(bitrefill-ee-|(?:^|\s)ee-|\bee\b|\bee\s*英国)/.test(combined)) return "ee-uk";
+  if (/(bitrefill-3-pin|(?:^|\s)3-pin|\bthree\b|three\s*\(3\))/.test(combined)) return "three-uk";
   if (/lebara/.test(combined)) return "lebara-uk";
   if (/lyca/.test(combined)) {
     return /(usa|美国|\bus\b)/.test(combined) ? "lyca-us" : "lyca-uk";
