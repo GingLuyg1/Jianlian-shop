@@ -385,6 +385,11 @@ export function WhiteLabelReceiptModal({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const setPrintFlag = () => {
+      if (open) {
+        document.documentElement.setAttribute("data-jianlian-receipt-printing", "true");
+      }
+    };
     const clearPrintFlag = () => {
       if (printCleanupTimerRef.current !== null) {
         window.clearTimeout(printCleanupTimerRef.current);
@@ -392,12 +397,16 @@ export function WhiteLabelReceiptModal({
       }
       document.documentElement.removeAttribute("data-jianlian-receipt-printing");
     };
+    if (open) {
+      window.addEventListener("beforeprint", setPrintFlag);
+    }
     window.addEventListener("afterprint", clearPrintFlag);
     return () => {
+      window.removeEventListener("beforeprint", setPrintFlag);
       window.removeEventListener("afterprint", clearPrintFlag);
       clearPrintFlag();
     };
-  }, []);
+  }, [open]);
 
   if (!receipt) return null;
 

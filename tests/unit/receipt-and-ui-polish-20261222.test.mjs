@@ -303,6 +303,90 @@ test("[Req 1 & 2] WhiteLabelReceiptModal enforces flex scroll layout, inline SVG
   assert.match(globalsCss, /\.receipt-header-banner\s*\{[\s\S]*background:\s*#ffffff\s*!important;[\s\S]*border-top:\s*4px solid #0f172a\s*!important/);
   assert.match(globalsCss, /\.receipt-logo-primary\s*\{\s*stroke:\s*#0f172a\s*!important;\s*\}/);
   assert.match(globalsCss, /\.receipt-status-stamp\s*\{[\s\S]*border-width:\s*2px\s*!important/);
+
+  // P1-2: Print mode unlocks Radix body[data-scroll-locked] and prevents .receipt-document-sheet clipping
+  assert.match(globalsCss, /html\[data-jianlian-receipt-printing="true"\]\s+body\[data-scroll-locked\]\s*\{[\s\S]*overflow:\s*visible\s*!important/);
+  assert.match(globalsCss, /html\[data-jianlian-receipt-printing="true"\]\s+\.receipt-document-sheet,[\s\S]*overflow:\s*visible\s*!important/);
+
+  // P2-4: Ctrl+P / Cmd+P keyboard print hooks beforeprint while modal is open
+  assert.match(modalSrc, /window\.addEventListener\("beforeprint",\s*setPrintFlag\)/);
+  assert.match(modalSrc, /window\.removeEventListener\("beforeprint",\s*setPrintFlag\)/);
+});
+
+test("[P1-1 & P2-3] Failed/pending delivery notes never pollute split detection, server filters delivered/completed, and fallback brand replaces old denomination cleanly", () => {
+  // P1-1: Failed delivery contains split note (2 x 500 JPY), successful delivered record has original 1000 JPY note -> must NOT split
+  const retryOrder = makeRealOrderJL202612130629073823("");
+  retryOrder.order_deliveries = [
+    {
+      id: "del-failed",
+      delivery_status: "failed",
+      delivery_note: "尝试配发 2 张 500 JPY 失败",
+      delivered_at: null,
+    },
+    {
+      id: "del-pending",
+      delivery_status: "pending",
+      delivery_note: "计划配发 2 张 500 JPY",
+      delivered_at: null,
+    },
+    {
+      id: "del-ok",
+      delivery_status: "delivered",
+      delivery_note: "已原面值配发 1 张 1000 JPY 官方卡密",
+      delivered_at: "2026-12-13T06:35:12.000Z",
+    },
+  ];
+  const retryReceipt = buildWhiteLabelReceipt(retryOrder);
+  assert.equal(retryReceipt.lineItems[0].quantity, 1);
+  assert.equal(retryReceipt.lineItems[0].unitPrice, "49.82");
+  assert.equal(retryReceipt.lineItems[0].itemName, "Google Play Gift Card - Japan (JP) - 1000 JPY");
+  assert.equal(retryReceipt.fulfillmentDetail, null);
+
+  // Server loaders strictly filter delivered/completed & check receipt eligibility
+  const splitServerSrc = readRepoFile("lib/orders/receipt-split-server.ts");
+  assert.match(splitServerSrc, /\.in\("delivery_status",\s*\["delivered",\s*"completed"\]\)/);
+  assert.match(splitServerSrc, /\.order\("delivered_at",\s*\{\s*ascending:\s*false\s*\}\)/);
+
+  const querySvcSrc = readRepoFile("lib/orders/order-query-service.ts");
+  assert.match(querySvcSrc, /isOrderEligibleForWhiteLabelReceipt\(/);
+  assert.match(querySvcSrc, /st === "delivered" \|\| st === "completed"/);
+
+  // P2-3: Fallback product outside BRAND_RULES strips old denomination when split replaces it (no dual denomination)
+  const fallbackOrder = {
+    order_no: "JL20261222ROBLOX",
+    status: "completed",
+    payment_status: "paid",
+    payment_method: "alipay",
+    subtotal: 50.0,
+    total_amount: 50.0,
+    currency: "CNY",
+    customer_email: "buyer@example.com",
+    created_at: "2026-12-22T01:00:00Z",
+    paid_at: "2026-12-22T01:01:00Z",
+    order_items: [
+      {
+        product_name: "Roblox 1000 JPY 礼品卡",
+        product_slug: "roblox-japan",
+        sku_title: "1000 JPY",
+        quantity: 1,
+        unit_price: 50.0,
+        line_total: 50.0,
+      },
+    ],
+    order_deliveries: [
+      {
+        delivery_status: "delivered",
+        delivery_note: "已为您等值配发 2 张 500 JPY 官方礼品卡",
+        delivered_at: "2026-12-22T01:02:00Z",
+      },
+    ],
+  };
+  const fallbackReceipt = buildWhiteLabelReceipt(fallbackOrder);
+  assert.equal(fallbackReceipt.lineItems[0].quantity, 2);
+  assert.equal(fallbackReceipt.lineItems[0].unitPrice, "25.00");
+  assert.equal(fallbackReceipt.lineItems[0].lineTotal, "50.00");
+  assert.match(fallbackReceipt.lineItems[0].itemName, /500 JPY/);
+  assert.doesNotMatch(fallbackReceipt.lineItems[0].itemName, /1000\s*JPY/i);
 });
 
 // ============================================================================
@@ -321,6 +405,11 @@ test("[Req 4] /products/[id] unifies top summary to modal 3-column white card wh
   assert.match(detailPage, /label=\{isEnSsr \? "Delivery" : "商品发货方式"\}/);
   assert.match(detailPage, /data-testid="product-detail-share-button"/);
   assert.match(detailPage, /分享商品/);
+
+  // P2-1 & P2-2: Right aside shrink-0 / min-h-0 flex-1 wrapper + EN SSR shortDescription parity
+  assert.match(detailPage, /<div className="hidden w-full shrink-0 lg:flex">\{detailActionRow\}<\/div>/);
+  assert.match(detailPage, /<div className="flex min-h-0 flex-1 flex-col">\{purchasePanelNode\}<\/div>/);
+  assert.match(detailPage, /const displayShortDesc = isEn \? summary\?\.shortDescription \|\| "" : product\.short_description \|\| "";/);
 
   // Removed cluttered top colored pills & redundant visible breadcrumb text
   assert.doesNotMatch(detailPage, /getStatusLabel\(/);

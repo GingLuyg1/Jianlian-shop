@@ -660,8 +660,8 @@ function ProductDetailContent() {
                 isMobile && "hidden"
               )}
             >
-              <div className="hidden w-full lg:flex">{detailActionRow}</div>
-              {purchasePanelNode}
+              <div className="hidden w-full shrink-0 lg:flex">{detailActionRow}</div>
+              <div className="flex min-h-0 flex-1 flex-col">{purchasePanelNode}</div>
             </aside>
           </div>
         )}
@@ -719,6 +719,7 @@ function ProductDetailSsrFallback() {
   const summary = initialSeo.localizedSummary;
   const isEn = summary?.locale === "en";
   const displayName = summary?.name || product.name;
+  const displayShortDesc = isEn ? summary?.shortDescription || "" : product.short_description || "";
   const displayPrice = summary?.priceText || formatPrice("¥", product.price);
   const displayDescription = summary?.description || product.description || "";
   const skuCode = toPublicMerchantSku(product.slug, product.id);
@@ -761,9 +762,9 @@ function ProductDetailSsrFallback() {
                 <h1 className="break-words text-xl font-bold leading-snug text-slate-950 sm:text-2xl">
                   {displayName}
                 </h1>
-                {!isEn && product.short_description ? (
+                {displayShortDesc ? (
                   <p className="mt-2 w-full text-sm leading-relaxed text-muted-foreground sm:mt-3">
-                    {product.short_description}
+                    {displayShortDesc}
                   </p>
                 ) : null}
                 <div className="mt-3.5 grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-2 rounded-xl border border-border bg-white p-2.5 sm:mt-5 sm:grid-cols-3 sm:gap-4 sm:p-5">

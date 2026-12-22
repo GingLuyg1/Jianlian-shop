@@ -1135,8 +1135,16 @@ html[data-perf-tier="lite"] * {
 }
 
 @media print {
-  html[data-jianlian-receipt-printing="true"] body {
+  html[data-jianlian-receipt-printing="true"],
+  html[data-jianlian-receipt-printing="true"] body,
+  html[data-jianlian-receipt-printing="true"] body[data-scroll-locked] {
     background: #ffffff !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
   html[data-jianlian-receipt-printing="true"] body > *:not([data-jianlian-receipt-print-root="true"]) {
@@ -1147,6 +1155,13 @@ html[data-perf-tier="lite"] * {
   html[data-jianlian-receipt-printing="true"] [data-jianlian-receipt-print-root="true"] * {
     print-color-adjust: exact !important;
     -webkit-print-color-adjust: exact !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] [data-jianlian-receipt-print-root="true"],
+  html[data-jianlian-receipt-printing="true"] .receipt-document-sheet,
+  html[data-jianlian-receipt-printing="true"] .receipt-block,
+  html[data-jianlian-receipt-printing="true"] .receipt-document-sheet .overflow-x-auto {
+    overflow: visible !important;
   }
 
   html[data-jianlian-receipt-printing="true"] [data-jianlian-receipt-print-root="true"] {

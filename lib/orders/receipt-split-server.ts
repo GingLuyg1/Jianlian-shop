@@ -37,9 +37,11 @@ export async function loadAuthorizedOrderReceiptSplits(
   try {
     const { data, error } = await service
       .from("order_deliveries")
-      .select("order_id,delivery_note")
+      .select("order_id,delivery_note,delivery_status,delivered_at")
       .in("order_id", orderIds)
+      .in("delivery_status", ["delivered", "completed"])
       .not("delivery_note", "is", null)
+      .order("delivered_at", { ascending: false })
       .limit(Math.min(500, orderIds.length * 10));
 
     if (error || !Array.isArray(data) || data.length === 0) return result;

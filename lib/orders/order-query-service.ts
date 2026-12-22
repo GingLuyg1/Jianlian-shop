@@ -6,6 +6,7 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { isValueAddedServiceSchemaMissing } from "@/lib/addons/value-added-service";
 import {
   detectEquivalentSplitFulfillment,
+  isOrderEligibleForWhiteLabelReceipt,
   type WhiteLabelReceiptSplitFulfillment,
 } from "@/lib/orders/white-label-receipt";
 import { sanitizePublicSkuCode, toPublicProductSlug } from "@/lib/products/public-slug.mjs";
@@ -129,9 +130,25 @@ function normalizeOrder(
     unitPrice: normalizeNumber(item.unit_price),
     lineTotal: normalizeNumber(item.line_total),
   }));
-  const rawDeliveryNotes = deliveries
-    .map((d: Record<string, unknown>) => (typeof d?.delivery_note === "string" ? d.delivery_note.trim() : ""))
-    .filter(Boolean);
+  const eligibleForReceipt = isOrderEligibleForWhiteLabelReceipt({
+    payment_status: row.payment_status,
+    status: row.status,
+    paid_at: row.paid_at,
+  });
+  const rawDeliveryNotes = eligibleForReceipt
+    ? deliveries
+        .filter((d: Record<string, unknown>) => {
+          const st = String(d?.delivery_status ?? "").trim().toLowerCase();
+          return st === "delivered" || st === "completed";
+        })
+        .sort((a: Record<string, unknown>, b: Record<string, unknown>) => {
+          const ta = typeof a?.delivered_at === "string" ? Date.parse(a.delivered_at) : 0;
+          const tb = typeof b?.delivered_at === "string" ? Date.parse(b.delivered_at) : 0;
+          return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+        })
+        .map((d: Record<string, unknown>) => (typeof d?.delivery_note === "string" ? d.delivery_note.trim() : ""))
+        .filter(Boolean)
+    : [];
   const receiptSplitFulfillment =
     rawDeliveryNotes.length > 0
       ? detectEquivalentSplitFulfillment({ items: normalizedItems }, rawDeliveryNotes)
