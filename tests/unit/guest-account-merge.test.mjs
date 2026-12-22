@@ -29,6 +29,7 @@ test("mergeSameEmailGuestsForVerifiedAccount calls atomic RPC and returns parsed
           moved_orders: 3,
           skipped_with_balance: [{ guest_user_id: "g-bal" }],
           skipped_mixed_email: [],
+          skipped_unpaid_only: [{ guest_user_id: "g-unpaid" }],
           created_at_updated: true,
         },
         error: null,
@@ -56,10 +57,11 @@ test("mergeSameEmailGuestsForVerifiedAccount calls atomic RPC and returns parsed
   assert.equal(res.movedOrders, 3);
   assert.equal(res.claimedCount, 3);
   assert.equal(res.skippedWithBalanceCount, 1);
+  assert.equal(res.skippedUnpaidOnlyCount, 1);
   assert.equal(res.createdAtUpdated, true);
 });
 
-test("mergeSameEmailGuestsForVerifiedAccount short-circuits unverified, guest, synthetic email, and invalid UUID inputs", async () => {
+test("mergeSameEmailGuestsForVerifiedAccount strictly rejects missing/undefined emailConfirmedAt, guest, synthetic email, and invalid UUID", async () => {
   const { mergeSameEmailGuestsForVerifiedAccount } = loadGuestMergeModule();
   let rpcCount = 0;
   const service = {
@@ -71,8 +73,9 @@ test("mergeSameEmailGuestsForVerifiedAccount short-circuits unverified, guest, s
   const validUid = "22222222-2222-4222-8222-222222222222";
 
   const cases = [
+    { userId: validUid, email: "a@example.com", emailConfirmedAt: undefined },
     { userId: validUid, email: "a@example.com", emailConfirmedAt: null },
-    { userId: validUid, email: "a@example.com", emailConfirmedAt: "" },
+    { userId: validUid, email: "a@example.com", emailConfirmedAt: "   " },
     { userId: validUid, email: "a@example.com", emailConfirmedAt: "2026-12-22T00:00:00Z", isGuest: true },
     { userId: validUid, email: "guest_1234567890abcdef@guest.jianlian.shop", emailConfirmedAt: "2026-12-22T00:00:00Z" },
     { userId: "not-a-uuid", email: "a@example.com", emailConfirmedAt: "2026-12-22T00:00:00Z" },
@@ -115,12 +118,13 @@ test("mergeSameEmailGuestsForVerifiedAccount never throws on RPC failure and red
   }
 });
 
-test("mergeSameEmailGuestsForVerifiedAccount falls back cleanly only when RPC is not yet deployed", async () => {
+test("mergeSameEmailGuestsForVerifiedAccount legacy fallback filters strictly to paid orders from zero-balance guests", async () => {
   const { claimGuestOrdersForVerifiedEmail } = loadGuestMergeModule();
   const uid = "44444444-4444-4444-8444-444444444444";
   const guestZeroId = "55555555-5555-4555-8555-555555555555";
   const guestBalId = "66666666-6666-4666-8666-666666666666";
   const updatedOrders = [];
+  const orderSelectFilters = [];
 
   const service = {
     rpc: async () => ({
@@ -133,28 +137,43 @@ test("mergeSameEmailGuestsForVerifiedAccount falls back cleanly only when RPC is
           select: () => ({
             ilike: () => ({
               neq: () => ({
-                order: () => ({
-                  limit: async () => ({
-                    data: [
-                      { id: "ord-zero", user_id: guestZeroId, customer_email: "buyer@example.com" },
-                      { id: "ord-bal", user_id: guestBalId, customer_email: "buyer@example.com" },
-                    ],
-                    error: null,
-                  }),
-                }),
+                eq: (col, val) => {
+                  orderSelectFilters.push([col, val]);
+                  return {
+                    in: (col2, vals2) => {
+                      orderSelectFilters.push([col2, vals2]);
+                      return {
+                        order: () => ({
+                          limit: async () => ({
+                            data: [
+                              { id: "ord-zero", user_id: guestZeroId, customer_email: "buyer@example.com", payment_status: "paid", status: "completed" },
+                              { id: "ord-bal", user_id: guestBalId, customer_email: "buyer@example.com", payment_status: "paid", status: "completed" },
+                            ],
+                            error: null,
+                          }),
+                        }),
+                      };
+                    },
+                  };
+                },
               }),
             }),
           }),
           update: (patch) => ({
             eq: (_col, orderId) => ({
-              eq: () => ({
-                select: () => ({
-                  maybeSingle: async () => {
-                    updatedOrders.push({ orderId, userId: patch.user_id });
-                    return { data: { id: orderId }, error: null };
-                  },
-                }),
-              }),
+              eq: (_colPay, payVal) => {
+                assert.equal(payVal, "paid");
+                return {
+                  eq: () => ({
+                    select: () => ({
+                      maybeSingle: async () => {
+                        updatedOrders.push({ orderId, userId: patch.user_id });
+                        return { data: { id: orderId }, error: null };
+                      },
+                    }),
+                  }),
+                };
+              },
             }),
           }),
         };
@@ -191,9 +210,14 @@ test("mergeSameEmailGuestsForVerifiedAccount falls back cleanly only when RPC is
 
   assert.equal(res.claimedCount, 1);
   assert.deepEqual(updatedOrders, [{ orderId: "ord-zero", userId: uid }]);
+  assert.deepEqual(orderSelectFilters[0], ["payment_status", "paid"]);
 });
 
-test("Auth entry points, admin users filter, and schema/backfill separation satisfy security contracts", () => {
+test("Auth entry points, admin users filter, and schema/backfill separation satisfy hardened P0/P1/P2 contracts", () => {
+  const regSrc = read("app/api/auth/register/complete/route.ts");
+  assert.match(regSrc, /created\.user\.email_confirmed_at/);
+  assert.doesNotMatch(regSrc, /email_confirmed_at \?\? new Date/);
+
   const callbackSrc = read("app/auth/callback/route.ts");
   assert.match(callbackSrc, /!isGuestAuthUser\(user\) && user\.email && user\.email_confirmed_at/);
   assert.match(callbackSrc, /mergeSameEmailGuestsForVerifiedAccount/);
@@ -203,11 +227,14 @@ test("Auth entry points, admin users filter, and schema/backfill separation sati
   assert.match(recordIpSrc, /mergeSameEmailGuestsForVerifiedAccount/);
 
   const changeEmailSrc = read("app/api/account/security/change-email/route.ts");
+  assert.match(changeEmailSrc, /updatedAuth\?\.user\?\.email_confirmed_at/);
   assert.match(changeEmailSrc, /mergeSameEmailGuestsForVerifiedAccount/);
 
   const adminUsersSrc = read("app/api/admin/users/route.ts");
   assert.match(adminUsersSrc, /\.is\("merged_into_user_id", null\)/);
-  assert.match(adminUsersSrc, /isMissingMergedIntoColumnError/);
+  assert.match(adminUsersSrc, /pgrst204/);
+  assert.match(adminUsersSrc, /could not find/);
+  assert.match(adminUsersSrc, /isExactUuidLookup/);
 
   const schemaSql = read("supabase/migrations/20261222120000_merge_guest_to_registered_account.sql");
   assert.match(schemaSql, /set local lock_timeout = '5s'/i);
@@ -217,12 +244,21 @@ test("Auth entry points, admin users filter, and schema/backfill separation sati
   assert.match(schemaSql, /GUEST_MERGE_TARGET_EMAIL_UNVERIFIED/);
   assert.match(schemaSql, /GUEST_MERGE_REQUIRES_SERVICE_ROLE/);
   assert.match(schemaSql, /pg_advisory_xact_lock/);
+  assert.match(schemaSql, /has_referral_commissions/);
+  assert.match(schemaSql, /has_non_order_payment_sessions/);
+  assert.match(schemaSql, /skipped_unpaid_only/);
+  assert.match(schemaSql, /left\(oq\.client_request_id, 95\) \|\| ':mg:' \|\| left\(oq\.id::text, 8\)/);
+  assert.doesNotMatch(schemaSql, /->>'is_guest'\)::boolean/i);
+  assert.doesNotMatch(schemaSql, /update public\.risk_events/i);
   assert.doesNotMatch(schemaSql, /GUEST_MERGE_BACKFILL_SUMMARY/);
 
   const backfillSql = read("scripts/sql/backfill_merge_same_email_guests_20261222.sql");
+  assert.match(backfillSql, /set transaction isolation level repeatable read/i);
   assert.match(backfillSql, /SECTION 1: READ-ONLY PRECHECK/);
   assert.match(backfillSql, /SECTION 2: TRANSACTIONAL IDEMPOTENT BACKFILL/);
   assert.match(backfillSql, /SECTION 3: READ-ONLY POSTCHECK/);
   assert.match(backfillSql, /BACKFILL_INVARIANT_VIOLATION/);
-  assert.match(backfillSql, /merge_same_email_guests_into_registered/);
+  assert.match(backfillSql, /referral_commissions/);
+  assert.match(backfillSql, /SKIP_UNPAID_ONLY/);
+  assert.doesNotMatch(backfillSql, /->>'is_guest'\)::boolean/i);
 });

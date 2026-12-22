@@ -99,7 +99,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: `新邮箱${newVerify.message}` }, { status: 400 });
     }
 
-    const { error: updateAuthError } = await service.auth.admin.updateUserById(user.id, {
+    const { data: updatedAuth, error: updateAuthError } = await service.auth.admin.updateUserById(user.id, {
       email: newEmail,
       email_confirm: true,
     });
@@ -128,13 +128,15 @@ export async function POST(request: Request) {
         .eq("id", user.id);
     }
 
-    // Best-effort merge of historical zero-balance guest orders matching the newly OTP-verified email.
-    await mergeSameEmailGuestsForVerifiedAccount(service, {
-      userId: user.id,
-      email: newEmail,
-      emailConfirmedAt: nowIso,
-      isGuest: false,
-    }).catch(() => undefined);
+    // Best-effort merge of historical zero-balance paid guest orders matching the newly OTP-verified email.
+    if (updatedAuth?.user?.email_confirmed_at) {
+      await mergeSameEmailGuestsForVerifiedAccount(service, {
+        userId: user.id,
+        email: newEmail,
+        emailConfirmedAt: updatedAuth.user.email_confirmed_at,
+        isGuest: false,
+      }).catch(() => undefined);
+    }
 
     return NextResponse.json(
       {

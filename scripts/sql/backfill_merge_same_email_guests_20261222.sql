@@ -2,10 +2,19 @@
 -- Manual One-Time Historical Backfill Script (SEPARATED FROM SCHEMA MIGRATION)
 -- File: scripts/sql/backfill_merge_same_email_guests_20261222.sql
 --
--- Target:
---   Merge existing verified formal registered accounts with historical
---   zero-balance, zero-ledger same-email guest accounts (audited baseline:
---   9 email groups, 10 zero-balance guest accounts, 15 orders).
+-- Scope & Security Policy:
+--   - Merges ONLY zero-balance, zero-ledger same-email guest accounts that hold
+--     at least one genuine PAID order (`(payment_status in ('paid',
+--     'partially_refunded','refunded') or paid_at is not null) and status in
+--     ('paid','processing','delivered','completed','refunded')`).
+--   - Pure unpaid / expired / cancelled / 0-order guest accounts (including
+--     historical unpaid test orders among the audited 9 same-email groups) are
+--     intentionally SKIPPED (`SKIP_UNPAID_ONLY`) so unpaid orders never pollute
+--     formal accounts or create 0-cost unpaid-burst / age-backdating abuse paths.
+--   - Registered `profiles.created_at` backdating strictly uses the earliest
+--     `coalesce(paid_at, created_at)` of moved paid orders (never guest.created_at).
+--   - Section 2 runs under `REPEATABLE READ` isolation so concurrent storefront
+--     writes on live traffic cannot cause spurious invariant-check aborts.
 --
 -- Prerequisites:
 --   1. Confirm target Supabase project name & ref BEFORE running ANY section!
@@ -16,7 +25,7 @@
 --   3. Run Section 1 (Read-Only Precheck) FIRST and verify counts/invariants.
 --   4. Run Section 2 (Transactional Idempotent Backfill) ONLY after review.
 --   5. Run Section 3 (Read-Only Postcheck) to confirm zero remaining eligible
---      pairs and 100% preserved financial invariants.
+--      paid-order pairs and 100% preserved financial invariants.
 -- ============================================================================
 
 -- ============================================================================
@@ -46,7 +55,7 @@ select
   (select count(*) from public.balance_transactions) as total_balance_tx_count
 from public.profiles;
 
--- 1C. Detailed preview of all same-email formal <-> unmerged guest pairs
+-- 1C. Detailed preview aligned 1:1 with RPC paid-order & financial fail-closed gates
 with verified_formal as (
   select
     p.id as reg_id,
@@ -59,8 +68,8 @@ with verified_formal as (
     and coalesce(p.account_status, 'active') not in ('disabled', 'deleted')
     and au.email_confirmed_at is not null
     and coalesce(au.is_anonymous, false) = false
-    and coalesce((au.raw_app_meta_data->>'is_guest')::boolean, false) = false
-    and coalesce((au.raw_user_meta_data->>'is_guest')::boolean, false) = false
+    and lower(btrim(coalesce(au.raw_app_meta_data->>'is_guest', ''))) <> 'true'
+    and lower(btrim(coalesce(au.raw_user_meta_data->>'is_guest', ''))) <> 'true'
     and lower(btrim(coalesce(au.email, ''))) <> ''
     and lower(btrim(coalesce(au.email, ''))) not like '%@guest.%'
     and not exists (
@@ -73,15 +82,55 @@ candidate_guests as (
     vf.verified_email,
     vf.reg_created_at,
     gp.id as guest_id,
-    gp.email as guest_profile_email,
     gp.created_at as guest_created_at,
     coalesce(gp.balance, 0) as guest_balance,
     coalesce(gp.promotion_balance, 0) as guest_promotion_balance,
-    (select count(*) from public.orders o where o.user_id = gp.id and lower(btrim(coalesce(o.customer_email, ''))) = vf.verified_email) as matching_orders,
-    (select count(*) from public.orders o where o.user_id = gp.id and lower(btrim(coalesce(o.customer_email, ''))) <> vf.verified_email) as other_email_orders,
-    (select min(o.created_at) from public.orders o where o.user_id = gp.id and lower(btrim(coalesce(o.customer_email, ''))) = vf.verified_email) as earliest_order_at,
+    (
+      select count(*) from public.orders o
+      where o.user_id = gp.id
+        and lower(btrim(coalesce(o.customer_email, ''))) = vf.verified_email
+        and (
+          lower(coalesce(o.payment_status, '')) in ('paid', 'partially_refunded', 'refunded')
+          or o.paid_at is not null
+        )
+        and lower(coalesce(o.status, '')) in ('paid', 'processing', 'delivered', 'completed', 'refunded')
+    ) as matching_paid_orders,
+    (
+      select count(*) from public.orders o
+      where o.user_id = gp.id
+        and lower(btrim(coalesce(o.customer_email, ''))) = vf.verified_email
+        and not (
+          (
+            lower(coalesce(o.payment_status, '')) in ('paid', 'partially_refunded', 'refunded')
+            or o.paid_at is not null
+          )
+          and lower(coalesce(o.status, '')) in ('paid', 'processing', 'delivered', 'completed', 'refunded')
+        )
+    ) as matching_unpaid_orders,
+    (
+      select count(*) from public.orders o
+      where o.user_id = gp.id
+        and lower(btrim(coalesce(o.customer_email, ''))) <> vf.verified_email
+    ) as other_email_orders,
+    (
+      select min(coalesce(o.paid_at, o.created_at)) from public.orders o
+      where o.user_id = gp.id
+        and lower(btrim(coalesce(o.customer_email, ''))) = vf.verified_email
+        and (
+          lower(coalesce(o.payment_status, '')) in ('paid', 'partially_refunded', 'refunded')
+          or o.paid_at is not null
+        )
+        and lower(coalesce(o.status, '')) in ('paid', 'processing', 'delivered', 'completed', 'refunded')
+    ) as earliest_paid_order_at,
     (select count(*) from public.balance_transactions bt where bt.user_id = gp.id) as balance_tx_count,
-    (select count(*) from public.account_recharges ar where ar.user_id = gp.id) as recharge_count
+    (select count(*) from public.account_recharges ar where ar.user_id = gp.id) as account_recharge_count,
+    (select count(*) from public.recharge_records rr where rr.user_id = gp.id) as recharge_record_count,
+    (select count(*) from public.bep20_overpayment_dispositions bo where bo.user_id = gp.id) as bep20_overpay_count,
+    (select count(*) from public.bep20_underpayment_dispositions bu where bu.user_id = gp.id) as bep20_underpay_count,
+    (select count(*) from public.balance_adjustment_requests bar where bar.user_id = gp.id) as balance_adj_count,
+    (select count(*) from public.eco_transfer_out eto where eto.user_id = gp.id) as eco_transfer_count,
+    (select count(*) from public.referral_commissions rc where rc.referrer_id = gp.id) as referral_commission_count,
+    (select count(*) from public.payment_sessions ps where ps.user_id = gp.id and lower(coalesce(ps.business_type, '')) <> 'order') as non_order_session_count
   from verified_formal vf
   join public.profiles gp
     on gp.id <> vf.reg_id
@@ -92,7 +141,7 @@ candidate_guests as (
       coalesce(gau.is_anonymous, false) = true
       or lower(btrim(coalesce(gp.email, ''))) like '%@guest.%'
       or lower(btrim(coalesce(gau.email, ''))) like '%@guest.%'
-      or coalesce((gau.raw_app_meta_data->>'is_guest')::boolean, false) = true
+      or lower(btrim(coalesce(gau.raw_app_meta_data->>'is_guest', ''))) = 'true'
     )
     and not exists (
       select 1 from public.admin_users adm where adm.user_id = gp.id
@@ -116,17 +165,28 @@ select
   guest_id,
   guest_balance,
   guest_promotion_balance,
-  balance_tx_count,
-  recharge_count,
-  matching_orders,
+  (balance_tx_count + account_recharge_count + recharge_record_count + bep20_overpay_count + bep20_underpay_count + balance_adj_count + eco_transfer_count + referral_commission_count + non_order_session_count) as financial_trace_count,
+  matching_paid_orders,
+  matching_unpaid_orders,
   other_email_orders,
   reg_created_at,
-  guest_created_at,
-  earliest_order_at,
+  earliest_paid_order_at,
   case
-    when guest_balance <> 0 or guest_promotion_balance <> 0 or balance_tx_count > 0 or recharge_count > 0 then 'SKIP_BALANCE_OR_LEDGER'
+    when guest_balance <> 0
+      or guest_promotion_balance <> 0
+      or balance_tx_count > 0
+      or account_recharge_count > 0
+      or recharge_record_count > 0
+      or bep20_overpay_count > 0
+      or bep20_underpay_count > 0
+      or balance_adj_count > 0
+      or eco_transfer_count > 0
+      or referral_commission_count > 0
+      or non_order_session_count > 0 then 'SKIP_BALANCE_OR_FINANCIAL_TRACE'
     when other_email_orders > 0 then 'SKIP_MIXED_EMAIL'
-    else 'ELIGIBLE_TO_MERGE'
+    when matching_paid_orders = 0 then 'SKIP_UNPAID_ONLY'
+    when matching_unpaid_orders > 0 then 'MOVE_PAID_ONLY_RETAIN_UNPAID_ON_GUEST'
+    else 'ELIGIBLE_FULL_MERGE'
   end as predicted_action
 from candidate_guests
 order by verified_email, guest_created_at;
@@ -134,17 +194,16 @@ order by verified_email, guest_created_at;
 
 -- ============================================================================
 -- SECTION 2: TRANSACTIONAL IDEMPOTENT BACKFILL (Run ONLY after Precheck review)
---   - Switches local transaction role to `service_role` so the RPC's strict
---     `service_role` boundary stays intact without relaxing ACLs.
---   - Loops deterministically over verified formal accounts that currently have
---     unmerged same-email guests and delegates every merge to
---     `public.merge_same_email_guests_into_registered(uuid, text)`.
---   - Asserts financial & order count invariants before commit; any drift
---     raises an exception and rolls back the entire transaction.
+--   - Uses REPEATABLE READ isolation to prevent concurrent storefront traffic
+--     from causing false invariant-check rollbacks.
+--   - Switches locally into `service_role` strictly around each RPC invocation
+--     so the RPC's `service_role` ACL stays intact while `auth.users` reads run
+--     under the SQL Editor role (`postgres`).
 --   - Strictly idempotent: re-running after completion processes 0 guests.
 -- ============================================================================
 begin;
 
+set transaction isolation level repeatable read;
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
@@ -160,6 +219,7 @@ declare
   v_after_balance_tx bigint := 0;
   v_has_balance_tx boolean := to_regclass('public.balance_transactions') is not null;
   v_has_admin_users boolean := to_regclass('public.admin_users') is not null;
+  v_has_orders_paid_at boolean := false;
   v_caller_was_service boolean := (pg_catalog.current_setting('role', true) = 'service_role');
   v_rec record;
   v_res jsonb;
@@ -168,12 +228,18 @@ declare
   v_total_moved_orders integer := 0;
   v_total_skipped_balance integer := 0;
   v_total_skipped_mixed integer := 0;
+  v_total_skipped_unpaid integer := 0;
 begin
   if to_regprocedure('public.merge_same_email_guests_into_registered(uuid,text)') is null then
     raise exception 'BACKFILL_PREFLIGHT_MERGE_RPC_MISSING';
   end if;
 
-  -- Capture pre-backfill financial & order count invariants
+  select exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'orders' and column_name = 'paid_at'
+  ) into v_has_orders_paid_at;
+
+  -- Capture snapshot-consistent pre-backfill financial & order count invariants
   select coalesce(sum(balance), 0), coalesce(sum(promotion_balance), 0)
     into v_before_balance, v_before_promo
   from public.profiles;
@@ -185,8 +251,7 @@ begin
   end if;
 
   -- Iterate deterministically over every verified formal account with at least one
-  -- matching unmerged guest account. Query runs as SQL Editor role (postgres) which
-  -- has read access to auth.users; each RPC call switches locally to service_role.
+  -- matching unmerged guest holding a genuine paid order.
   for v_rec in
     with verified_formal as (
       select
@@ -199,8 +264,8 @@ begin
         and coalesce(p.account_status, 'active') not in ('disabled', 'deleted')
         and au.email_confirmed_at is not null
         and coalesce(au.is_anonymous, false) = false
-        and coalesce((au.raw_app_meta_data->>'is_guest')::boolean, false) = false
-        and coalesce((au.raw_user_meta_data->>'is_guest')::boolean, false) = false
+        and lower(btrim(coalesce(au.raw_app_meta_data->>'is_guest', ''))) <> 'true'
+        and lower(btrim(coalesce(au.raw_user_meta_data->>'is_guest', ''))) <> 'true'
         and lower(btrim(coalesce(au.email, ''))) <> ''
         and lower(btrim(coalesce(au.email, ''))) not like '%@guest.%'
     )
@@ -215,19 +280,17 @@ begin
         coalesce(gau.is_anonymous, false) = true
         or lower(btrim(coalesce(gp.email, ''))) like '%@guest.%'
         or lower(btrim(coalesce(gau.email, ''))) like '%@guest.%'
-        or coalesce((gau.raw_app_meta_data->>'is_guest')::boolean, false) = true
+        or lower(btrim(coalesce(gau.raw_app_meta_data->>'is_guest', ''))) = 'true'
       )
-      and (
-        exists (
-          select 1 from public.orders o
-          where o.user_id = gp.id
-            and lower(btrim(coalesce(o.customer_email, ''))) = vf.verified_email
-        )
-        or lower(btrim(coalesce(gau.raw_app_meta_data->>'contact_email', ''))) = vf.verified_email
-        or (
-          coalesce(gau.is_anonymous, false) = true
-          and lower(btrim(coalesce(gp.email, ''))) = vf.verified_email
-        )
+      and exists (
+        select 1 from public.orders o
+        where o.user_id = gp.id
+          and lower(btrim(coalesce(o.customer_email, ''))) = vf.verified_email
+          and (
+            lower(coalesce(o.payment_status, '')) in ('paid', 'partially_refunded', 'refunded')
+            or o.paid_at is not null
+          )
+          and lower(coalesce(o.status, '')) in ('paid', 'processing', 'delivered', 'completed', 'refunded')
       )
     order by vf.reg_id asc
   loop
@@ -259,6 +322,7 @@ begin
     v_total_moved_orders := v_total_moved_orders + coalesce((v_res->>'moved_orders')::integer, 0);
     v_total_skipped_balance := v_total_skipped_balance + coalesce(jsonb_array_length(v_res->'skipped_with_balance'), 0);
     v_total_skipped_mixed := v_total_skipped_mixed + coalesce(jsonb_array_length(v_res->'skipped_mixed_email'), 0);
+    v_total_skipped_unpaid := v_total_skipped_unpaid + coalesce(jsonb_array_length(v_res->'skipped_unpaid_only'), 0);
   end loop;
 
   -- Verify post-backfill financial & order count invariants (fail-closed rollback on any drift)
@@ -283,12 +347,13 @@ begin
       v_before_balance_tx, v_after_balance_tx;
   end if;
 
-  raise notice 'GUEST_MERGE_BACKFILL_SUMMARY: groups_processed=%, merged_guests=%, moved_orders=%, skipped_with_balance=%, skipped_mixed_email=%',
+  raise notice 'GUEST_MERGE_BACKFILL_SUMMARY: groups_processed=%, merged_guests=%, moved_orders=%, skipped_with_balance=%, skipped_mixed_email=%, skipped_unpaid_only=%',
     v_groups_processed,
     v_total_merged_guests,
     v_total_moved_orders,
     v_total_skipped_balance,
-    v_total_skipped_mixed;
+    v_total_skipped_mixed,
+    v_total_skipped_unpaid;
 end;
 $$;
 
@@ -318,5 +383,5 @@ select
 from public.profiles
 where merged_into_user_id is not null;
 
--- 3C. Re-run Precheck 1C and confirm 0 ELIGIBLE_TO_MERGE rows remain.
+-- 3C. Re-run Precheck 1C and confirm 0 ELIGIBLE_FULL_MERGE / MOVE_PAID_ONLY rows remain.
 */

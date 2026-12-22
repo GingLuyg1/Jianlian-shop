@@ -5,11 +5,12 @@ import { isSyntheticGuestEmail } from "@/lib/admin/guest-email";
 
 const SIMPLE_EMAIL_RE = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PAID_ORDER_STATUSES = ["paid", "processing", "delivered", "completed", "refunded"];
 
 export type GuestAccountMergeInput = {
   userId: string;
   email: string;
-  emailConfirmedAt?: string | null;
+  emailConfirmedAt: string | null | undefined;
   isGuest?: boolean;
 };
 
@@ -21,6 +22,7 @@ export type GuestAccountMergeResult = {
   claimedCount: number;
   skippedWithBalanceCount: number;
   skippedMixedEmailCount: number;
+  skippedUnpaidOnlyCount: number;
   createdAtUpdated: boolean;
 };
 
@@ -33,6 +35,7 @@ function emptyMergeResult(ok = false, usedRpc = false): GuestAccountMergeResult 
     claimedCount: 0,
     skippedWithBalanceCount: 0,
     skippedMixedEmailCount: 0,
+    skippedUnpaidOnlyCount: 0,
     createdAtUpdated: false,
   };
 }
@@ -64,17 +67,17 @@ function finiteNonNegativeInt(value: unknown): number {
 }
 
 /**
- * Atomically merges same-email zero-balance guest accounts and their orders/dependent
- * records into a server-verified formal registered account via
+ * Atomically merges same-email zero-balance guest accounts holding genuine paid orders
+ * into a server-verified formal registered account via
  * `public.merge_same_email_guests_into_registered(uuid, text)`.
  *
  * Security invariants (OWASP):
- * - Caller MUST only invoke after server-side confirmation of `email_confirmed_at`
+ * - Caller MUST pass a non-empty authoritative `emailConfirmedAt` from Auth server
  *   (and the RPC re-verifies `auth.users.email_confirmed_at IS NOT NULL`, exact email
  *   equality, `is_anonymous = false`, and non-admin regular user role).
  * - Never throws or blocks user login/registration; failures only emit redacted logs.
- * - Falls back to legacy order/delivery claim ONLY when the DB migration has not yet
- *   been applied (`42883` / `PGRST202`).
+ * - Falls back to paid-only legacy order/delivery claim ONLY when the DB migration has
+ *   not yet been applied (`42883` / `PGRST202`).
  */
 export async function mergeSameEmailGuestsForVerifiedAccount(
   service: SupabaseClient | null | undefined,
@@ -84,10 +87,11 @@ export async function mergeSameEmailGuestsForVerifiedAccount(
 
   const userId = String(input.userId ?? "").trim();
   const normalizedEmail = String(input.email ?? "").trim().toLowerCase();
+  const confirmedAt = typeof input.emailConfirmedAt === "string" ? input.emailConfirmedAt.trim() : "";
 
   if (
     input.isGuest === true ||
-    (input.emailConfirmedAt !== undefined && !String(input.emailConfirmedAt ?? "").trim()) ||
+    !confirmedAt ||
     !UUID_RE.test(userId) ||
     !normalizedEmail ||
     normalizedEmail.length > 254 ||
@@ -115,6 +119,9 @@ export async function mergeSameEmailGuestsForVerifiedAccount(
       const skippedMixedEmailCount = Array.isArray(payload.skipped_mixed_email)
         ? payload.skipped_mixed_email.length
         : 0;
+      const skippedUnpaidOnlyCount = Array.isArray(payload.skipped_unpaid_only)
+        ? payload.skipped_unpaid_only.length
+        : 0;
       const createdAtUpdated = payload.created_at_updated === true;
 
       if (mergedGuests > 0 || movedOrders > 0 || skippedWithBalanceCount > 0 || skippedMixedEmailCount > 0) {
@@ -124,6 +131,7 @@ export async function mergeSameEmailGuestsForVerifiedAccount(
           movedOrders,
           skippedWithBalanceCount,
           skippedMixedEmailCount,
+          skippedUnpaidOnlyCount,
           createdAtUpdated,
         });
       }
@@ -136,6 +144,7 @@ export async function mergeSameEmailGuestsForVerifiedAccount(
         claimedCount: movedOrders,
         skippedWithBalanceCount,
         skippedMixedEmailCount,
+        skippedUnpaidOnlyCount,
         createdAtUpdated,
       };
     }
@@ -150,6 +159,7 @@ export async function mergeSameEmailGuestsForVerifiedAccount(
         claimedCount: fallback.claimedCount,
         skippedWithBalanceCount: 0,
         skippedMixedEmailCount: 0,
+        skippedUnpaidOnlyCount: 0,
         createdAtUpdated: false,
       };
     }
@@ -170,11 +180,11 @@ export async function mergeSameEmailGuestsForVerifiedAccount(
 
 /**
  * Backward-compatible entry point used by registration completion and contract tests.
- * Delegates to the atomic DB merge RPC with legacy fallback when migration is pending.
+ * Requires an authoritative `emailConfirmedAt` timestamp and delegates to the atomic RPC.
  */
 export async function claimGuestOrdersForVerifiedEmail(
   service: SupabaseClient,
-  input: { userId: string; email: string; emailConfirmedAt?: string | null }
+  input: { userId: string; email: string; emailConfirmedAt: string | null | undefined }
 ): Promise<{ claimedCount: number; mergedGuests: number }> {
   const result = await mergeSameEmailGuestsForVerifiedAccount(service, {
     userId: input.userId,
@@ -189,7 +199,8 @@ export async function claimGuestOrdersForVerifiedEmail(
 
 /**
  * Legacy pre-migration fallback: ONLY runs if `merge_same_email_guests_into_registered`
- * has not yet been deployed to the database.
+ * has not yet been deployed to the database. Strictly restricted to paid orders from
+ * zero-balance synthetic guest accounts.
  */
 async function claimGuestOrdersLegacyFallback(
   service: SupabaseClient,
@@ -200,9 +211,11 @@ async function claimGuestOrdersLegacyFallback(
     const escapedEmail = normalizedEmail.replace(/[\\%_]/g, "\\$&");
     const { data: candidateOrders, error: ordersErr } = await service
       .from("orders")
-      .select("id,user_id,customer_email")
+      .select("id,user_id,customer_email,payment_status,status")
       .ilike("customer_email", escapedEmail)
       .neq("user_id", userId)
+      .eq("payment_status", "paid")
+      .in("status", PAID_ORDER_STATUSES)
       .order("created_at", { ascending: false })
       .limit(50);
 
@@ -265,7 +278,8 @@ async function claimGuestOrdersLegacyFallback(
       let updateQuery = service
         .from("orders")
         .update({ user_id: userId, updated_at: nowIso })
-        .eq("id", orderId);
+        .eq("id", orderId)
+        .eq("payment_status", "paid");
       updateQuery = oldUserId ? updateQuery.eq("user_id", oldUserId) : updateQuery.is("user_id", null);
 
       const { data: updatedOrder, error: updErr } = await updateQuery.select("id").maybeSingle();

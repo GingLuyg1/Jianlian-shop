@@ -384,7 +384,12 @@ function isMissingMergedIntoColumnError(error: unknown): boolean {
     .filter((v): v is string => typeof v === "string")
     .join(" ")
     .toLowerCase();
-  return text.includes("merged_into_user_id") && (text.includes("42703") || text.includes("does not exist"));
+  return text.includes("merged_into_user_id") && (
+    text.includes("42703") ||
+    text.includes("does not exist") ||
+    text.includes("pgrst204") ||
+    text.includes("could not find")
+  );
 }
 
 async function runPagedProfileQueryWithMergeCompat(
@@ -443,8 +448,10 @@ async function runPagedProfileQuery(
 ) {
   let query = supabase.from("profiles").select(select, { count: "exact" });
 
-  // Hide absorbed zombie guest rows once merged into a formal registered account.
-  if (excludeMerged) {
+  // Hide absorbed zombie guest rows once merged into a formal registered account,
+  // while still allowing exact single-UUID lookup for historical audit traceability.
+  const isExactUuidLookup = UUID_PATTERN.test(input.search.trim());
+  if (excludeMerged && !isExactUuidLookup) {
     query = query.is("merged_into_user_id", null);
   }
 

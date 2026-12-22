@@ -146,13 +146,15 @@ export async function POST(request: Request) {
         .then(() => undefined, () => undefined);
     }
 
-    // Atomically merge same-email zero-balance guest accounts & historical orders
-    // into this newly created OTP-verified formal account.
-    const { claimedCount: claimedGuestOrders } = await claimGuestOrdersForVerifiedEmail(service, {
-      userId,
-      email,
-      emailConfirmedAt: created.user.email_confirmed_at ?? new Date().toISOString(),
-    });
+    // Atomically merge same-email zero-balance guest accounts with paid orders
+    // into this newly created OTP-verified formal account (authoritative email_confirmed_at only).
+    const { claimedCount: claimedGuestOrders } = created.user.email_confirmed_at
+      ? await claimGuestOrdersForVerifiedEmail(service, {
+          userId,
+          email,
+          emailConfirmedAt: created.user.email_confirmed_at,
+        })
+      : { claimedCount: 0 };
 
     // Check invite binding result if user provided an invite code; invalid invite code is NON-FATAL.
     let inviteBound = false;
