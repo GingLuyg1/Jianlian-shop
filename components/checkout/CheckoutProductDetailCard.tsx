@@ -238,7 +238,11 @@ export function ProductDetailCard({
           </div>
 
           <div className="min-w-0">
-            <h1 className="text-xl font-bold leading-snug sm:text-2xl">{product.name}</h1>
+            {isModal ? (
+              <h2 className="text-xl font-bold leading-snug sm:text-2xl">{product.name}</h2>
+            ) : (
+              <h1 className="text-xl font-bold leading-snug sm:text-2xl">{product.name}</h1>
+            )}
             <p className="mt-2 w-full text-sm leading-relaxed text-muted-foreground sm:mt-3">
               {product.description}
             </p>

@@ -621,31 +621,40 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             children
           )}
         </div>
+        {!immersiveHome ? (
         <footer
           data-testid="public-site-footer"
           className={cn(
             "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-3 text-[11px] leading-none text-[#7d6c5e]/90",
             mobileNavigationUntilLg
-              ? "lg:pointer-events-none lg:fixed lg:bottom-0 lg:left-[var(--storefront-main-offset)] lg:right-0 lg:z-20 lg:mt-0 lg:flex lg:h-[24px] lg:w-auto lg:items-center lg:bg-transparent lg:px-[var(--storefront-content-padding-x)] lg:py-0"
-              : "md:pointer-events-none md:fixed md:bottom-0 md:left-[var(--storefront-main-offset)] md:right-0 md:z-20 md:mt-0 md:flex md:h-[24px] md:w-auto md:items-center md:bg-transparent md:px-[var(--storefront-content-padding-x)] md:py-0",
+              ? "lg:pointer-events-none lg:fixed lg:bottom-0 lg:left-[var(--storefront-main-offset)] lg:right-0 lg:z-20 lg:mt-0 lg:flex lg:min-h-[24px] lg:w-auto lg:items-center lg:bg-transparent lg:px-[var(--storefront-content-padding-x)] lg:py-0.5"
+              : "md:pointer-events-none md:fixed md:bottom-0 md:left-[var(--storefront-main-offset)] md:right-0 md:z-20 md:mt-0 md:flex md:min-h-[24px] md:w-auto md:items-center md:bg-transparent md:px-[var(--storefront-content-padding-x)] md:py-0.5",
             isMobile && "mt-4 border-t border-orange-100/80 py-4 text-[11px]",
             isMobile && mobileFooterBottomInset && "pb-24",
-            immersiveHome && "!hidden md:!hidden",
           )}
         >
           <div
             className={cn(
-              "mx-auto flex w-full max-w-[1540px] flex-wrap items-center justify-between gap-2",
+              "mx-auto flex w-full max-w-[1540px] flex-wrap items-center justify-between gap-x-2 gap-y-1",
+              !isMobile && "lg:flex-nowrap",
               mobileNavigationUntilLg ? "lg:pointer-events-auto" : "md:pointer-events-auto",
               !isMobile && "lg:w-[calc(100%-50px)] lg:max-w-[1490px]",
             )}
           >
-            <span className="truncate">
+            <span className="min-w-0 truncate">
               © {copyrightYear} {settings.site_name || "Jianlian"} · 一站式数字商品服务
             </span>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-x-2">
               <Link href="/account/orders" className="transition-colors hover:text-primary">
                 订单查询
+              </Link>
+              <span aria-hidden="true" className="text-[#c9b8a8]">·</span>
+              <Link href="/faq" className="transition-colors hover:text-primary">
+                常见问题
+              </Link>
+              <span aria-hidden="true" className="text-[#c9b8a8]">·</span>
+              <Link href="/tickets" className="transition-colors hover:text-primary">
+                工单中心
               </Link>
               <span aria-hidden="true" className="text-[#c9b8a8]">·</span>
               <Link href="/terms" className="transition-colors hover:text-primary">
@@ -670,6 +679,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             </div>
           </div>
         </footer>
+        ) : null}
       </main>
 
       {/* Floating preview controls on localhost / preview (desktop only; mobile uses compact header toggle) */}
@@ -736,6 +746,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           </button>
           <Link
             href="/payment/demo?channel=wechat"
+            prefetch={false}
             data-testid="local-payment-wechat-preview-trigger"
             onClick={(event) => {
               startStorefrontPageExit(
@@ -753,6 +764,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           </Link>
           <Link
             href="/payment/demo?channel=alipay"
+            prefetch={false}
             data-testid="local-payment-alipay-preview-trigger"
             onClick={(event) => {
               startStorefrontPageExit(

@@ -24,7 +24,8 @@ export async function generateMetadata({ searchParams }: AllProductsPageProps): 
   const keyword = readSingleSearchParam(params?.keyword) || readSingleSearchParam(params?.q);
   const rawPage = Number(readSingleSearchParam(params?.page) || 1);
   const page = Number.isFinite(rawPage) && rawPage > 1 ? Math.trunc(rawPage) : 1;
-  return buildAllProductsPageMetadata({ locale: "zh-CN", keyword, page });
+  const modalProductParam = readSingleSearchParam(params?.p) || readSingleSearchParam(params?.product);
+  return buildAllProductsPageMetadata({ locale: "zh-CN", keyword, page, modalProductParam });
 }
 
 export default async function AllProductsPage({ searchParams }: AllProductsPageProps) {

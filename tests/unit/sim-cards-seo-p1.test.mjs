@@ -27,7 +27,8 @@ test("[P1-1] /products/sim-cards defines exact Title, Description, single H1, SS
   assert.match(page, /activeCount < 2/);
   assert.match(page, /index: false, follow: true/);
   assert.match(page, /path: "\/products\/sim-cards"/);
-  assert.doesNotMatch(page, /<SimCardsSeoFooterSection \/>/);
+  assert.doesNotMatch(page, /heroIntro=/);
+  assert.match(page, /bottomSeoNode=\{<SimCardsSeoFooterSection locale="zh-CN" \/>\}/);
   assert.match(mall, /defaultHeadingOverride=\{heroH1\}/);
 });
 
@@ -42,16 +43,19 @@ test("[P1-2] /products/sim-cards and /products/all product cards use real <a hre
   assert.match(allProducts, /<a\s+href=\{productDetailHref\}\s+onMouseEnter=/);
 });
 
-test("[P1-3] /products/sim-cards removes bottom selection guide / FAQ footer and hidden FAQPage JSON-LD while keeping BreadcrumbList + CollectionPage/ItemList", () => {
+test("[P1-3] /products/sim-cards renders collapsible selection guide & 5-item FAQ below product list with 100% verbatim FAQPage JSON-LD alongside BreadcrumbList + CollectionPage/ItemList", () => {
   const content = read("lib/seo/sim-cards-content.ts");
   const page = read("app/products/sim-cards/page.tsx");
+  const footer = read("components/products/SimCardsSeoFooterSection.tsx");
 
-  assert.doesNotMatch(page, /SimCardsSeoFooterSection/);
-  assert.doesNotMatch(page, /bottomSeoNode/);
+  assert.match(page, /SimCardsSeoFooterSection/);
+  assert.match(page, /bottomSeoNode=/);
+  assert.match(footer, /<details\b/);
+  assert.match(footer, /<summary\b/);
   assert.match(content, /"@type": "BreadcrumbList"/);
   assert.match(content, /"@type": "CollectionPage"/);
   assert.match(content, /"@type": "ItemList"/);
-  assert.doesNotMatch(content, /"@type": "FAQPage"/);
+  assert.match(content, /"@type": "FAQPage"/);
 });
 
 test("[P1-4] physical SIM meta description uses 48h shipping, duplicate H1 removed, SVG JSON-LD image replaced by PNG, and /products/all SSR avoids error placeholder", () => {

@@ -56,8 +56,8 @@ const POLL_CLOSED_MS = 120000;
 const PANEL_EXIT_MS = 220;
 const LIGHTBOX_EXIT_MS = 160;
 const BUBBLE_SIZE = 52;
-const DOCK_HIDDEN_OFFSET = 26; // Half of 52px tucked into screen edge
-const DOCK_REVEAL_INSET = 16;
+const DOCK_HIDDEN_OFFSET = 0; // Keep bubble fully within viewport safe area (no right-edge clipping)
+const DOCK_REVEAL_INSET = 18;
 const PROXIMITY_RADIUS_PX = 112;
 const DRAG_THRESHOLD_PX = 6;
 const DOCK_STORAGE_KEY = "jianlian_live_chat_dock_v1";
@@ -68,9 +68,11 @@ function clampValue(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
 
-function getSafeVerticalBounds(viewportHeight: number) {
+function getSafeVerticalBounds(viewportHeight: number, viewportWidth = 1280) {
   const minTop = 72;
-  const maxTop = Math.max(minTop, viewportHeight - BUBBLE_SIZE - 44);
+  // On mobile (< 768px), reserve extra bottom clearance so the bubble never overlaps sticky checkout/submit CTAs
+  const bottomReserve = viewportWidth < 768 ? 116 : 44;
+  const maxTop = Math.max(minTop, viewportHeight - BUBBLE_SIZE - bottomReserve);
   return { minTop, maxTop };
 }
 
@@ -171,7 +173,7 @@ export default function LiveChatBubbleWidget({
     height: typeof window !== "undefined" ? window.innerHeight : 800,
   });
   const [dockSide, setDockSide] = useState<DockSide>("right");
-  const [topRatio, setTopRatio] = useState<number>(0.82);
+  const [topRatio, setTopRatio] = useState<number>(0.76);
   const [nearPointer, setNearPointer] = useState(false);
   const [isBubbleHovered, setIsBubbleHovered] = useState(false);
   const [isBubbleFocused, setIsBubbleFocused] = useState(false);
@@ -328,9 +330,9 @@ export default function LiveChatBubbleWidget({
   }, []);
 
   const dockedTop = useMemo(() => {
-    const { minTop, maxTop } = getSafeVerticalBounds(viewport.height);
+    const { minTop, maxTop } = getSafeVerticalBounds(viewport.height, viewport.width);
     return Math.round(clampValue(viewport.height * topRatio, minTop, maxTop));
-  }, [topRatio, viewport.height]);
+  }, [topRatio, viewport.height, viewport.width]);
 
   const bubbleExpanded =
     isDragging ||
@@ -341,15 +343,13 @@ export default function LiveChatBubbleWidget({
     recentDropReveal;
 
   const dockedLeft = useMemo(() => {
-    const effectiveHiddenOffset =
-      viewport.width >= 768 && viewport.width <= 1120 ? 6 : DOCK_HIDDEN_OFFSET;
+    const safeMinLeft = DOCK_REVEAL_INSET;
+    const safeMaxLeft = Math.max(safeMinLeft, viewport.width - BUBBLE_SIZE - DOCK_REVEAL_INSET);
     if (dockSide === "left") {
-      return bubbleExpanded ? DOCK_REVEAL_INSET : -effectiveHiddenOffset;
+      return safeMinLeft;
     }
-    return bubbleExpanded
-      ? Math.max(DOCK_REVEAL_INSET, viewport.width - BUBBLE_SIZE - DOCK_REVEAL_INSET)
-      : viewport.width - BUBBLE_SIZE + effectiveHiddenOffset;
-  }, [bubbleExpanded, dockSide, viewport.width]);
+    return safeMaxLeft;
+  }, [dockSide, viewport.width]);
 
   const currentLeft = isDragging && dragPos ? dragPos.left : dockedLeft;
   const currentTop = isDragging && dragPos ? dragPos.top : dockedTop;
@@ -449,8 +449,13 @@ export default function LiveChatBubbleWidget({
       setIsDragging(true);
     }
 
-    const nextLeft = clampValue(session.originLeft + dx, 8, Math.max(8, viewport.width - BUBBLE_SIZE - 8));
-    const nextTop = clampValue(session.originTop + dy, 16, Math.max(16, viewport.height - BUBBLE_SIZE - 16));
+    const { minTop, maxTop } = getSafeVerticalBounds(viewport.height, viewport.width);
+    const nextLeft = clampValue(
+      session.originLeft + dx,
+      DOCK_REVEAL_INSET,
+      Math.max(DOCK_REVEAL_INSET, viewport.width - BUBBLE_SIZE - DOCK_REVEAL_INSET)
+    );
+    const nextTop = clampValue(session.originTop + dy, minTop, maxTop);
     setDragPos({ left: nextLeft, top: nextTop });
   };
 
@@ -472,7 +477,7 @@ export default function LiveChatBubbleWidget({
     const finalTop = dragPos ? dragPos.top : session.originTop;
     const centerX = finalLeft + BUBBLE_SIZE / 2;
     const nextSide: DockSide = centerX < viewport.width / 2 ? "left" : "right";
-    const { minTop, maxTop } = getSafeVerticalBounds(viewport.height);
+    const { minTop, maxTop } = getSafeVerticalBounds(viewport.height, viewport.width);
     const clampedTop = clampValue(finalTop, minTop, maxTop);
     const nextRatio = clampValue(clampedTop / Math.max(1, viewport.height), 0.08, 0.92);
 
@@ -699,7 +704,7 @@ export default function LiveChatBubbleWidget({
     [user]
   );
 
-  // Stay instantly synced when /faq mutates tickets in the same tab
+  // Stay instantly synced when /tickets mutates tickets in the same tab
   useEffect(() => {
     const onExternalTicketsSync = (event: Event) => {
       const detail = (event as CustomEvent<{ tickets?: TicketItem[]; counts?: TicketCounts; revision?: number }>).detail;
@@ -1027,9 +1032,10 @@ export default function LiveChatBubbleWidget({
                       ) : null}
                     </button>
                     <Link
-                      href="/faq"
+                      href="/tickets"
                       onClick={closePanel}
                       title="前往完整工单中心"
+                      aria-label="前往完整工单中心"
                       className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 text-white transition-colors hover:bg-white/25"
                     >
                       <Ticket className="h-3.5 w-3.5" />
@@ -1543,25 +1549,34 @@ export default function LiveChatBubbleWidget({
           aria-expanded={open && !panelClosing}
           aria-label={open && !panelClosing ? "收起在线客服" : "打开在线客服（按住可拖动位置）"}
           title={open && !panelClosing ? "收起在线客服" : "在线客服（靠近弹出 · 按住可拖动气泡位置）"}
-          style={{
-            left: `${currentLeft}px`,
-            top: `${currentTop}px`,
-          }}
+          style={
+            isDragging && dragPos
+              ? {
+                  left: `${dragPos.left}px`,
+                  top: `${dragPos.top}px`,
+                }
+              : dockSide === "left"
+                ? {
+                    left: `${DOCK_REVEAL_INSET}px`,
+                    top: `${currentTop}px`,
+                  }
+                : {
+                    right: `${DOCK_REVEAL_INSET}px`,
+                    top: `${currentTop}px`,
+                  }
+          }
           className={cn(
             "group fixed z-[62] flex h-[52px] w-[52px] touch-none select-none items-center justify-center rounded-full bg-gradient-to-br from-[#f27c2e] via-[#e4621b] to-[#cf4e10] text-white shadow-[0_12px_28px_-6px_rgba(216,88,20,0.52),inset_0_1px_0_rgba(255,255,255,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
             isDragging
               ? "cursor-grabbing scale-[1.08] brightness-105 shadow-[0_20px_38px_-6px_rgba(216,88,20,0.62),inset_0_1px_0_rgba(255,255,255,0.45)] transition-none"
               : cn(
-                  "cursor-grab transition-[left,top,transform,box-shadow,filter,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.04] hover:brightness-105 hover:shadow-[0_16px_34px_-6px_rgba(216,88,20,0.58),inset_0_1px_0_rgba(255,255,255,0.45)] active:scale-95",
-                  !bubbleExpanded && "opacity-90 shadow-[0_8px_20px_-6px_rgba(216,88,20,0.38),inset_0_1px_0_rgba(255,255,255,0.35)]"
+                  "cursor-grab transition-[left,right,top,transform,box-shadow,filter,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.04] hover:brightness-105 hover:shadow-[0_16px_34px_-6px_rgba(216,88,20,0.58),inset_0_1px_0_rgba(255,255,255,0.45)] active:scale-95",
+                  !bubbleExpanded && "opacity-95 shadow-[0_10px_22px_-6px_rgba(216,88,20,0.42),inset_0_1px_0_rgba(255,255,255,0.35)]"
                 )
           )}
         >
           <span
-            className={cn(
-              "relative flex h-6 w-6 items-center justify-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-              !bubbleExpanded && (dockSide === "right" ? "-translate-x-2" : "translate-x-2")
-            )}
+            className="relative flex h-6 w-6 items-center justify-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           >
             <MessageCircle
               aria-hidden="true"

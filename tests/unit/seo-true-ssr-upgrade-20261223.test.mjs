@@ -102,12 +102,12 @@ test("[SSR-2] catalog-ssr.ts fixes legacy categories.metadata query failure, use
     assert.equal(UPSTREAM_LEAK_RE.test(src), false, `${rel} must contain zero upstream brand tokens`);
   }
 
-  // Sim cards keeps FAQ removed & keeps its exact H1
+  // Sim cards keeps heroIntro omitted & mounts collapsible selection guide + 5-item FAQ below product list
   const simPage = read("app/products/sim-cards/page.tsx");
-  assert.doesNotMatch(simPage, /SimCardsSeoFooterSection/);
+  assert.match(simPage, /bottomSeoNode=\{<SimCardsSeoFooterSection locale="zh-CN" \/>\}/);
   assert.doesNotMatch(simPage, /heroIntro=/);
   const enSimPage = read("app/en/products/sim-cards/page.tsx");
-  assert.doesNotMatch(enSimPage, /SimCardsSeoFooterSection/);
+  assert.match(enSimPage, /bottomSeoNode=\{<SimCardsSeoFooterSection locale="en" \/>\}/);
   assert.doesNotMatch(enSimPage, /heroIntro=/);
 });
 
@@ -145,8 +145,10 @@ test("[SSR-3] Pure SEO content & JSON-LD builders produce clean bilingual metada
 
   assert.match(seoContent.CORE_CATEGORY_SEO_COPY["ai-membership"].descriptionZh, /ChatGPT Plus/);
   assert.match(seoContent.CORE_CATEGORY_SEO_COPY["ai-membership"].descriptionZh, /Claude Pro/);
-  assert.match(seoContent.CORE_CATEGORY_SEO_COPY["ai-membership"].descriptionZh, /Gemini Advanced/);
-  assert.match(seoContent.CORE_CATEGORY_SEO_COPY["ai-membership"].descriptionZh, /Cursor/);
+  assert.match(seoContent.CORE_CATEGORY_SEO_COPY["ai-membership"].descriptionZh, /Gemini/);
+  assert.match(seoContent.CORE_CATEGORY_SEO_COPY["ai-membership"].descriptionZh, /Muse/);
+  assert.doesNotMatch(seoContent.CORE_CATEGORY_SEO_COPY["ai-membership"].descriptionZh, /Grok|Midjourney|Cursor/i);
+  assert.doesNotMatch(seoContent.CORE_CATEGORY_SEO_COPY["ai-membership"].descriptionEn, /Grok|Midjourney|Cursor/i);
 
   assert.match(seoContent.CORE_CATEGORY_SEO_COPY["digital-accounts"].descriptionZh, /Apple ID/);
   assert.match(seoContent.CORE_CATEGORY_SEO_COPY["digital-accounts"].descriptionZh, /合规数字账号/);

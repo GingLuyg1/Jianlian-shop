@@ -83,7 +83,7 @@ test("server ticket validation and both admin/user UIs support Excel, TXT, and P
   assert.match(adminUi, /normalizeTicketDataUrl/);
   assert.match(adminUi, /FileSpreadsheet/);
 
-  const userUi = readRepo("app/faq/page.tsx");
+  const userUi = readRepo("components/support/TicketsCenterClient.tsx");
   assert.match(userUi, /TICKET_ALLOWED_ATTACHMENT_ACCEPT/);
   assert.match(userUi, /msg\.attachments && msg\.attachments\.length > 0/);
   assert.match(userUi, /download=\{att\.name\}/);

@@ -240,7 +240,7 @@ export default function ApiOtpWorkspaceClient() {
   const [contactEmail, setContactEmail] = useState("");
   const [emailError, setEmailError] = useState(false);
   const [legalDocuments, setLegalDocuments] = useState<CachedLegalDocument[]>([]);
-  const [agreedToTerms, setAgreedToTerms] = useState(true);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const checkoutIdempotencyRef = useRef<{ fingerprint: string; requestId: string } | null>(null);

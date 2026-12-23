@@ -796,7 +796,7 @@ export default function AccountRechargeContent() {
             value={customerNote}
             maxLength={100}
             onChange={(event) => { setCustomerNote(event.target.value.slice(0, 100)); clientRequestIdRef.current = null; }}
-            placeholder="充值备注（可选，最多 100 字）"
+            placeholder="充值备注（选填）"
             className="h-12 rounded-2xl border-[#e3d0be] bg-white/75 pr-14 text-xs text-[#2B221C] focus-visible:border-[#1C1917] focus-visible:ring-[#1C1917]/15"
             overlayClassName="pr-14 text-xs"
           />

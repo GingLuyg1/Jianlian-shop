@@ -948,7 +948,7 @@ function TutorialsPageContent() {
               id="tutorial-search"
               value={search}
               onChange={event => { setSearch(event.target.value); resetScroll(); }}
-              placeholder="输入商品 / 模糊词（如 英国GG、哈基米）"
+              placeholder="搜索教程关键词"
               className="h-11 rounded-xl border-orange-100 bg-white/80 pl-9 pr-8"
               overlayClassName="pl-9 text-sm text-slate-400"
             />

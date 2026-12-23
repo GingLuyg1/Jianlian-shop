@@ -62,6 +62,7 @@ const EXACT_PATH_LABELS: Record<string, string> = {
   "/terms": "服务条款",
   "/privacy": "隐私政策",
   "/faq": "常见问题",
+  "/tickets": "工单中心",
   "/api-docs": "API 接口文档",
   "/api-otp": "API 接码",
   "/temp-phone": "全球接码",

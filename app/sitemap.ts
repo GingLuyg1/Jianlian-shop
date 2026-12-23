@@ -28,6 +28,7 @@ const staticRoutes: Array<{
   { path: "/api-docs", enPath: "/en/api-docs", changeFrequency: "weekly", priority: 0.7 },
   { path: "/tools", enPath: "/en/tools", changeFrequency: "weekly", priority: 0.85 },
   { path: "/tutorials", enPath: "/en/tutorials", changeFrequency: "weekly", priority: 0.85 },
+  { path: "/faq", changeFrequency: "weekly", priority: 0.7 },
   { path: "/terms", changeFrequency: "weekly", priority: 0.4 },
   { path: "/refund", changeFrequency: "weekly", priority: 0.4 },
   { path: "/privacy", changeFrequency: "weekly", priority: 0.4 },

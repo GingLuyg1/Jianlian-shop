@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -233,7 +233,7 @@ export default function ForgotPasswordPage() {
         </div>
         <Card className="rounded-[28px] border border-white/85 bg-[#FDFBF7]/90 shadow-[0_28px_72px_-24px_rgba(36,24,14,0.22),inset_0_1px_0_rgba(255,255,255,0.96)] backdrop-blur-2xl">
           <CardHeader>
-            <CardTitle>找回密码</CardTitle>
+            <h1 className="text-2xl font-semibold leading-none tracking-tight">找回密码</h1>
             <p className="text-sm text-muted-foreground">
               {step === "request"
                 ? "输入注册邮箱并获取 6 位验证码，支持跨设备直接重置登录密码。为保护账号安全，页面不会透露邮箱是否存在。"

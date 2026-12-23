@@ -1074,7 +1074,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                                 联系在线客服
                               </Button>
                               <Button asChild size="sm" variant="outline" className="rounded-xl text-xs">
-                                <Link href="/faq">提交工单</Link>
+                                <Link href="/tickets">提交工单</Link>
                               </Button>
                             </div>
                           </div>

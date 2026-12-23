@@ -1403,7 +1403,7 @@ function CategoryPanel({
   }, [containerRef, isMobile, categories.length, expandedCategoryIds]);
   return (
     <Card data-testid="storefront-secondary-categories" data-catalog-secondary-route={pageRoute} data-catalog-secondary-ready={!isLoading && !error && !showPlaceholder ? "true" : "false"} data-placeholder-phase={placeholderPhase} className={cn("relative min-h-0 overflow-hidden border-[#ead8c8] bg-transparent bg-[linear-gradient(155deg,rgba(255,255,255,0.52),rgba(255,250,245,0.48))] shadow-[0_14px_40px_-20px_rgba(133,82,43,0.26),inset_0_1px_0_rgba(255,255,255,0.62)] [contain:layout_style] lg:h-full", isMobile && "!border-orange-100/80 !shadow-xs !rounded-2xl !h-full !max-h-full !self-stretch !overflow-hidden flex flex-col")}>
-      <CardContent className={cn("h-full min-h-0 p-3", isMobile && "!p-1 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
+      <CardContent className={cn("h-full min-h-0 p-2.5", isMobile && "!p-1 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
         <div className={cn(categoryPanelInnerClassName, isMobile && "!bg-transparent !h-full !min-h-0 !overflow-hidden")}>
           {isMobile && categories.length > 0 ? (
             <div className="mb-1.5 flex shrink-0 flex-wrap items-center justify-center gap-x-1 gap-y-0.5 border-b border-orange-100/80 px-0.5 pb-1.5 pt-0.5 text-center">
@@ -1795,19 +1795,19 @@ function CategoryButton({
       className={cn(
         interactiveButtonClass,
         selectionMotion.item,
-        "flex items-center justify-between rounded-[14px] px-3 py-2 text-left disabled:cursor-default lg:w-full lg:px-3.5 lg:py-3 [-webkit-tap-highlight-color:transparent] transition-colors duration-200",
+        "flex items-center justify-between gap-1.5 rounded-[14px] px-2.5 py-2 text-left disabled:cursor-default lg:w-full lg:px-2.5 lg:py-2.5 [-webkit-tap-highlight-color:transparent] transition-colors duration-200",
         active
           ? "border border-transparent bg-transparent text-[#ac5624] font-bold"
           : "border border-slate-100/80 bg-white/75 text-foreground hover:border-orange-200/55 hover:bg-[#fff7f0]/85"
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-2.5">
         {category.displayCode ? (
           <RegionFlagBadge code={category.displayCode} label={category.name} size="lg" active={active} />
         ) : category.displayImage ? (
           <span
             className={cn(
-              "relative grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.08] transition-all duration-200 lg:h-11 lg:w-11",
+              "relative grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.08] transition-all duration-200 lg:h-9 lg:w-9",
               active
                 ? "scale-[1.03] shadow-[0_7px_14px_-7px_rgba(216,90,22,0.36),0_3px_6px_-3px_rgba(15,23,42,0.14)] ring-orange-400/45"
                 : "shadow-[0_6px_12px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)] group-hover:scale-[1.03]"
@@ -1830,34 +1830,34 @@ function CategoryButton({
         ) : (
           <div
             className={cn(
-              "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all duration-200 lg:h-11 lg:w-11 lg:rounded-[14px]",
+              "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all duration-200 lg:h-9 lg:w-9 lg:rounded-[12px]",
               active
                 ? "bg-gradient-to-br from-[#f38d42] to-[#d85a16] text-white shadow-[0_8px_18px_-7px_rgba(216,90,22,0.58),inset_0_1px_0_rgba(255,255,255,0.4)]"
                 : "border border-orange-200/75 bg-gradient-to-br from-white via-[#fffcf8] to-[#ffefe0]/85 text-[#c9581a] shadow-[inset_0_1px_0_#fff,0_5px_12px_-7px_rgba(125,78,38,0.3)]"
             )}
           >
-            <Icon className="h-4 w-4 lg:h-5 lg:w-5" strokeWidth={1.95} />
+            <Icon className="h-4 w-4 lg:h-4.5 lg:w-4.5" strokeWidth={1.95} />
           </div>
         )}
-        <HoverMarqueeText
-          text={category.name}
-          hovered={hovered}
-          enabled={!isMobile}
-          className="text-left text-xs font-semibold leading-tight sm:text-sm lg:text-base"
-        />
+        <span
+          title={category.name}
+          className="min-w-0 flex-1 whitespace-normal break-words text-left text-xs font-semibold leading-[1.3] sm:text-[13px] lg:text-[13.5px]"
+        >
+          {category.name}
+        </span>
       </div>
-      <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
+      <div className="relative flex h-4 w-4 shrink-0 items-center justify-center">
         {hasSubcategories ? (
           <ChevronDown
             className={cn(
-              "hidden h-5 w-5 shrink-0 lg:block transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+              "hidden h-4 w-4 shrink-0 lg:block transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
               active ? "text-primary" : "text-muted-foreground/60",
               !expanded && "-rotate-90",
               loading && "opacity-0"
             )}
           />
         ) : (
-          <ChevronRight className={cn("hidden h-5 w-5 shrink-0 lg:block transition-[opacity,transform] duration-200 ease-out", active ? "text-primary" : "text-muted-foreground/60", loading && "opacity-0")} />
+          <ChevronRight className={cn("hidden h-4 w-4 shrink-0 lg:block transition-[opacity,transform] duration-200 ease-out", active ? "text-primary" : "text-muted-foreground/60", loading && "opacity-0")} />
         )}
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center">
@@ -2063,9 +2063,9 @@ function ProductPanel({
   return (
     <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden border-[#ead8c8] bg-transparent bg-[linear-gradient(155deg,rgba(255,255,255,0.52),rgba(255,250,245,0.48))] shadow-[0_14px_40px_-20px_rgba(133,82,43,0.26),inset_0_1px_0_rgba(255,255,255,0.62)] [contain:layout_style] lg:h-full", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
       <CardContent className={cn(productPanelContentClassName, isMobile && "!p-2 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
-        <div ref={productListTopRef} className={cn("mb-2 flex flex-col justify-between gap-2 sm:mb-3 sm:gap-3", !isMobile && "xl:flex-row xl:flex-wrap xl:items-start 2xl:flex-nowrap")}>
-          <div className={cn("flex min-w-0 flex-col gap-1", !isMobile && "xl:min-w-0 xl:flex-1 2xl:max-w-[560px]")}>
-            <div className={cn("flex min-w-0 items-center justify-between gap-2", !isMobile && "xl:flex-col xl:items-start xl:gap-1.5")}>
+        <div ref={productListTopRef} className={cn("mb-2 flex min-w-0 flex-col justify-between gap-2 sm:mb-3 sm:gap-2.5", !isMobile && "2xl:flex-row 2xl:items-start")}>
+          <div className={cn("flex min-w-0 flex-col gap-1", !isMobile && "2xl:min-w-0 2xl:flex-1 2xl:max-w-[560px]")}>
+            <div className={cn("flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1", !isMobile && "2xl:flex-col 2xl:items-start 2xl:gap-1.5")}>
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                 <h1 className={cn("min-h-6 min-w-0 break-words text-base font-bold leading-snug sm:min-h-7 sm:text-xl", !headingOverride && "sm:whitespace-nowrap", resultReady && "catalog-title-enter")}>
                   {headingOverride || activeCategory?.name || fallbackHeading}
@@ -2089,8 +2089,8 @@ function ProductPanel({
               </p>
             ) : null}
           </div>
-          <div className={cn("flex w-full flex-wrap items-center gap-2 xl:flex-nowrap", !isMobile && "xl:min-w-0 xl:max-w-[760px] xl:flex-1")}>
-            <div className="relative min-w-[180px] flex-1">
+          <div className={cn("flex w-full min-w-0 flex-wrap items-center gap-2", !isMobile && "2xl:min-w-0 2xl:max-w-[700px] 2xl:flex-1 2xl:justify-end")}>
+            <div className="relative min-w-[140px] flex-1 sm:min-w-[160px]">
               <Search className={cn("pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-[#7d6355]", isMobile ? "h-3.5 w-3.5" : "left-3.5 sm:left-4 h-4 w-4")} />
               <MarqueePlaceholderInput
                 disabled={Boolean(routePendingTarget)}
@@ -2099,7 +2099,7 @@ function ProductPanel({
                 onKeyDown={(event) => {
                   if (event.key === "Enter") onSearchSubmit();
                 }}
-                placeholder="搜索商品、SKU、规格或分类"
+                placeholder="搜索商品或规格"
                 className={cn(
                   "rounded-lg border-[#ead9cc] bg-[#fffaf6] text-base text-[#6f5a4d] placeholder:text-[#8a6f60] focus-visible:ring-primary/25 md:text-sm",
                   isMobile ? "h-[34px] pl-9 pr-7" : "h-10 pl-10 pr-8 sm:pl-11"
@@ -2126,7 +2126,7 @@ function ProductPanel({
               onClick={onSearchSubmit}
               className={cn(
                 "shrink-0 rounded-lg bg-[#df7334] font-medium hover:bg-[#d7672a]",
-                isMobile ? "h-[34px] min-w-14 px-3 text-xs" : "h-10 min-w-[72px] px-3.5 text-sm sm:min-w-[82px]"
+                isMobile ? "h-[34px] min-w-14 px-3 text-xs" : "h-10 min-w-[68px] px-3.5 text-sm sm:min-w-[76px]"
               )}
             >
               搜索
@@ -2155,7 +2155,7 @@ function ProductPanel({
                 aria-label="排序方式"
                 onClick={() => setSortMenuOpen((open) => !open)}
                 className={cn(
-                  "flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-all duration-200",
+                  "flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-all duration-200",
                   isMobile ? "h-[34px]" : "h-10 px-3",
                   sortMenuOpen
                     ? "border-[#df7334] bg-[#fff3e8] text-[#c85e22] shadow-sm ring-2 ring-[#df7334]/15"
@@ -2163,7 +2163,7 @@ function ProductPanel({
                 )}
               >
                 <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-[#df7334]" />
-                <span className="hidden text-[#9a552b] xl:inline">排序：</span>
+                <span className="hidden text-[#9a552b] 2xl:inline">排序：</span>
                 <span className="whitespace-nowrap font-bold">{currentSortOption.label}</span>
                 <ChevronDown
                   className={cn(
@@ -2177,8 +2177,7 @@ function ProductPanel({
                 role="listbox"
                 aria-label="排序选项"
                 className={cn(
-                  "absolute top-[calc(100%+8px)] w-52 max-w-[calc(100vw-32px)] rounded-2xl border border-orange-100/90 bg-white/95 p-1.5 shadow-[0_18px_42px_-12px_rgba(124,72,32,0.22),0_4px_12px_-4px_rgba(15,23,42,0.06)] ring-1 ring-white/90 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                  isMobile ? "left-0 origin-top-left" : "right-0 origin-top-right",
+                  "absolute right-0 top-[calc(100%+8px)] w-52 max-w-[calc(100vw-32px)] origin-top-right rounded-2xl border border-orange-100/90 bg-white/95 p-1.5 shadow-[0_18px_42px_-12px_rgba(124,72,32,0.22),0_4px_12px_-4px_rgba(15,23,42,0.06)] ring-1 ring-white/90 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
                   sortMenuOpen
                     ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
                     : "pointer-events-none -translate-y-1.5 scale-95 opacity-0"

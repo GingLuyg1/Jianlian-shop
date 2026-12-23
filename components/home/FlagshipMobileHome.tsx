@@ -755,6 +755,7 @@ export default function FlagshipMobileHome({
                       href={slot.href}
                       target="_blank"
                       rel="noopener noreferrer"
+                      aria-label={`${slot.ctaLabel}（${slot.domainLabel || slot.badge}）`}
                       className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#1C1917] px-4 text-xs font-bold text-white active:scale-[0.99]"
                     >
                       <span>{slot.ctaLabel}</span>

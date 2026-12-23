@@ -24,6 +24,7 @@ import {
   ClipboardList,
   BookOpen,
   Headphones,
+  HelpCircle,
   Wrench,
   UserCircle,
   ChevronRight,
@@ -74,7 +75,8 @@ const menuItems = [
 
 const helpItems = [
   { label: "使用教程", href: "/tutorials", icon: BookOpen },
-  { label: "工单中心", href: "/faq", icon: Headphones },
+  { label: "常见问题", href: "/faq", icon: HelpCircle },
+  { label: "工单中心", href: "/tickets", icon: Headphones },
   { label: "实用工具", href: "/tools", icon: Wrench },
 ];
 
@@ -220,6 +222,7 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
       <SheetTrigger asChild>
         <Button
           data-storefront-menu-trigger
+          aria-label="打开导航菜单"
           variant="ghost"
           size="icon"
           className={cn(

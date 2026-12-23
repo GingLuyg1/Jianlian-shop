@@ -2,8 +2,24 @@ import "server-only";
 
 import type { Metadata } from "next";
 
-import { buildPageMetadata } from "@/lib/seo";
-import { translateSeoTextToEnglish } from "@/lib/seo-i18n";
+import {
+  buildPageMetadata,
+  getSeoProduct,
+  listSeoCategories,
+  SITE_NAME,
+} from "@/lib/seo";
+import {
+  buildEnglishProductSeoDescription,
+  buildEnglishProductSeoTitle,
+  formatApproxUsdtHint,
+  translateSeoTextToEnglish,
+} from "@/lib/seo-i18n";
+import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
+import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
+import {
+  isPreorderDeliveryMode,
+  resolvePublicDeliveryCopy,
+} from "@/lib/products/delivery-and-stock";
 import {
   buildFilteredCategoryMetadataCopy,
   CORE_CATEGORY_SEO_COPY,
@@ -19,8 +35,95 @@ import {
   DEFAULT_STOREFRONT_USDT_RATE,
   normalizeUsdtCnyRate,
 } from "@/lib/i18n/storefront-currency";
-import { isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
 import type { PublicCatalogProductRow } from "@/lib/supabase/public-catalog";
+
+export async function buildModalProductOverrideMetadata(
+  modalProductParam: string | undefined,
+  locale: CatalogSeoLocale
+): Promise<Metadata | null> {
+  const rawIdentifier = String(modalProductParam ?? "").trim();
+  if (!rawIdentifier) return null;
+
+  const [product, categories, rateInfo] = await Promise.all([
+    getSeoProduct(rawIdentifier).catch(() => null),
+    listSeoCategories().catch(() => []),
+    resolveStorefrontUsdtRate().catch(() => null),
+  ]);
+
+  if (!product) return null;
+  if (product.status !== "active" && product.status !== "sold_out") return null;
+  if (
+    product.slug === "api-otp-gmail-service" ||
+    (product.metadata && product.metadata.hidden_from_standard_catalog === true)
+  ) {
+    return null;
+  }
+
+  const canonicalSlug = toPublicProductSlug(product.slug) || product.id;
+  const zhPath = `/products/${encodeURIComponent(canonicalSlug)}`;
+  const enPath = `/en/products/${encodeURIComponent(canonicalSlug)}`;
+  const isSoldOut =
+    product.status === "sold_out" ||
+    (!product.is_preorder && Number(product.effective_stock ?? product.stock ?? 0) <= 0);
+  const usdtRate = rateInfo?.rate ?? null;
+
+  let categoryPath = "";
+  if (product.category_id && categories.length > 0) {
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    const chain: string[] = [];
+    const seen = new Set<string>();
+    let cursor = byId.get(product.category_id) ?? null;
+    while (cursor && !seen.has(cursor.id)) {
+      seen.add(cursor.id);
+      if (cursor.name) chain.unshift(cursor.name);
+      cursor = cursor.parent_id ? byId.get(cursor.parent_id) ?? null : null;
+    }
+    categoryPath = chain.join(" / ");
+  }
+
+  if (locale === "en") {
+    return buildPageMetadata({
+      title: buildEnglishProductSeoTitle(product.name, isSoldOut, product.delivery_type, product.metadata),
+      description: buildEnglishProductSeoDescription({
+        name: product.name,
+        shortDescription: product.short_description,
+        description: product.description,
+        categoryPath,
+        price: product.price,
+        deliveryType: product.delivery_type,
+        metadata: product.metadata,
+        usdtRate,
+      }),
+      path: enPath,
+      image: product.image_url,
+      locale: "en",
+      alternatePaths: { zhPath, enPath },
+      noIndex: isSoldOut,
+    });
+  }
+
+  const deliveryCopy = resolvePublicDeliveryCopy({
+    deliveryType: product.delivery_type,
+    metadata: product.metadata,
+  });
+  const usdHint = formatApproxUsdtHint(product.price, usdtRate);
+  const title = `${product.name}${isSoldOut ? "（已售罄）" : ""}`;
+  const rawDesc =
+    product.short_description ||
+    product.description ||
+    `${product.name} | ${SITE_NAME} ${deliveryCopy.kind === "shipping" ? "国际实体 SIM 卡服务" : "数字商品服务"}`;
+  const enrichedDesc = `${rawDesc}${categoryPath ? ` · ${categoryPath}` : ""} · 售价 ¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? ` (${usdHint})` : ""} · ${deliveryCopy.metaSuffixZh}`;
+
+  return buildPageMetadata({
+    title,
+    description: enrichedDesc,
+    path: zhPath,
+    image: product.image_url,
+    locale: "zh-CN",
+    alternatePaths: { zhPath, enPath },
+    noIndex: isSoldOut,
+  });
+}
 
 export function readSingleSearchParam(value: string | string[] | undefined): string {
   if (Array.isArray(value)) return String(value[0] ?? "").trim();
@@ -61,8 +164,13 @@ export async function buildCoreCategoryPageMetadata(input: {
   catalogKey: MallCategoryKey;
   locale: CatalogSeoLocale;
   filterParam: string;
+  modalProductParam?: string;
 }): Promise<Metadata> {
-  const { catalogKey, locale, filterParam } = input;
+  const { catalogKey, locale, filterParam, modalProductParam } = input;
+  if (modalProductParam) {
+    const productMeta = await buildModalProductOverrideMetadata(modalProductParam, locale);
+    if (productMeta) return productMeta;
+  }
   const copy = CORE_CATEGORY_SEO_COPY[catalogKey];
   const isEn = locale === "en";
   const basePath = isEn ? copy.enPath : copy.path;
@@ -123,12 +231,17 @@ export async function buildCoreCategoryPageMetadata(input: {
   };
 }
 
-export function buildAllProductsPageMetadata(input: {
+export async function buildAllProductsPageMetadata(input: {
   locale: CatalogSeoLocale;
   keyword?: string;
   page?: number;
-}): Metadata {
-  const { locale, keyword = "", page = 1 } = input;
+  modalProductParam?: string;
+}): Promise<Metadata> {
+  const { locale, keyword = "", page = 1, modalProductParam } = input;
+  if (modalProductParam) {
+    const productMeta = await buildModalProductOverrideMetadata(modalProductParam, locale);
+    if (productMeta) return productMeta;
+  }
   const copy = CORE_CATEGORY_SEO_COPY.all;
   const isEn = locale === "en";
   const basePath = isEn ? copy.enPath : copy.path;
