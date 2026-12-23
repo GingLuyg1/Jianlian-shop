@@ -47,6 +47,9 @@ export const productImageFallbackSrc = "/assets/jianlian-brand-logo-v2.png";
 export function resolveProductImageSrc(url?: string | null, target?: SimBrandTarget | null): string {
   const brandResolved = resolveProductBrandImageUrl(url, target);
   if (!brandResolved) return productImageFallbackSrc;
+  if (brandResolved === "/assets/jianlian-brand-logo.png") {
+    return productImageFallbackSrc;
+  }
   if (brandResolved === "/assets/giftcard-apple.svg" || brandResolved === "/assets/apple-gift-card-icon.svg") {
     return "/assets/apple-gift-card-icon.jpg";
   }

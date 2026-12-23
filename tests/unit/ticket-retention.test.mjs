@@ -155,7 +155,7 @@ test("support UI and Telegram report handled status and retention notices", () =
   assert.equal(policy.TICKET_STATUSES.find((s) => s.value === "completed")?.label, "已处理");
   assert.match(readFileSync("app/admin/tickets/page.tsx", "utf8"), /发送回复后工单将显示为/);
   assert.match(readFileSync("app/api/webhooks/telegram/route.ts", "utf8"), /已处理/);
-  for (const file of ["app/faq/page.tsx", "app/privacy/page.tsx"]) {
+  for (const file of ["components/support/TicketsCenterClient.tsx", "app/privacy/page.tsx"]) {
     assert.match(readFileSync(file, "utf8"), /TICKET_RETENTION_NOTICE/);
   }
   assert.ok(readFileSync("lib/i18n/dictionaries/core-ui.ts", "utf8").includes(policy.TICKET_RETENTION_NOTICE));

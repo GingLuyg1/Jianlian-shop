@@ -24,10 +24,12 @@ type EnGiftCardsPageProps = {
 export async function generateMetadata({ searchParams }: EnGiftCardsPageProps): Promise<Metadata> {
   const params = await searchParams;
   const categoryParam = readSingleSearchParam(params?.category);
+  const modalProductParam = readSingleSearchParam(params?.p) || readSingleSearchParam(params?.product);
   return buildCoreCategoryPageMetadata({
     catalogKey: "gift-cards",
     locale: "en",
     filterParam: categoryParam,
+    modalProductParam,
   });
 }
 

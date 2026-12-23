@@ -3539,6 +3539,7 @@ export default function FlagshipHomeExperience({
                         href={slot.href}
                         target="_blank"
                         rel="noopener noreferrer"
+                        aria-label={`${slot.ctaLabel}（${slot.domainLabel || slot.badge}）`}
                         className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#1C1917] px-5 py-2.5 text-xs font-bold text-white shadow-[0_12px_24px_-14px_rgba(28,25,23,0.65)] transition-colors duration-200 hover:bg-[#C85A26]"
                       >
                         <span>{slot.ctaLabel}</span>
@@ -4003,6 +4004,12 @@ export default function FlagshipHomeExperience({
               </Link>
               <Link href={localizeStorefrontHref("/tutorials", locale)} onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/tutorials", locale))} className="transition hover:text-[#241B15]">
                 使用指南
+              </Link>
+              <Link href="/faq" onClick={(e) => onNavigateClick(e, "/faq")} className="transition hover:text-[#241B15]">
+                常见问题
+              </Link>
+              <Link href="/tickets" onClick={(e) => onNavigateClick(e, "/tickets")} className="transition hover:text-[#241B15]">
+                工单中心
               </Link>
               <Link href="/terms" onClick={(e) => onNavigateClick(e, "/terms")} className="transition hover:text-[#241B15]">
                 用户协议

@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 
 import { buildPageMetadata } from "@/lib/seo";
+import { FAQ_SEO_DESCRIPTION, FAQ_SEO_TITLE } from "@/lib/seo/faq-content";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "工单中心",
-  description: "Jianlian Shop 售后处理、订单咨询、充值问题与技术对接工单中心。",
+  title: FAQ_SEO_TITLE,
+  description: FAQ_SEO_DESCRIPTION,
   path: "/faq",
-  noIndex: true,
+  noIndex: false,
 });
 
 export default function FaqLayout({ children }: { children: React.ReactNode }) {

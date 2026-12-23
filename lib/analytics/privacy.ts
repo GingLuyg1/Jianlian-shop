@@ -1,5 +1,5 @@
 const routes = new Set(
-  "/ /products/all /products/account-recharge /products/ai-membership /products/digital-accounts /products/gift-cards /products/sim-cards /products/sms-code /checkout /payment /order-success /order-query /order-tracking /account /account/orders /account/security /account/api /account/privacy /account/profile /account/refunds /login /register /forgot-password /reset-password /tutorials /terms /privacy /faq /api-docs /api-otp /temp-phone /tools /promotion /my-orders".split(
+  "/ /products/all /products/account-recharge /products/ai-membership /products/digital-accounts /products/gift-cards /products/sim-cards /products/sms-code /checkout /payment /order-success /order-query /order-tracking /account /account/orders /account/security /account/api /account/privacy /account/profile /account/refunds /login /register /forgot-password /reset-password /tutorials /terms /privacy /faq /tickets /api-docs /api-otp /temp-phone /tools /promotion /my-orders".split(
     " ",
   ),
 );

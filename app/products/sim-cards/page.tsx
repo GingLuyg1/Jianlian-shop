@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 
 import SimCardsMallContent from "@/components/products/SimCardsMallContent";
+import SimCardsSeoFooterSection from "@/components/products/SimCardsSeoFooterSection";
 import { isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
 import { buildPageMetadata, SITE_NAME, SITE_URL } from "@/lib/seo";
+import { buildModalProductOverrideMetadata } from "@/lib/seo/catalog-page-helpers";
 import { loadSimCardsSsrData } from "@/lib/seo/catalog-ssr";
 import {
   buildSimCardsJsonLd,
@@ -24,6 +26,11 @@ function readSingleParam(value: string | string[] | undefined): string {
 
 export async function generateMetadata({ searchParams }: SimCardsPageProps): Promise<Metadata> {
   const params = await searchParams;
+  const modalProductParam = readSingleParam(params?.p) || readSingleParam(params?.product);
+  if (modalProductParam) {
+    const productMeta = await buildModalProductOverrideMetadata(modalProductParam, "zh-CN");
+    if (productMeta) return productMeta;
+  }
   const countryParam = readSingleParam(params?.country);
   const ssrData = countryParam ? await loadSimCardsSsrData(countryParam) : null;
 
@@ -128,6 +135,7 @@ export default async function SimCardsPage({ searchParams }: SimCardsPageProps) 
         initialSelectedCategorySlug={ssrData.activeCategory?.slug ?? ""}
         initialCountryParam={countryParam}
         heroH1={SIM_CARDS_SEO_H1}
+        bottomSeoNode={<SimCardsSeoFooterSection locale="zh-CN" />}
       />
     </>
   );

@@ -114,19 +114,19 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
     breadcrumbNameZh: "AI 会员充值",
     breadcrumbNameEn: "AI Memberships",
     titleZh:
-      "ChatGPT Plus / Claude / Gemini AI 会员充值与独享账号 - 简联 Jianlian",
+      "ChatGPT Plus / Claude / Gemini / Muse AI 会员充值与独享账号 - 简联 Jianlian",
     descriptionZh:
-      "提供 ChatGPT Plus / Pro、Claude Pro、Gemini Advanced、Midjourney、Cursor 与 Grok 等海外 AI 会员代充及独享账号服务，支持支付宝、微信与 USDT，支付后自动发货并附中文指引。",
-    h1Zh: "AI 会员充值：ChatGPT / Claude / Gemini 代充与账号",
+      "提供 ChatGPT Plus / Pro、Claude Pro、Gemini Plus / Pro / Ultra 与 Muse 等海外 AI 会员代充及独享成品账号服务，支持支付宝、微信与 USDT，支付后自动发货并附中文指引。",
+    h1Zh: "AI 会员充值：ChatGPT / Claude / Gemini / Muse 代充与账号",
     introZh:
-      "覆盖 ChatGPT Plus、Claude Pro、Gemini Advanced、Midjourney 与 Cursor 等海外 AI 会员代充及独享账号，无需海外银行卡，附中文使用指引。",
+      "覆盖 ChatGPT Plus / Pro、Claude Pro、Gemini 与 Muse 等海外 AI 会员代充及独享账号，无需海外银行卡，附中文使用指引。",
     titleEn:
-      "AI Memberships & Subscriptions | ChatGPT Plus, Claude Pro, Gemini, Midjourney & Cursor - Jianlian Shop",
+      "AI Memberships & Plans | ChatGPT Plus/Pro, Claude Pro, Gemini & Muse - Jianlian Shop",
     descriptionEn:
-      "Get ChatGPT Plus, Claude Pro, Gemini Advanced, Midjourney, Cursor & Grok AI memberships and accounts via Alipay, WeChat Pay or USDT with fast delivery.",
-    h1En: "AI Memberships: ChatGPT Plus, Claude Pro, Gemini & Cursor",
+      "Get ChatGPT Plus/Pro, Claude Pro, Gemini Plus/Pro/Ultra & Muse AI plans and accounts via Alipay, WeChat Pay or USDT with fast delivery.",
+    h1En: "AI Memberships: ChatGPT Plus, Claude Pro, Gemini & Muse",
     introEn:
-      "Private AI accounts and official subscription top-ups for ChatGPT Plus, Claude Pro, Gemini Advanced, Midjourney, and Cursor with guided onboarding.",
+      "Private AI accounts and official subscription top-ups for ChatGPT Plus/Pro, Claude Pro, Gemini, and Muse with guided onboarding.",
   },
   "digital-accounts": {
     path: "/products/digital-accounts",

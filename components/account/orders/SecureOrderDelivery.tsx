@@ -481,7 +481,7 @@ export function SecureOrderDelivery({
               联系在线客服
             </Button>
             <Button type="button" size="sm" variant="outline" className="rounded-xl border-amber-300 bg-white text-xs text-amber-900 hover:bg-amber-50" asChild>
-              <Link href="/faq">提交工单</Link>
+              <Link href="/tickets">提交工单</Link>
             </Button>
           </div>
         </div>

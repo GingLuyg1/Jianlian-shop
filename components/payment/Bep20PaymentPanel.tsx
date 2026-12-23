@@ -99,7 +99,7 @@ export function Bep20PaymentPanel({
               联系在线客服
             </Button>
             <Button asChild size="sm" variant="outline">
-              <Link href="/faq">提交工单</Link>
+              <Link href="/tickets">提交工单</Link>
             </Button>
           </div>
         </div>
@@ -277,7 +277,7 @@ export function Bep20PaymentPanel({
                 联系在线客服
               </Button>
               <Button asChild size="sm" variant="outline">
-                <Link href="/faq">提交工单</Link>
+                <Link href="/tickets">提交工单</Link>
               </Button>
             </div>
           ) : null}

@@ -4,7 +4,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 
 import { createKeyedTtlCache, createSingletonTtlCache } from "@/lib/cache/server-memory-cache";
-import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
+import { getSupabasePublicAnonClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
 import {
@@ -38,6 +38,12 @@ import {
   toPublicMerchantSku,
   toPublicProductSlug,
 } from "@/lib/products/public-slug.mjs";
+import {
+  isHiddenCatalogCarrierProduct,
+  isHiddenCatalogCarrierSlug,
+} from "@/lib/seo/hidden-carrier-guard.mjs";
+
+export { isHiddenCatalogCarrierProduct, isHiddenCatalogCarrierSlug };
 
 export const SITE_URL = "https://www.jianlian.shop";
 export const SITE_NAME = "Jianlian Shop";
@@ -150,11 +156,13 @@ export function buildPageMetadata(input: {
     trimmedImage === DEFAULT_OG_IMAGE_EN ||
     trimmedImage === LEGACY_DEFAULT_OG_IMAGE
       ? defaultOgForLocale
-      : isSvgImageUrl(trimmedImage)
-        ? resolveSeoRasterImageForSvg(trimmedImage) ?? defaultOgForLocale
-        : /^data:/i.test(trimmedImage)
-          ? defaultOgForLocale
-          : trimmedImage;
+      : trimmedImage === "/assets/jianlian-brand-logo.png"
+        ? "/assets/jianlian-brand-logo-v2.png"
+        : isSvgImageUrl(trimmedImage)
+          ? resolveSeoRasterImageForSvg(trimmedImage) ?? defaultOgForLocale
+          : /^data:/i.test(trimmedImage)
+            ? defaultOgForLocale
+            : trimmedImage;
   const isDefaultOg =
     resolvedImagePath === DEFAULT_OG_IMAGE || resolvedImagePath === DEFAULT_OG_IMAGE_EN;
   const image = absoluteUrl(resolvedImagePath);
@@ -224,6 +232,26 @@ const seoCanonicalReplacementCache = createKeyedTtlCache<{ id: string; slug: str
   namespaces: ["catalog", "seo"],
 });
 
+function isMetadataColumnOrPrivilegeError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as { code?: unknown; message?: unknown; details?: unknown };
+  const code = String(record.code ?? "").trim();
+  const message = `${String(record.message ?? "")} ${String(record.details ?? "")}`.toLowerCase();
+  if (code === "42703" || code === "PGRST204" || code === "42501") {
+    return true;
+  }
+  return message.includes("metadata") || message.includes("permission denied");
+}
+
+const SEO_PRODUCT_SELECT_WITH_METADATA =
+  "id,name,slug,short_description,description,image_url,price,original_price,stock,has_skus,delivery_type,metadata,status,updated_at,category_id";
+const SEO_PRODUCT_SELECT_PUBLIC =
+  "id,name,slug,short_description,description,image_url,price,original_price,stock,has_skus,delivery_type,status,updated_at,category_id";
+const SEO_SKU_SELECT_WITH_METADATA =
+  "id,product_id,sku_code,sku_title,price,original_price,stock,status,delivery_type,image_url,sort_order,metadata";
+const SEO_SKU_SELECT_PUBLIC =
+  "id,product_id,sku_code,sku_title,price,original_price,stock,status,delivery_type,image_url,sort_order";
+
 export const getSeoProduct = cache(async function getSeoProductImpl(identifier: string): Promise<SeoProduct | null> {
   if (!hasSupabaseServerConfig()) return null;
   let cleanId = identifier;
@@ -236,7 +264,9 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
   if (!cacheKey) return null;
 
   return seoProductMemoryCache.getOrLoad(cacheKey, async () => {
-    const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+    const serviceRoleClient = getSupabaseServiceRoleClient();
+    const hasServiceRole = Boolean(serviceRoleClient);
+    const supabase = serviceRoleClient ?? getSupabasePublicAnonClient();
     const isUuid =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         cleanId
@@ -244,10 +274,9 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
     const slugCandidates = isUuid ? [] : getDbProductSlugCandidates(cleanId);
     let data: unknown = null;
     let lastError: unknown = null;
+    let selectCols = hasServiceRole ? SEO_PRODUCT_SELECT_WITH_METADATA : SEO_PRODUCT_SELECT_PUBLIC;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const baseQuery = supabase
-        .from("products")
-        .select("id,name,slug,short_description,description,image_url,price,original_price,stock,has_skus,delivery_type,metadata,status,updated_at,category_id");
+      const baseQuery = supabase.from("products").select(selectCols);
       if (isUuid) {
         const res = await baseQuery.eq("id", cleanId).limit(1).maybeSingle();
         if (!res.error) {
@@ -269,6 +298,10 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
         }
         lastError = res.error;
       }
+      if (selectCols === SEO_PRODUCT_SELECT_WITH_METADATA && isMetadataColumnOrPrivilegeError(lastError)) {
+        selectCols = SEO_PRODUCT_SELECT_PUBLIC;
+        continue;
+      }
       if (attempt === 0) {
         await new Promise((resolve) => setTimeout(resolve, 150));
       }
@@ -279,17 +312,34 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
 
     const product = data as SeoProduct;
     const isHiddenCarrier = isHiddenCatalogCarrierProduct(product);
+    const loadSkus = async () => {
+      if (!product.has_skus) return { data: null, error: null };
+      const initialSelect = hasServiceRole ? SEO_SKU_SELECT_WITH_METADATA : SEO_SKU_SELECT_PUBLIC;
+      const first = await supabase
+        .from("product_skus")
+        .select(initialSelect)
+        .eq("product_id", product.id)
+        .in("status", ["active", "sold_out"])
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true });
+      if (
+        first.error &&
+        initialSelect === SEO_SKU_SELECT_WITH_METADATA &&
+        isMetadataColumnOrPrivilegeError(first.error)
+      ) {
+        return supabase
+          .from("product_skus")
+          .select(SEO_SKU_SELECT_PUBLIC)
+          .eq("product_id", product.id)
+          .in("status", ["active", "sold_out"])
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: true });
+      }
+      return first;
+    };
     const [categories, skuResult] = await Promise.all([
       isHiddenCarrier ? listSeoCategories().catch(() => []) : listSeoCategories(),
-      product.has_skus
-        ? supabase
-            .from("product_skus")
-            .select("id,product_id,sku_code,sku_title,price,original_price,stock,status,delivery_type,image_url,sort_order,metadata")
-            .eq("product_id", product.id)
-            .in("status", ["active", "sold_out"])
-            .order("sort_order", { ascending: true })
-            .order("created_at", { ascending: true })
-        : Promise.resolve({ data: null, error: null }),
+      loadSkus(),
     ]);
 
     if (!isHiddenCarrier) {
@@ -361,14 +411,6 @@ export type SeoProductSitemapEntry = {
 /**
  * 分页拉取全部在售商品用于 sitemap.xml（突破 Supabase PostgREST 单次 1000 行上限）。
  */
-function isHiddenCatalogCarrierProduct(row: {
-  slug?: string | null;
-  metadata?: Record<string, unknown> | null;
-}): boolean {
-  if (row.slug === "api-otp-gmail-service") return true;
-  return Boolean(row.metadata && typeof row.metadata === "object" && row.metadata.hidden_from_standard_catalog === true);
-}
-
 function isPreorderProductMetadata(metadata: Record<string, unknown> | null | undefined): boolean {
   if (!metadata || typeof metadata !== "object") return false;
   return Boolean(
@@ -382,7 +424,9 @@ function isPreorderProductMetadata(metadata: Record<string, unknown> | null | un
 export async function listSeoProductSitemapEntries(): Promise<SeoProductSitemapEntry[]> {
   if (!hasSupabaseServerConfig()) return [];
   return seoSitemapProductsMemoryCache.getOrLoad(async () => {
-    const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+    const serviceRoleClient = getSupabaseServiceRoleClient();
+    const hasServiceRole = Boolean(serviceRoleClient);
+    const supabase = serviceRoleClient ?? getSupabasePublicAnonClient();
     const pageSize = 1000;
     const maxRows = 20000;
     const all: SeoProductSitemapEntry[] = [];
@@ -390,18 +434,35 @@ export async function listSeoProductSitemapEntries(): Promise<SeoProductSitemapE
     const categories = await listSeoCategories().catch(() => []);
     if (categories.length === 0) return [];
     const categoryVisibility = buildEffectiveCategoryVisibility(categories);
+    const selectCols: string = hasServiceRole
+      ? "id,slug,status,updated_at,category_id,stock,metadata"
+      : "id,slug,status,updated_at,category_id,stock";
 
     for (let offset = 0; offset < maxRows; offset += pageSize) {
-      const { data, error } = await supabase
+      const first = await supabase
         .from("products")
-        .select("id,slug,status,updated_at,category_id,stock,metadata")
+        .select(selectCols)
         .eq("status", "active")
         .order("updated_at", { ascending: false })
         .order("id", { ascending: true })
         .range(offset, offset + pageSize - 1);
+      let rows: unknown[] | null = Array.isArray(first.data) ? (first.data as unknown[]) : null;
+      let queryError: unknown = first.error;
 
-      if (error || !data || data.length === 0) break;
-      for (const raw of data as Array<
+      if (queryError && hasServiceRole && isMetadataColumnOrPrivilegeError(queryError)) {
+        const retry = await supabase
+          .from("products")
+          .select("id,slug,status,updated_at,category_id,stock")
+          .eq("status", "active")
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        rows = Array.isArray(retry.data) ? (retry.data as unknown[]) : null;
+        queryError = retry.error;
+      }
+
+      if (queryError || !rows || rows.length === 0) break;
+      for (const raw of rows as Array<
         SeoProductSitemapEntry & { status?: string | null; stock?: number | null; metadata?: Record<string, unknown> | null }
       >) {
         if (isHiddenCatalogCarrierProduct(raw)) continue;
@@ -416,7 +477,7 @@ export async function listSeoProductSitemapEntries(): Promise<SeoProductSitemapE
           category_id: raw.category_id,
         });
       }
-      if (data.length < pageSize) break;
+      if (rows.length < pageSize) break;
     }
 
     return all;
@@ -425,30 +486,49 @@ export async function listSeoProductSitemapEntries(): Promise<SeoProductSitemapE
 
 export async function listSeoProducts() {
   if (!hasSupabaseServerConfig()) return [];
-  const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+  const serviceRoleClient = getSupabaseServiceRoleClient();
+  const hasServiceRole = Boolean(serviceRoleClient);
+  const supabase = serviceRoleClient ?? getSupabasePublicAnonClient();
   const categories = await listSeoCategories().catch(() => []);
   if (categories.length === 0) return [];
   const categoryVisibility = buildEffectiveCategoryVisibility(categories);
   const pageSize = 1000;
   const maxRows = 20000;
   const all: SeoProduct[] = [];
+  const selectCols: string = hasServiceRole
+    ? "id,name,slug,short_description,description,image_url,price,original_price,stock,status,updated_at,category_id,metadata"
+    : "id,name,slug,short_description,description,image_url,price,original_price,stock,status,updated_at,category_id";
 
   for (let offset = 0; offset < maxRows; offset += pageSize) {
-    const { data, error } = await supabase
+    const first = await supabase
       .from("products")
-      .select("id,name,slug,short_description,description,image_url,price,original_price,stock,status,updated_at,category_id,metadata")
+      .select(selectCols)
       .eq("status", "active")
       .order("updated_at", { ascending: false })
       .order("id", { ascending: true })
       .range(offset, offset + pageSize - 1);
+    let rows: unknown[] | null = Array.isArray(first.data) ? (first.data as unknown[]) : null;
+    let queryError: unknown = first.error;
 
-    if (error || !data || data.length === 0) break;
-    for (const raw of data as SeoProduct[]) {
+    if (queryError && hasServiceRole && isMetadataColumnOrPrivilegeError(queryError)) {
+      const retry = await supabase
+        .from("products")
+        .select("id,name,slug,short_description,description,image_url,price,original_price,stock,status,updated_at,category_id")
+        .eq("status", "active")
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      rows = Array.isArray(retry.data) ? (retry.data as unknown[]) : null;
+      queryError = retry.error;
+    }
+
+    if (queryError || !rows || rows.length === 0) break;
+    for (const raw of rows as SeoProduct[]) {
       if (isHiddenCatalogCarrierProduct(raw)) continue;
       if (!isProductEffectivelyVisible(raw, categoryVisibility, ["active"])) continue;
       all.push(raw);
     }
-    if (data.length < pageSize) break;
+    if (rows.length < pageSize) break;
   }
 
   return all;
@@ -462,7 +542,7 @@ export const findCanonicalActiveReplacementProduct = cache(
     if (!hasSupabaseServerConfig()) return null;
     const cacheKey = `${retired?.id ?? ""}|${retired?.slug ?? ""}|${retired?.name ?? ""}|${requestedSlug}`.toLowerCase();
     return seoCanonicalReplacementCache.getOrLoad(cacheKey, async () => {
-      const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+      const supabase = getSupabaseServiceRoleClient() ?? getSupabasePublicAnonClient();
       const categories = await listSeoCategories().catch(() => []);
       if (categories.length === 0) return null;
       const candidates: Array<CanonicalReplacementCandidate & { category_id?: string | null }> = [];
@@ -493,7 +573,9 @@ export const findCanonicalActiveReplacementProduct = cache(
         }
       }
 
-      const visibleCandidates = filterEffectivelyVisibleProducts(candidates, categories, ["active"]);
+      const visibleCandidates = filterEffectivelyVisibleProducts(candidates, categories, ["active"]).filter(
+        (candidate) => !isHiddenCatalogCarrierProduct(candidate)
+      );
 
       return pickCanonicalActiveReplacement(
         {
@@ -510,7 +592,7 @@ export const findCanonicalActiveReplacementProduct = cache(
 export async function listSeoCategories() {
   if (!hasSupabaseServerConfig()) return [];
   return seoCategoriesMemoryCache.getOrLoad(async () => {
-    const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+    const supabase = getSupabaseServiceRoleClient() ?? getSupabasePublicAnonClient();
     let lastError: unknown = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       const { data, error } = await supabase

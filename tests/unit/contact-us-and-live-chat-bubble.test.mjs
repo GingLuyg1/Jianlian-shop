@@ -71,7 +71,7 @@ test("Floating live-chat bubble connects directly to existing /api/tickets workf
   assert.match(server, /adminModifyServerTicketMessage/);
 
   const contextMenu = read("components/support/ChatMessageContextMenu.tsx");
-  const faqPage = read("app/faq/page.tsx");
+  const ticketsCenter = read("components/support/TicketsCenterClient.tsx");
   const adminTickets = read("app/admin/tickets/page.tsx");
   const adminRoute = read("app/api/admin/tickets/route.ts");
   assert.match(contextMenu, /chat-context-reply/);
@@ -81,10 +81,10 @@ test("Floating live-chat bubble connects directly to existing /api/tickets workf
   assert.match(widget, /ChatComposerReplyBar/);
   assert.match(widget, /ChatMessageReplyBubble/);
   assert.match(widget, /replyToMessageId/);
-  assert.match(faqPage, /ChatMessageContextMenu/);
-  assert.match(faqPage, /ChatComposerReplyBar/);
-  assert.match(faqPage, /ChatMessageReplyBubble/);
-  assert.match(faqPage, /replyToMessageId/);
+  assert.match(ticketsCenter, /ChatMessageContextMenu/);
+  assert.match(ticketsCenter, /ChatComposerReplyBar/);
+  assert.match(ticketsCenter, /ChatMessageReplyBubble/);
+  assert.match(ticketsCenter, /replyToMessageId/);
   assert.match(adminTickets, /ChatMessageContextMenu/);
   assert.match(adminTickets, /ChatComposerReplyBar/);
   assert.match(adminTickets, /ChatMessageReplyBubble/);

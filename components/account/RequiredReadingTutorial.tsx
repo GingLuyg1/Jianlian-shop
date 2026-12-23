@@ -349,12 +349,12 @@ export default function RequiredReadingTutorial({
 
       {/* 2. 全站热门专题教程直达矩阵（带平滑滑动分类胶囊） */}
       <section aria-labelledby="tutorial-hub-title" className="space-y-3.5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-orange-200/80 bg-orange-50 text-primary shadow-2xs">
               <BookOpen className="h-4 w-4" aria-hidden="true" />
             </span>
-            <div>
+            <div className="min-w-0">
               <h2 id="tutorial-hub-title" className="text-base font-bold text-slate-950">
                 专题实操教程直达
               </h2>
@@ -368,7 +368,7 @@ export default function RequiredReadingTutorial({
             ref={filterTabsRef}
             role="tablist"
             aria-label="教程专题分类筛选"
-            className="relative inline-flex w-fit max-w-full overflow-x-auto rounded-2xl border border-orange-200/70 bg-orange-50/75 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="relative inline-flex max-w-full shrink-0 items-center rounded-2xl border border-orange-200/70 bg-orange-50/75 p-1 pr-1.5"
           >
             {filterTabIndicator.visible ? (
               <span
@@ -395,7 +395,7 @@ export default function RequiredReadingTutorial({
                   aria-selected={active}
                   onClick={() => setActiveCategory(tab.id)}
                   className={cn(
-                    "relative z-10 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors duration-200",
+                    "relative z-10 whitespace-nowrap rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors duration-200 sm:px-3 sm:text-xs",
                     active ? "text-primary font-bold" : "text-slate-600 hover:text-slate-900"
                   )}
                 >
@@ -565,7 +565,14 @@ export default function RequiredReadingTutorial({
             href="/faq"
             className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50 hover:text-primary"
           >
-            <span>工单与常见问题</span>
+            <span>常见问题</span>
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+          <Link
+            href="/tickets"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50 hover:text-primary"
+          >
+            <span>工单中心</span>
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
           <Button

@@ -118,15 +118,18 @@ test("Catalog recommended sort strictly follows admin sort_order before CTR tieb
 });
 
 test("Inner storefront page widths align with Account Center (1540px) and Catalog (calc(100%-130px)) baselines", () => {
-  const faq = read("app/faq/page.tsx");
+  const tickets = read("components/support/TicketsCenterClient.tsx");
+  const faqCenter = read("components/support/FaqCenterClient.tsx");
   const tools = read("app/tools/page.tsx");
   const recharge = read("components/account/AccountRechargeContent.tsx");
   const promotion = read("app/promotion/page.tsx");
   const allProducts = read("components/products/AllProductsContent.tsx");
   const tutorialsCss = read("components/account/TutorialsGlass.module.css");
 
-  assert.match(faq, /max-w-\[1540px\]/);
-  assert.doesNotMatch(faq, /max-w-\[1490px\]/);
+  assert.match(tickets, /max-w-\[1540px\]/);
+  assert.doesNotMatch(tickets, /max-w-\[1490px\]/);
+  assert.match(faqCenter, /max-w-\[1540px\]/);
+  assert.doesNotMatch(faqCenter, /max-w-\[1490px\]/);
   assert.match(tools, /max-w-\[1540px\]/);
   assert.doesNotMatch(tools, /max-w-\[1490px\]/);
   assert.match(recharge, /max-w-\[1540px\]/);

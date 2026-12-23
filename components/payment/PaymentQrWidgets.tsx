@@ -690,7 +690,7 @@ export function ExpiredRechargeNotice({ rechargeNo }: { rechargeNo: string }) {
         <Button type="button" size="sm" variant="outline" onClick={() => void copyWithFeedback(rechargeNo)}>复制单号</Button>
         <Button type="button" size="sm" onClick={openPublicSupport}>联系在线客服</Button>
         <Button asChild size="sm" variant="outline">
-          <Link href="/faq">提交工单</Link>
+          <Link href="/tickets">提交工单</Link>
         </Button>
       </div>
     </div>

@@ -148,7 +148,7 @@ test("[Modal-SEO 3] PublicLayout drawerSidebar collapses docked sidebar while ke
   assert.match(publicLayout, /const sidebarDrawerMode = isHomeRoute \|\| immersiveHome \|\| drawerSidebar;/);
   assert.match(publicLayout, /<PublicTopInfoBar/);
   assert.match(publicLayout, /floatingOverlay=\{immersiveHome\}/);
-  assert.match(publicLayout, /immersiveHome && "!hidden md:!hidden"/);
+  assert.match(publicLayout, /\{!immersiveHome \? \(/);
   assert.doesNotMatch(publicLayout, /drawerSidebar && "!hidden/);
 
   // Top disclaimer marquee & Xilu Hub brand attribution & footer /refund link intact
@@ -223,7 +223,7 @@ test("[Modal-SEO 5] Red-team P1 & P2 contracts: short-desktop scroll unlock, 768
   // P1-2: 768px-1023px narrow desktop (mobileNavigationUntilLg) keeps footer in static flow with pb-24 clearance above sticky bar
   assert.match(
     publicLayout,
-    /mobileNavigationUntilLg\s*\?\s*"lg:pointer-events-none lg:fixed lg:bottom-0 lg:left-\[var\(--storefront-main-offset\)\] lg:right-0 lg:z-20 lg:mt-0 lg:flex lg:h-\[24px\]/
+    /mobileNavigationUntilLg\s*\?\s*"lg:pointer-events-none lg:fixed lg:bottom-0 lg:left-\[var\(--storefront-main-offset\)\] lg:right-0 lg:z-20 lg:mt-0 lg:flex lg:(?:min-)?h-\[24px\]/
   );
   assert.match(publicLayout, /isMobile && mobileFooterBottomInset && "pb-24"/);
 

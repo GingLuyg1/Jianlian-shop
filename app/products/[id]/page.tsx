@@ -68,6 +68,7 @@ import {
   type PublicProductRow,
 } from "@/lib/supabase/public-catalog";
 import { cn } from "@/lib/utils";
+import { resolveProductImageSrc } from "@/components/products/product-ui";
 
 const PRODUCT_IMAGE_FALLBACK = "/assets/jianlian-brand-logo-v2.png";
 
@@ -574,7 +575,7 @@ function ProductDetailContent() {
                         ) : (
                           <div className="h-full w-full overflow-hidden rounded-[25%] bg-white ring-1 ring-inset ring-black/[0.08] shadow-md">
                             <img
-                              src={selectedSkuRow?.image_url || product.image_url || PRODUCT_IMAGE_FALLBACK}
+                              src={resolveProductImageSrc(selectedSkuRow?.image_url || product.image_url, product)}
                               alt={displayTitle}
                               fetchPriority="high"
                               className="h-full w-full object-cover"
@@ -882,7 +883,7 @@ function ProductDetailSsrFallback() {
               )}
             >
               <img
-                src={product.image_url || PRODUCT_IMAGE_FALLBACK}
+                src={resolveProductImageSrc(product.image_url, product)}
                 alt={displayName}
                 fetchPriority="high"
                 className="h-full w-full object-cover"

@@ -22,10 +22,12 @@ type AiMembershipPageProps = {
 export async function generateMetadata({ searchParams }: AiMembershipPageProps): Promise<Metadata> {
   const params = await searchParams;
   const categoryParam = readSingleSearchParam(params?.category);
+  const modalProductParam = readSingleSearchParam(params?.p) || readSingleSearchParam(params?.product);
   return buildCoreCategoryPageMetadata({
     catalogKey: "ai-membership",
     locale: "zh-CN",
     filterParam: categoryParam,
+    modalProductParam,
   });
 }
 

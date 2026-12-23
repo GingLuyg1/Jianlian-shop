@@ -595,8 +595,8 @@ export default function ApiDocsClient() {
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <StorefrontLocaleToggle variant="auth" className="h-8 px-2.5 text-xs" />
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <StorefrontLocaleToggle variant="auth" className="h-8 px-2 text-[11px] sm:px-2.5 sm:text-xs" />
             <button
               type="button"
               onClick={openPublicSupport}
@@ -616,7 +616,7 @@ export default function ApiDocsClient() {
             <Link
               href="/account/api"
               onClick={(event) => navigateWithPanelMorph(event, "/account/api")}
-              className="inline-flex items-center gap-1.5 rounded-full border border-orange-300/80 bg-gradient-to-r from-orange-50 to-amber-50/90 px-3 py-1.5 text-xs font-bold text-orange-800 shadow-2xs transition hover:from-orange-100 hover:to-amber-100 active:scale-[0.98]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-orange-300/80 bg-gradient-to-r from-orange-50 to-amber-50/90 px-2.5 py-1.5 text-[11px] font-bold text-orange-800 shadow-2xs transition hover:from-orange-100 hover:to-amber-100 active:scale-[0.98] sm:gap-1.5 sm:px-3 sm:text-xs"
             >
               <KeyRound className="h-3.5 w-3.5" />
               API 控制台
@@ -624,7 +624,7 @@ export default function ApiDocsClient() {
             <Link
               href="/"
               onClick={(event) => navigateWithPanelMorph(event, "/")}
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-white/80 hover:text-stone-900 active:scale-[0.98]"
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-1.5 text-[11px] font-medium text-stone-600 transition hover:bg-white/80 hover:text-stone-900 active:scale-[0.98] sm:gap-1 sm:px-2.5 sm:text-xs"
             >
               返回商城
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -635,9 +635,9 @@ export default function ApiDocsClient() {
 
       {/* Hero + AI-Ready 工具栏 + 能力范围速览 */}
       <section className="mx-auto max-w-6xl px-4 pt-7 pb-4 sm:px-6 lg:pt-10">
-        <div className={cn(glass.heroCard, "p-6 sm:p-8 lg:p-10")}>
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] lg:items-center">
-            <div className="space-y-4">
+        <div className={cn(glass.heroCard, "p-5 sm:p-8 lg:p-10")}>
+          <div className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] lg:items-center">
+            <div className="min-w-0 space-y-4">
               <div className="inline-flex items-center gap-2 rounded-full border border-orange-200/90 bg-white/85 px-3 py-1 text-xs font-semibold text-orange-800 shadow-2xs">
                 <BookOpen className="h-3.5 w-3.5 text-orange-600" />
                 Jianlian 开放平台 · REST API v{API_DOCS_VERSION} · AI-Ready

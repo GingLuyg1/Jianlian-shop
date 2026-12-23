@@ -18,18 +18,20 @@ test("[P2-1] 1000px narrow desktop layout avoids squeezing search, sort dropdown
   assert.match(productUi, /lg:grid-cols-\[208px_minmax\(0,1fr\)\] xl:grid-cols-\[243px_minmax\(0,1fr\)\]/);
   assert.match(allProducts, /lg:w-full xl:w-\[calc\(100%-130px\)\]/);
 
-  // Filter bar wraps gracefully below xl & sort trigger never wraps/clips
-  assert.match(supabaseMall, /flex-wrap items-center gap-2 xl:flex-nowrap/);
-  assert.match(supabaseMall, /min-w-\[180px\] flex-1/);
+  // Filter bar wraps gracefully across 1000px & 1280px & sort trigger never wraps/clips
+  assert.match(supabaseMall, /flex w-full min-w-0 flex-wrap items-center gap-2/);
+  assert.doesNotMatch(supabaseMall, /flex-wrap items-center gap-2 xl:flex-nowrap/);
+  assert.match(supabaseMall, /min-w-\[140px\] flex-1/);
   assert.match(supabaseMall, /whitespace-nowrap font-bold/);
 
   // /tutorials workspace keeps usable left rail width and removes -130px squeeze below 1360px
   assert.match(tutorialsCss, /grid-template-columns:216px minmax\(0,1fr\)/);
   assert.match(tutorialsCss, /@media\(min-width:1360px\)/);
 
-  // Floating chat bubble reserves bottom footer clearance & avoids heavy edge-clip on narrow desktop without hurting 390px mobile
-  assert.match(liveChat, /viewportHeight - BUBBLE_SIZE - 44/);
-  assert.match(liveChat, /viewport\.width >= 768 && viewport\.width <= 1120 \? 6 : DOCK_HIDDEN_OFFSET/);
+  // Floating chat bubble stays strictly inside viewport safe area and reserves bottom clearance on mobile & desktop
+  assert.match(liveChat, /const DOCK_HIDDEN_OFFSET = 0;/);
+  assert.match(liveChat, /viewportWidth < 768 \? 116 : 44/);
+  assert.match(liveChat, /viewportHeight - BUBBLE_SIZE - bottomReserve/);
 });
 
 test("[P2-2] Home external links to weavetok.com and naifuair.com include concise aria-label without duplicate sr-only brand text", () => {

@@ -120,7 +120,7 @@ test("Standalone WeChat/Alipay payment preview route and dynamic real-content fl
 
   assert.match(layout, /href="\/payment\/demo\?channel=wechat"/);
   assert.match(layout, /href="\/payment\/demo\?channel=alipay"/);
-  assert.match(layout, /immersiveHome && "!hidden md:!hidden"/);
+  assert.match(layout, /\{!immersiveHome \? \(/);
   assert.match(demoRoute, /process\.env\.NODE_ENV === "production"/);
   assert.match(demoRoute, /notFound\(\)/);
   assert.match(demoPage, /data-testid="standalone-fiat-payment-page"/);

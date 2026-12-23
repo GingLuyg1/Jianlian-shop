@@ -438,14 +438,14 @@ test("[Req 4] /products/[id] unifies top summary to modal 3-column white card wh
 // ============================================================================
 // 需求 5：/products/sim-cards 移除顶部两行灰字与底部选型/FAQ区块，保留 H1 / CollectionPage+BreadcrumbList JSON-LD / meta description
 // ============================================================================
-test("[Req 5] /products/sim-cards removes visible gray intro paragraph and bottom FAQ footer while keeping H1, meta description, and CollectionPage/BreadcrumbList JSON-LD", () => {
+test("[Req 5] /products/sim-cards omits above-the-fold heroIntro while rendering collapsible selection guide & 5-item FAQ below product list with matching FAQPage JSON-LD", () => {
   const simPage = readRepoFile("app/products/sim-cards/page.tsx");
   const simContent = readRepoFile("lib/seo/sim-cards-content.ts");
 
   assert.doesNotMatch(simPage, /heroIntro=/);
   assert.doesNotMatch(simPage, /SIM_CARDS_SEO_INTRO/);
-  assert.doesNotMatch(simPage, /<SimCardsSeoFooterSection \/>/);
-  assert.doesNotMatch(simContent, /"@type": "FAQPage"/);
+  assert.match(simPage, /bottomSeoNode=\{<SimCardsSeoFooterSection locale="zh-CN" \/>\}/);
+  assert.match(simContent, /"@type": "FAQPage"/);
 
   // SEO assets remain intact
   assert.match(simPage, /heroH1=\{SIM_CARDS_SEO_H1\}/);

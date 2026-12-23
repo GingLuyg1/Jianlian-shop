@@ -680,8 +680,8 @@ export default function AllProductsContent({
                 </div>
               </div>
 
-              <div className={cn("flex flex-wrap items-center gap-2", isMobile && "w-full")}>
-                <div className={cn("relative w-full min-w-[200px]", !isMobile && "sm:w-64 xl:w-80")}>
+              <div className={cn("flex min-w-0 flex-wrap items-center gap-2", isMobile && "w-full")}>
+                <div className={cn("relative w-full min-w-[160px] flex-1", !isMobile && "sm:w-64 sm:flex-none xl:w-72")}>
                   <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[#7d6355]" />
                   <MarqueePlaceholderInput
                     value={draftSearch}
@@ -705,8 +705,8 @@ export default function AllProductsContent({
                     }}
                     placeholder={
                       selectedPrimaryCategory
-                        ? `在「${formatPrimaryLabel(selectedPrimaryCategory.name)}」中搜索（支持多词空格）...`
-                        : "搜索全站商品、国家、平台或规格（支持多词空格）..."
+                        ? `搜索${formatPrimaryLabel(selectedPrimaryCategory.name)}`
+                        : "搜索商品、国家或平台"
                     }
                     className="h-9 rounded-xl border-[#ead9cc] bg-[#fffaf6] pl-9 pr-8 text-base md:text-sm text-[#6f5a4d] placeholder:text-[#8a6f60] focus-visible:ring-primary/25 sm:h-10"
                     overlayClassName="pl-9 pr-8 text-xs sm:text-sm text-[#8a6f60]"
@@ -757,7 +757,7 @@ export default function AllProductsContent({
                     )}
                   >
                     <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-[#df7334]" />
-                    <span className="hidden text-[#9a552b] xl:inline">排序：</span>
+                    <span className="hidden text-[#9a552b] 2xl:inline">排序：</span>
                     <span className="whitespace-nowrap font-bold">{currentSortOption.label}</span>
                     <ChevronDown
                       className={cn(

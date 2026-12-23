@@ -702,9 +702,9 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                   </div>
 
                   <div className="space-y-1.5">
-                    <h1 className="text-3xl font-black tracking-tight text-[#1C1612] sm:text-4xl">
+                    <h2 className="text-3xl font-black tracking-tight text-[#1C1612] sm:text-4xl">
                       开启你的数字体验
-                    </h1>
+                    </h2>
                     <p className="text-sm font-medium leading-relaxed text-[#6E5B4D]">
                       安全、极速、放心的全球海外原生账户、国际 SIM 卡与数字化服务方案
                     </p>
@@ -740,9 +740,9 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                     className="h-11 w-11 rounded-2xl object-cover shadow-xs ring-1 ring-orange-200/50"
                   />
                   <div>
-                    <div className="text-xl font-black leading-tight tracking-tight text-slate-900">
+                    <h1 className="text-xl font-black leading-tight tracking-tight text-slate-900">
                       Jianlian
-                    </div>
+                    </h1>
                     <div className="mt-0.5 text-xs font-medium text-muted-foreground">
                       数字商品服务
                     </div>
@@ -1061,6 +1061,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                           <div className="flex items-start gap-3 rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5">
                             <Checkbox
                               id="acceptedTerms"
+                              aria-label="我已阅读并同意用户协议和隐私政策"
                               checked={acceptedTerms}
                               onCheckedChange={(checked) =>
                                 setAcceptedTerms(checked === true)
