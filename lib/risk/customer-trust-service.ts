@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isSyntheticGuestEmail } from "@/lib/admin/guest-email";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
   computeCustomerTrustProfile,
@@ -25,7 +26,7 @@ export type CustomerTrustProfile = ReturnType<typeof computeCustomerTrustProfile
 const OVERRIDE_CACHE_TTL_MS = 30_000;
 const PAID_ORDER_STATUSES = ["paid", "processing", "delivered", "completed"];
 const PAID_RECHARGE_STATUSES = ["paid", "succeeded"];
-const REFUND_PENALTY_STATUSES = ["approved", "processing", "completed", "refunded"];
+export const REFUND_PENALTY_STATUSES = ["approved", "processing", "succeeded", "completed", "refunded"] as const;
 const HIGH_RISK_LEVELS = ["high", "critical"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -177,12 +178,13 @@ export async function resolveUserPaymentTrustProfile(
   input: {
     userId?: string | null;
     isGuest?: boolean;
+    email?: string | null;
     accountCreatedAt?: string | null;
     bypassOverrideCache?: boolean;
   }
 ): Promise<CustomerTrustProfile> {
   const userId = typeof input.userId === "string" && input.userId.trim() ? input.userId.trim() : null;
-  if (!userId || input.isGuest) {
+  if (!userId || input.isGuest || isSyntheticGuestEmail(input.email)) {
     const override = userId ? await loadUserPaymentRiskOverride(supabase, userId, { bypassCache: input.bypassOverrideCache }) : null;
     return computeCustomerTrustProfile(
       {
@@ -220,7 +222,7 @@ export async function resolveUserPaymentTrustProfile(
       .select("admin_level,status")
       .eq("user_id", userId)
       .maybeSingle(),
-    reader.from("profiles").select("id,created_at,risk_status").eq("id", userId).maybeSingle(),
+    reader.from("profiles").select("id,email,created_at,risk_status").eq("id", userId).maybeSingle(),
     reader
       .from("orders")
       .select("id,total_amount,status,payment_status")
@@ -238,7 +240,7 @@ export async function resolveUserPaymentTrustProfile(
       .from("refund_requests")
       .select("id", { count: "exact", head: true })
       .eq("user_id", userId)
-      .in("status", REFUND_PENALTY_STATUSES)
+      .in("status", [...REFUND_PENALTY_STATUSES])
       .gte("created_at", since30dIso),
     reader
       .from("risk_events")
@@ -256,8 +258,26 @@ export async function resolveUserPaymentTrustProfile(
     && adminRow?.status === "active"
     && ["admin", "super_admin"].includes(String(adminRow?.admin_level ?? ""));
 
-  const profileRow = profileRes.data as { created_at?: string | null; risk_status?: string | null } | null;
-  const createdAt = input.accountCreatedAt ?? profileRow?.created_at ?? null;
+  const profileRow = profileRes.data as {
+    email?: string | null;
+    created_at?: string | null;
+    risk_status?: string | null;
+  } | null;
+
+  // Authoritative guest self-check: even if a caller omitted isGuest, synthetic guest emails
+  // stored on profiles MUST always stay confined to guest protection limits.
+  if (isSyntheticGuestEmail(profileRow?.email)) {
+    return computeCustomerTrustProfile(
+      {
+        userId,
+        isGuest: true,
+      },
+      override
+    );
+  }
+
+  // Pick the earlier valid timestamp so merged guest accounts inherit backfilled profiles.created_at age.
+  const createdAt = pickEarliestIsoTimestamp(input.accountCreatedAt, profileRow?.created_at);
   const accountAgeHours = computeAgeHours(createdAt);
 
   let qualifyingOrderCount = 0;
@@ -298,6 +318,23 @@ export async function resolveUserPaymentTrustProfile(
     },
     override
   );
+}
+
+function pickEarliestIsoTimestamp(
+  ...candidates: Array<string | null | undefined>
+): string | null {
+  let earliestIso: string | null = null;
+  let earliestMs = Number.POSITIVE_INFINITY;
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const parsed = Date.parse(candidate);
+    if (!Number.isFinite(parsed)) continue;
+    if (parsed < earliestMs) {
+      earliestMs = parsed;
+      earliestIso = candidate;
+    }
+  }
+  return earliestIso;
 }
 
 function computeAgeHours(iso: string | null | undefined): number | null {

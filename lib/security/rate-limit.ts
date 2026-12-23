@@ -40,7 +40,9 @@ export type RateLimitPolicyName =
   | "v1_auth_fail"
   | "admin_mfa_recovery_ip"
   | "admin_mfa_recovery_user"
-  | "admin_mfa_codes_generate";
+  | "admin_mfa_codes_generate"
+  | "analytics_page_view"
+  | "analytics_behavior_event";
 
 type RateLimitPolicy = {
   windowMs: number;
@@ -101,6 +103,8 @@ const RATE_LIMIT_POLICIES: Record<RateLimitPolicyName, RateLimitPolicy> = {
   admin_mfa_recovery_ip: { windowMs: 900_000, max: 10, message: "恢复码验证尝试过于频繁，请 15 分钟后再试。" },
   admin_mfa_recovery_user: { windowMs: 900_000, max: 5, message: "当前管理员账号恢复码尝试次数过多，请 15 分钟后再试。" },
   admin_mfa_codes_generate: { windowMs: 600_000, max: 5, message: "恢复码生成操作过于频繁，请稍后再试。" },
+  analytics_page_view: { windowMs: 60_000, max: 60, message: "请求过于频繁，请稍后再试。" },
+  analytics_behavior_event: { windowMs: 60_000, max: 20, message: "请求过于频繁，请稍后再试。" },
 };
 
 const buckets = new Map<string, RateLimitEntry>();

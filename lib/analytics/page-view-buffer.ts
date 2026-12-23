@@ -172,3 +172,159 @@ export function createPageViewBuffer(options: {
     reset,
   };
 }
+
+export type BehaviorEventInsertRow = {
+  visitor_key: string;
+  session_key: string;
+  kind: string;
+  product_id: string | null;
+  sku_id: string | null;
+};
+
+export type BehaviorEventBatchWriter = (
+  rows: BehaviorEventInsertRow[],
+) => Promise<{ error: unknown | null }>;
+
+export function createBehaviorEventBuffer(options: {
+  duplicateWindowMs?: number;
+  maxDedupEntries?: number;
+  flushIntervalMs?: number;
+  flushBatchSize?: number;
+  maxBufferSize?: number;
+  writeBatch: BehaviorEventBatchWriter;
+  onFlushError?: (error: unknown, batchSize: number) => void;
+}) {
+  const duplicateWindowMs = options.duplicateWindowMs ?? 5000;
+  const maxDedupEntries = options.maxDedupEntries ?? 10_000;
+  const flushIntervalMs = options.flushIntervalMs ?? 12_000;
+  const flushBatchSize = options.flushBatchSize ?? 50;
+  const maxBufferSize = options.maxBufferSize ?? 500;
+
+  // Bounded LRU Map: key = `${visitorKey}\n${sessionKey}\n${kind}\n${productId}\n${skuId}`
+  const dedupMap = new Map<string, number>();
+  let pending: BehaviorEventInsertRow[] = [];
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  let flushInFlight: Promise<void> | null = null;
+
+  const pruneDedup = (now: number) => {
+    if (dedupMap.size < maxDedupEntries) return;
+    dedupMap.forEach((expiresAt, key) => {
+      if (expiresAt <= now) dedupMap.delete(key);
+    });
+    while (dedupMap.size >= maxDedupEntries) {
+      const oldestKey = dedupMap.keys().next().value;
+      if (oldestKey === undefined) break;
+      dedupMap.delete(oldestKey);
+    }
+  };
+
+  const buildDedupKey = (row: BehaviorEventInsertRow): string =>
+    `${row.visitor_key}\n${row.session_key}\n${row.kind}\n${row.product_id ?? ""}\n${row.sku_id ?? ""}`;
+
+  const isDuplicate = (row: BehaviorEventInsertRow, now = Date.now()): boolean => {
+    const key = buildDedupKey(row);
+    const expiresAt = dedupMap.get(key);
+    if (expiresAt !== undefined && expiresAt > now) {
+      dedupMap.delete(key);
+      dedupMap.set(key, expiresAt);
+      return true;
+    }
+    if (expiresAt !== undefined) {
+      dedupMap.delete(key);
+    }
+    pruneDedup(now);
+    dedupMap.set(key, now + duplicateWindowMs);
+    return false;
+  };
+
+  const clearFlushTimer = () => {
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+  };
+
+  const scheduleFlush = () => {
+    if (flushTimer !== null || pending.length === 0) return;
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      void flush();
+    }, flushIntervalMs);
+    if (typeof flushTimer === "object" && flushTimer !== null && "unref" in flushTimer) {
+      (flushTimer as { unref?: () => void }).unref?.();
+    }
+  };
+
+  const flush = async (): Promise<void> => {
+    clearFlushTimer();
+    if (flushInFlight) {
+      await flushInFlight;
+      if (pending.length === 0) return;
+    }
+    if (pending.length === 0) return;
+
+    const drainLoop = async () => {
+      while (pending.length > 0) {
+        const batch = pending.splice(0, flushBatchSize);
+        try {
+          const { error } = await options.writeBatch(batch);
+          if (error) {
+            options.onFlushError?.(error, batch.length);
+          }
+        } catch (err) {
+          options.onFlushError?.(err, batch.length);
+        }
+      }
+    };
+
+    const run = drainLoop().finally(() => {
+      if (flushInFlight === run) {
+        flushInFlight = null;
+      }
+      if (pending.length > 0) {
+        scheduleFlush();
+      }
+    });
+    flushInFlight = run;
+    await run;
+  };
+
+  const enqueue = (
+    row: BehaviorEventInsertRow,
+    now = Date.now(),
+  ): { duplicate: boolean; flushed: boolean } => {
+    if (isDuplicate(row, now)) {
+      return { duplicate: true, flushed: false };
+    }
+    if (pending.length >= maxBufferSize) {
+      pending.splice(0, pending.length - maxBufferSize + 1);
+    }
+    pending.push(row);
+
+    if (pending.length >= flushBatchSize) {
+      void flush();
+      return { duplicate: false, flushed: true };
+    }
+    scheduleFlush();
+    return { duplicate: false, flushed: false };
+  };
+
+  const stats = () => ({
+    dedupSize: dedupMap.size,
+    pendingSize: pending.length,
+  });
+
+  const reset = () => {
+    clearFlushTimer();
+    dedupMap.clear();
+    pending = [];
+  };
+
+  return {
+    enqueue,
+    flush,
+    isDuplicate,
+    stats,
+    reset,
+  };
+}

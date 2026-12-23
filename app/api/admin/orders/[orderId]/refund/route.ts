@@ -106,7 +106,17 @@ async function applyOrderRefundWithCas(
 
     const freshCap = computeOrderRefundableProductCap(freshOrder as Record<string, unknown>);
     const currentRefunded = Number(freshOrder.refunded_amount ?? 0);
+    if (
+      String(freshOrder.status ?? "").trim().toLowerCase() === "refunded" ||
+      String(freshOrder.payment_status ?? "").trim().toLowerCase() === "refunded" ||
+      String(freshOrder.refund_status ?? "").trim().toLowerCase() === "full"
+    ) {
+      return { ok: false, error: "REFUND_ORDER_ALREADY_REFUNDED" };
+    }
     const newRefunded = Number((currentRefunded + refundAmount).toFixed(2));
+    if (newRefunded > freshCap.productCap + 0.0001) {
+      return { ok: false, error: "REFUND_AMOUNT_EXCEEDS_REFUNDABLE" };
+    }
     const fullyRefunded = newRefunded >= freshCap.productCap - 0.0001;
     const nextOrderStatus = fullyRefunded ? "refunded" : String(freshOrder.status ?? "processing");
     const nextPaymentStatus: "refunded" | "partially_refunded" = fullyRefunded ? "refunded" : "partially_refunded";
@@ -1072,8 +1082,9 @@ export async function POST(request: Request, context: RouteContext) {
         .single();
 
       if (insertRefundErr || !insertedRefund) {
-        // Rollback order state if refund_requests insert failed
-        await serviceClient
+        // CAS-guarded rollback: only revert orders if refunded_amount still equals our newRefunded,
+        // preventing overwriting a concurrent refund that committed in between.
+        const { data: rolledBackOrder, error: rollbackErr } = await serviceClient
           .from("orders")
           .update({
             refunded_amount: orderRow.refunded_amount ?? 0,
@@ -1082,7 +1093,17 @@ export async function POST(request: Request, context: RouteContext) {
             payment_status: orderRow.payment_status,
             updated_at: new Date().toISOString(),
           })
-          .eq("id", orderId);
+          .eq("id", orderId)
+          .eq("refunded_amount", newRefunded)
+          .select("id")
+          .maybeSingle();
+        if (rollbackErr || !rolledBackOrder) {
+          console.error("[Admin External Refund] CAS rollback skipped due to concurrent order update", {
+            orderId,
+            expectedRefunded: newRefunded,
+            error: rollbackErr?.message ?? null,
+          });
+        }
         return NextResponse.json({ error: "登记外部原路退款失败，请稍后重试。" }, { status: 500 });
       }
 

@@ -126,13 +126,31 @@ function getCategoryPath(categoryMap: Map<string, PublicCategory>, categoryId: s
   return names.join(" / ");
 }
 
-function isHiddenCarrier(raw: RawProductRow): boolean {
-  if (String(raw.slug ?? "").toLowerCase() === "api-otp-gmail-service") return true;
+export const HIDDEN_CATALOG_CARRIER_SLUGS = new Set([
+  "api-otp-gmail-service",
+  "api-otp-service",
+  "temp-phone-5sim-service",
+  "global-sms-verification",
+]);
+
+export function isHiddenCatalogCarrierProduct(raw: {
+  slug?: unknown;
+  metadata?: unknown;
+} | null | undefined): boolean {
+  if (!raw || typeof raw !== "object") return false;
+  const slug = String(raw.slug ?? "").trim().toLowerCase();
+  if (slug && (HIDDEN_CATALOG_CARRIER_SLUGS.has(slug) || slug.startsWith("internal-"))) {
+    return true;
+  }
   const meta =
     raw.metadata && typeof raw.metadata === "object" && !Array.isArray(raw.metadata)
       ? (raw.metadata as Record<string, unknown>)
       : null;
   return meta?.hidden_from_standard_catalog === true;
+}
+
+function isHiddenCarrier(raw: RawProductRow): boolean {
+  return isHiddenCatalogCarrierProduct(raw);
 }
 
 function extractSafeCatalogProductMeta(rawMetadata: unknown): Record<string, unknown> {

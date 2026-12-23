@@ -169,18 +169,113 @@ export function normalizeIpForComparison(rawIp: string): string {
   return trimmed.toLowerCase();
 }
 
+function parseIpv6Groups(expandedIpv6: string): number[] | null {
+  const groups = expandedIpv6.split(":");
+  if (groups.length !== 8) return null;
+  const nums: number[] = [];
+  for (const group of groups) {
+    if (!/^[0-9a-f]{4}$/i.test(group)) return null;
+    nums.push(parseInt(group, 16));
+  }
+  return nums;
+}
+
+function ipv6PrefixEquals(a: number[], b: number[], prefixBits: number): boolean {
+  const fullGroups = Math.floor(prefixBits / 16);
+  const remBits = prefixBits % 16;
+  for (let i = 0; i < fullGroups; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  if (remBits > 0) {
+    const mask = (0xffff << (16 - remBits)) & 0xffff;
+    if ((a[fullGroups] & mask) !== (b[fullGroups] & mask)) return false;
+  }
+  return true;
+}
+
+function isNonPublicIpv4Uint32(ip: number): boolean {
+  const u = ip >>> 0;
+  const firstOctet = (u >>> 24) & 0xff;
+  const firstTwo = (u >>> 16) & 0xffff;
+  // 0.0.0.0/8 (unspecified / current network)
+  if (firstOctet === 0) return true;
+  // 10.0.0.0/8 (RFC1918)
+  if (firstOctet === 10) return true;
+  // 100.64.0.0/10 (RFC6598 CGNAT)
+  if (((u & 0xffc00000) >>> 0) === 0x64400000) return true;
+  // 127.0.0.0/8 (loopback)
+  if (firstOctet === 127) return true;
+  // 169.254.0.0/16 (link-local)
+  if (firstTwo === 0xa9fe) return true;
+  // 172.16.0.0/12 (RFC1918)
+  if (((u & 0xfff00000) >>> 0) === 0xac100000) return true;
+  // 192.0.0.0/24 (IETF protocol assignments)
+  if (((u >>> 8) & 0xffffff) === 0xc00000) return true;
+  // 192.168.0.0/16 (RFC1918)
+  if (firstTwo === 0xc0a8) return true;
+  // 198.18.0.0/15 (benchmarking)
+  if (((u & 0xfffe0000) >>> 0) === 0xc6120000) return true;
+  // 224.0.0.0/4 (multicast) & 240.0.0.0/4 (reserved / broadcast)
+  if (firstOctet >= 224) return true;
+  return false;
+}
+
+function isNonPublicIpv6Expanded(expanded: string, prefix: number): boolean {
+  // Handle IPv4-mapped IPv6 (::ffff:a.b.c.d / 0000:0000:0000:0000:0000:ffff:xxxx:yyyy)
+  if (expanded.startsWith("0000:0000:0000:0000:0000:ffff:")) {
+    if (prefix < 120 || prefix > 128) return true;
+    const hi = parseInt(expanded.slice(30, 34), 16);
+    const lo = parseInt(expanded.slice(35, 39), 16);
+    const v4Num = (((hi & 0xffff) << 16) | (lo & 0xffff)) >>> 0;
+    const v4Prefix = prefix - 96;
+    const mask = v4Prefix === 32 ? 0xffffffff : ((0xffffffff << (32 - v4Prefix)) >>> 0);
+    const start = (v4Num & mask) >>> 0;
+    const end = (start | (~mask >>> 0)) >>> 0;
+    return isNonPublicIpv4Uint32(start) || isNonPublicIpv4Uint32(end);
+  }
+
+  const first16 = parseInt(expanded.slice(0, 4), 16);
+  // ::/128, ::1/128, ::/8 reserved
+  if ((first16 & 0xff00) === 0x0000) return true;
+  // 0100::/64 discard-only
+  if (expanded.startsWith("0100:0000:0000:0000:")) return true;
+  // fc00::/7 Unique Local Addresses (ULA)
+  if ((first16 & 0xfe00) === 0xfc00) return true;
+  // fe80::/10 Link-Local
+  if ((first16 & 0xffc0) === 0xfe80) return true;
+  // fec0::/10 deprecated site-local
+  if ((first16 & 0xffc0) === 0xfec0) return true;
+  // ff00::/8 Multicast
+  if ((first16 & 0xff00) === 0xff00) return true;
+  // Restrict to Global Unicast 2000::/3 (rejects unspecified / IANA-reserved spaces)
+  if ((first16 & 0xe000) !== 0x2000) return true;
+
+  return false;
+}
+
 /**
- * Validates a merchant server IP or CIDR using node:net `isIP`.
- * - Single IPv4 or IPv6 address: allowed
- * - IPv4 CIDR: prefix 8..32 only (rejects /0../7 overly broad ranges)
- * - IPv6 CIDR: exact /128 only
+ * Validates a merchant server public IP or CIDR using node:net `isIP`.
+ * - Single public IPv4 or IPv6 address: allowed
+ * - IPv4 CIDR: prefix 24..32 only (rejects broad /0../23 ranges)
+ * - IPv6 CIDR: prefix 64..128 only (IPv4-mapped IPv6 requires /120../128)
+ * - Strictly rejects RFC1918 private, loopback, link-local, CGNAT, multicast,
+ *   unspecified, ULA, and reserved address blocks.
  */
 export function isValidMerchantIpOrCidr(rawEntry: string): boolean {
   const entry = String(rawEntry ?? "").trim();
   if (!entry || entry.length < 3 || entry.length > 64) return false;
   const slashIdx = entry.indexOf("/");
   if (slashIdx === -1) {
-    return isIP(entry) !== 0;
+    const family = isIP(entry);
+    if (family === 4) {
+      const v4 = parseIpv4ToUint32(entry);
+      return v4 !== null && !isNonPublicIpv4Uint32(v4);
+    }
+    if (family === 6) {
+      const expanded = expandIpv6(entry);
+      return expanded !== null && !isNonPublicIpv6Expanded(expanded, 128);
+    }
+    return false;
   }
   if (entry.indexOf("/", slashIdx + 1) !== -1) return false;
   const baseIp = entry.slice(0, slashIdx).trim();
@@ -191,10 +286,19 @@ export function isValidMerchantIpOrCidr(rawEntry: string): boolean {
 
   const family = isIP(baseIp);
   if (family === 4) {
-    return prefix >= 8 && prefix <= 32;
+    if (prefix < 24 || prefix > 32) return false;
+    const baseNum = parseIpv4ToUint32(baseIp);
+    if (baseNum === null) return false;
+    const mask = prefix === 32 ? 0xffffffff : ((0xffffffff << (32 - prefix)) >>> 0);
+    const start = (baseNum & mask) >>> 0;
+    const end = (start | (~mask >>> 0)) >>> 0;
+    return !isNonPublicIpv4Uint32(start) && !isNonPublicIpv4Uint32(end);
   }
   if (family === 6) {
-    return prefix === 128;
+    if (prefix < 64 || prefix > 128) return false;
+    const expanded = expandIpv6(baseIp);
+    if (!expanded) return false;
+    return !isNonPublicIpv6Expanded(expanded, prefix);
   }
   return false;
 }
@@ -214,20 +318,47 @@ export function ipMatchesCidr(clientIp: string, entry: string): boolean {
   const prefixRaw = cleanEntry.slice(slashIdx + 1).trim();
   if (!/^\d{1,3}$/.test(prefixRaw)) return false;
   const prefix = Number(prefixRaw);
+  if (String(prefix) !== prefixRaw) return false;
 
-  const normalizedBase = normalizeIpForComparison(baseIp);
-  const clientNum = parseIpv4ToUint32(normalizedClient);
-  const baseNum = parseIpv4ToUint32(normalizedBase);
-  if (clientNum === null || baseNum === null || prefix < 8 || prefix > 32) {
-    // Reject overly broad IPv4 CIDRs like 0.0.0.0/0; allow exact /128 IPv6 match only.
-    return prefix === 128 && isIP(baseIp) === 6 && normalizedBase === normalizedClient;
+  const baseFamily = isIP(baseIp);
+  if (baseFamily === 4) {
+    if (prefix < 24 || prefix > 32) return false;
+    const clientNum = parseIpv4ToUint32(normalizedClient);
+    const baseNum = parseIpv4ToUint32(baseIp);
+    if (clientNum === null || baseNum === null) return false;
+    const mask = prefix === 32 ? 0xffffffff : ((0xffffffff << (32 - prefix)) >>> 0);
+    return ((clientNum & mask) >>> 0) === ((baseNum & mask) >>> 0);
   }
-  const mask = (0xffffffff << (32 - prefix)) >>> 0;
-  return (clientNum & mask) === (baseNum & mask);
+
+  if (baseFamily === 6) {
+    if (prefix < 64 || prefix > 128) return false;
+    const expandedBase = expandIpv6(baseIp);
+    if (!expandedBase) return false;
+    // IPv4-mapped IPv6 CIDR (::ffff:a.b.c.d/120..128)
+    if (expandedBase.startsWith("0000:0000:0000:0000:0000:ffff:")) {
+      if (prefix < 120) return false;
+      const v4Prefix = prefix - 96;
+      const clientNum = parseIpv4ToUint32(normalizedClient);
+      const baseNum = parseIpv4ToUint32(normalizeIpForComparison(baseIp));
+      if (clientNum === null || baseNum === null) return false;
+      const mask = v4Prefix === 32 ? 0xffffffff : ((0xffffffff << (32 - v4Prefix)) >>> 0);
+      return ((clientNum & mask) >>> 0) === ((baseNum & mask) >>> 0);
+    }
+    if (isIP(normalizedClient) !== 6) return false;
+    const expandedClient = expandIpv6(normalizedClient);
+    if (!expandedClient) return false;
+    const clientGroups = parseIpv6Groups(expandedClient);
+    const baseGroups = parseIpv6Groups(expandedBase);
+    if (!clientGroups || !baseGroups) return false;
+    return ipv6PrefixEquals(clientGroups, baseGroups, prefix);
+  }
+
+  return false;
 }
 
 export function ipMatchesWhitelist(clientIp: string, entries: string[]): boolean {
-  if (!entries.length) return true;
+  // Fail-closed: empty whitelist never permits access.
+  if (!entries.length) return false;
   if (!clientIp) return false;
   return entries.some((entry) => {
     const clean = entry.trim();
@@ -334,14 +465,15 @@ export async function authenticateAgentV1Request(
       .map((r) => String(r.ip ?? "").trim())
       .filter(Boolean);
 
-    if (allWlRows.length > 0 && activeIps.length === 0) {
+    // Strictly fail-closed: merchants MUST have at least one active IP whitelist entry.
+    if (activeIps.length === 0) {
       return {
         ok: false,
-        response: v1JsonError(403, "Merchant IP whitelist has no active IP entries"),
+        response: v1JsonError(403, "Merchant IP whitelist is required"),
       };
     }
 
-    if (activeIps.length > 0 && !ipMatchesWhitelist(extractClientIp(request), activeIps)) {
+    if (!ipMatchesWhitelist(extractClientIp(request), activeIps)) {
       return {
         ok: false,
         response: v1JsonError(403, "Request IP is not in merchant whitelist"),

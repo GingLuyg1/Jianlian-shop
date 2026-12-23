@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { requireApiAdmin } from "@/lib/admin/api-auth";
+import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { createKeyedTtlCache } from "@/lib/cache/server-memory-cache";
 import { extractMetadataCostCny, normalizeCostHistory } from "@/lib/admin/metadata-cost.mjs";
 import {
@@ -115,7 +115,7 @@ function extractExplicitCostCny(
 }
 
 export async function GET(request: Request) {
-  const admin = await requireApiAdmin();
+  const admin = await requireApiSuperAdmin();
   if (!admin.ok) return admin.response;
 
   const url = new URL(request.url);

@@ -134,10 +134,10 @@ test("B2B catalog sanitizer strips all upstream supplier identifiers from slugs,
   });
 });
 
-test("Agent v1 auth fails closed on disabled whitelist, broad /0 CIDR, missing profile, and enforces per-merchant quota", () => {
+test("Agent v1 auth fails closed on disabled/empty whitelist, broad /0 CIDR, missing profile, and enforces per-merchant quota", () => {
   const authSrc = read("lib/auth/agent-v1-auth.ts");
-  assert.match(authSrc, /allWlRows\.length > 0 && activeIps\.length === 0/);
-  assert.match(authSrc, /prefix < 8 \|\| prefix > 32/);
+  assert.match(authSrc, /if \(activeIps\.length === 0\)/);
+  assert.match(authSrc, /prefix < 24 \|\| prefix > 32/);
   assert.doesNotMatch(authSrc, /if \(prefix === 0\) return true/);
   assert.match(authSrc, /if \(profileErr\)/);
   assert.match(authSrc, /if \(!profile\)/);

@@ -417,6 +417,35 @@ export async function POST(request: Request) {
         }
       }
 
+      // Strictly validate & deduplicate server_ips before approving and inserting whitelists.
+      const candidateIps = Array.isArray(existing.server_ips)
+        ? Array.from(
+            new Set(
+              (existing.server_ips as unknown[])
+                .map((v) => String(v ?? "").trim())
+                .filter((v) => isValidMerchantIpOrCidr(v))
+            )
+          )
+        : [];
+
+      const { data: preExistingWls, error: preExistingWlErr } = await service
+        .from("agent_ip_whitelists")
+        .select("id,ip,status")
+        .eq("application_id", id);
+      if (preExistingWlErr) {
+        return NextResponse.json({ error: "读取商户现有 IP 白名单失败，请重试" }, { status: 500 });
+      }
+      const existingWlRows = (preExistingWls ?? []) as Array<{ id?: unknown; ip?: unknown; status?: unknown }>;
+      const activeExistingIpCount = existingWlRows.filter(
+        (r) => (!r.status || r.status === "active") && String(r.ip ?? "").trim().length > 0
+      ).length;
+      if (candidateIps.length === 0 && activeExistingIpCount === 0) {
+        return NextResponse.json(
+          { error: "该申请缺少有效的服务器公网 IP / CIDR（IPv4 仅支持 /24~/32，IPv6 仅支持 /64~/128，拒绝私网与保留段），请补充后再审批" },
+          { status: 400 }
+        );
+      }
+
       const appId = existing.app_id ? String(existing.app_id) : generateMerchantAppId();
       const secret = generateMerchantAppSecret();
 
@@ -439,27 +468,94 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "申请状态已发生变化，请刷新后重试" }, { status: 409 });
       }
 
-      // Strictly validate & deduplicate server_ips before inserting whitelists.
-      const candidateIps = Array.isArray(existing.server_ips)
-        ? Array.from(
-            new Set(
-              (existing.server_ips as unknown[])
-                .map((v) => String(v ?? "").trim())
-                .filter((v) => isValidMerchantIpOrCidr(v))
-            )
-          )
-        : [];
+      const rollbackApproval = async (reason: string) => {
+        const { error: rollbackErr } = await service
+          .from("agent_applications")
+          .update({
+            status: currentStatus,
+            app_id: existing.app_id ?? null,
+            app_secret_hash: existing.app_secret_hash ?? null,
+            app_secret_prefix: existing.app_secret_prefix ?? null,
+            reviewed_by: existing.reviewed_by ?? null,
+            reviewed_at: existing.reviewed_at ?? null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", id)
+          .eq("status", "approved");
+
+        if (rollbackErr) {
+          console.error("[AdminAgents] CRITICAL: failed to roll back agent application approval", {
+            applicationId: id,
+            targetStatus: currentStatus,
+            error: rollbackErr.message ?? rollbackErr.code ?? "ROLLBACK_FAILED",
+          });
+        }
+
+        await writeAdminAuditLog({
+          request,
+          admin: auditActor,
+          action: "approve_agent_application",
+          module: "users",
+          targetType: "agent_application",
+          targetId: id,
+          targetLabel: String(existing.merchant_name ?? existing.email ?? id),
+          result: "failed",
+          errorCode: rollbackErr ? "AGENT_WHITELIST_INIT_AND_ROLLBACK_FAILED" : "AGENT_WHITELIST_INIT_FAILED",
+          errorMessage: reason,
+          metadata: { rollback_failed: Boolean(rollbackErr) },
+        });
+      };
 
       let insertedIpCount = 0;
+      let reactivatedIpCount = 0;
       if (candidateIps.length > 0) {
-        const { data: existingWls } = await service
-          .from("agent_ip_whitelists")
-          .select("ip")
-          .eq("application_id", id);
-        const existingIpSet = new Set(
-          ((existingWls ?? []) as Array<{ ip?: unknown }>).map((r) => String(r.ip ?? "").trim().toLowerCase())
-        );
-        const newIps = candidateIps.filter((ip) => !existingIpSet.has(ip.toLowerCase()));
+        const existingByIp = new Map<string, Array<{ id: string; status: string }>>();
+        for (const r of existingWlRows) {
+          const ipKey = String(r.ip ?? "").trim().toLowerCase();
+          const rowId = String(r.id ?? "").trim();
+          if (!ipKey) continue;
+          const list = existingByIp.get(ipKey) ?? [];
+          list.push({ id: rowId, status: String(r.status ?? "active") });
+          existingByIp.set(ipKey, list);
+        }
+
+        const newIps: string[] = [];
+        const disabledIdsToReactivate: string[] = [];
+        for (const ip of candidateIps) {
+          const existingEntries = existingByIp.get(ip.toLowerCase()) ?? [];
+          if (existingEntries.length === 0) {
+            newIps.push(ip);
+            continue;
+          }
+          const hasActive = existingEntries.some((entry) => !entry.status || entry.status === "active");
+          if (!hasActive) {
+            const firstDisabled = existingEntries.find((entry) => entry.id);
+            if (firstDisabled) disabledIdsToReactivate.push(firstDisabled.id);
+          }
+        }
+
+        if (disabledIdsToReactivate.length > 0) {
+          const { error: reactivateErr } = await service
+            .from("agent_ip_whitelists")
+            .update({
+              status: "active",
+              app_id: appId,
+              remark: "API重新审核通过自动激活",
+            })
+            .in("id", disabledIdsToReactivate);
+          if (reactivateErr) {
+            await rollbackApproval("重新激活已有 IP 白名单失败，已自动回滚商户审批状态");
+            return NextResponse.json(
+              {
+                error: "激活商户 IP 白名单失败，已自动回滚商户审批状态，未发送开通邮件，请稍后重试",
+                code: "AGENT_WHITELIST_INIT_FAILED",
+              },
+              { status: 500 }
+            );
+          }
+          reactivatedIpCount = disabledIdsToReactivate.length;
+        }
+
         if (newIps.length > 0) {
           const { error: wlInsErr } = await service.from("agent_ip_whitelists").insert(
             newIps.map((ip) => ({
@@ -473,13 +569,32 @@ export async function POST(request: Request) {
               created_by: admin.user.id,
             }))
           );
-          if (!wlInsErr) {
-            insertedIpCount = newIps.length;
+          if (wlInsErr) {
+            await rollbackApproval("初始 IP 白名单写入失败，已自动回滚商户审批状态");
+            return NextResponse.json(
+              {
+                error: "写入初始 IP 白名单失败，已自动回滚商户审批状态，未发送开通邮件，请稍后重试",
+                code: "AGENT_WHITELIST_INIT_FAILED",
+              },
+              { status: 500 }
+            );
           }
+          insertedIpCount = newIps.length;
         }
       }
 
-      const totalWhitelistedIpCount = candidateIps.length;
+      const totalActiveWhitelistedIpCount = activeExistingIpCount + reactivatedIpCount + insertedIpCount;
+      if (totalActiveWhitelistedIpCount <= 0) {
+        await rollbackApproval("审批后未形成有效激活中的 IP 白名单，已自动回滚商户审批状态");
+        return NextResponse.json(
+          {
+            error: "审批后无有效激活中的 IP 白名单，已自动回滚审批状态，请核实商户白名单记录后重试",
+            code: "AGENT_WHITELIST_EMPTY_AFTER_APPROVE",
+          },
+          { status: 500 }
+        );
+      }
+
       const recipientEmail = String(existing.email ?? "").trim();
       const emailResult = recipientEmail
         ? await sendAgentApprovalEmail({
@@ -487,7 +602,7 @@ export async function POST(request: Request) {
             recipientEmail,
             merchantName: String(existing.merchant_name ?? recipientEmail),
             appId,
-            whitelistedIpCount: totalWhitelistedIpCount,
+            whitelistedIpCount: totalActiveWhitelistedIpCount,
           }).catch(() => ({ sent: false, reason: "send_exception" }))
         : { sent: false, reason: "missing_email" };
 
@@ -638,7 +753,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              "请输入有效的服务器公网 IP 或 CIDR（IPv4 支持单 IP 或 /8~/32，IPv6 仅支持单 IP 或 /128）",
+              "请输入有效的服务器公网 IP 或 CIDR（IPv4 仅支持单 IP 或 /24~/32，IPv6 仅支持单 IP 或 /64~/128，拒绝私网与保留段）",
           },
           { status: 400 }
         );
@@ -730,6 +845,71 @@ export async function POST(request: Request) {
     if (action === "delete_whitelist") {
       const id = String(body?.id ?? "").trim();
       if (!id) return NextResponse.json({ error: "缺少白名单 ID" }, { status: 400 });
+
+      const { data: targetWl, error: targetWlErr } = await service
+        .from("agent_ip_whitelists")
+        .select("id,application_id,app_id,ip,status")
+        .eq("id", id)
+        .maybeSingle();
+      if (targetWlErr) {
+        return NextResponse.json({ error: "查询白名单记录失败" }, { status: 500 });
+      }
+      if (!targetWl) {
+        return NextResponse.json({ error: "IP 白名单记录不存在" }, { status: 404 });
+      }
+
+      const targetIsActive = !targetWl.status || String(targetWl.status) === "active";
+      if (targetIsActive && (targetWl.application_id || targetWl.app_id)) {
+        const safeAppId = String(targetWl.app_id ?? "").replace(/[^a-zA-Z0-9_-]/g, "");
+        const appQuery = targetWl.application_id
+          ? service
+              .from("agent_applications")
+              .select("id,app_id,status,app_secret_hash")
+              .eq("id", String(targetWl.application_id))
+              .maybeSingle()
+          : service
+              .from("agent_applications")
+              .select("id,app_id,status,app_secret_hash")
+              .eq("app_id", safeAppId)
+              .maybeSingle();
+        const { data: merchantApp, error: merchantAppErr } = await appQuery;
+        if (merchantAppErr) {
+          return NextResponse.json({ error: "校验商户密钥状态失败" }, { status: 500 });
+        }
+        const hasActiveApiKey =
+          Boolean(merchantApp) &&
+          String(merchantApp?.status ?? "").toLowerCase() === "approved" &&
+          Boolean(merchantApp?.app_secret_hash);
+
+        if (hasActiveApiKey) {
+          const wlOrParts: string[] = [];
+          if (merchantApp?.id) wlOrParts.push(`application_id.eq.${merchantApp.id}`);
+          const merchantAppIdSafe = String(merchantApp?.app_id ?? safeAppId).replace(/[^a-zA-Z0-9_-]/g, "");
+          if (merchantAppIdSafe) wlOrParts.push(`app_id.eq.${merchantAppIdSafe}`);
+
+          const { data: siblingWls, error: siblingWlErr } = await service
+            .from("agent_ip_whitelists")
+            .select("id,status")
+            .or(wlOrParts.join(","));
+          if (siblingWlErr) {
+            return NextResponse.json({ error: "校验商户剩余白名单失败" }, { status: 500 });
+          }
+          const remainingActiveCount = ((siblingWls ?? []) as Array<{ id?: unknown; status?: unknown }>).filter(
+            (row) => String(row.id ?? "") !== id && (!row.status || String(row.status) === "active")
+          ).length;
+
+          if (remainingActiveCount === 0) {
+            return NextResponse.json(
+              {
+                error: "该商户仍有启用中的 API 密钥，不能删除最后一条生效中的 IP 白名单；请先新增新的服务器 IP 或先吊销/停用商户密钥",
+                code: "LAST_ACTIVE_WHITELIST_FORBIDDEN",
+              },
+              { status: 400 }
+            );
+          }
+        }
+      }
+
       const { error: delErr } = await service.from("agent_ip_whitelists").delete().eq("id", id);
       if (delErr) return NextResponse.json({ error: "移除 IP 白名单失败" }, { status: 500 });
 
@@ -740,6 +920,7 @@ export async function POST(request: Request) {
         module: "users",
         targetType: "agent_ip_whitelist",
         targetId: id,
+        targetLabel: String(targetWl.ip ?? id),
         result: "success",
       });
       return NextResponse.json({ ok: true });

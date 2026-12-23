@@ -70,6 +70,7 @@ function fixture(initial = null, { readError = null, onWrite = () => {} } = {}) 
   const exports = {};
   new Function("require", "exports", outputText)((name) => {
     if (name === "server-only") return {};
+    if (name === "@/lib/admin/guest-email") return { isSyntheticGuestEmail: () => false };
     if (name === "@/lib/supabase/service-role") return { getSupabaseServiceRoleClient: () => fake };
     if (name === "@/lib/risk/customer-trust-policy.mjs") return policy;
     throw new Error(`Unexpected import: ${name}`);

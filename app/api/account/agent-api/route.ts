@@ -271,7 +271,7 @@ export async function POST(request: Request) {
   if (invalidIps.length > 0) {
     return NextResponse.json(
       {
-        error: `存在无效的服务器 IP 或网段（IPv4 仅支持单 IP 或 /8~/32，IPv6 仅支持单 IP 或 /128）：${invalidIps
+        error: `存在无效的服务器公网 IP 或网段（IPv4 仅支持单 IP 或 /24~/32，IPv6 仅支持单 IP 或 /64~/128，拒绝私网与保留段）：${invalidIps
           .slice(0, 3)
           .join(", ")}`,
       },

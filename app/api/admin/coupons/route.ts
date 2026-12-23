@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
-import { requireApiAdmin } from "@/lib/admin/api-auth";
+import { requireApiAdmin, requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { createSingletonTtlCache, invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import {
   generateUniqueCouponCodes,
   isCouponSchemaMissing,
@@ -21,6 +22,27 @@ export const dynamic = "force-dynamic";
 const ALLOWED_STATUSES = new Set(["all", "active", "exhausted", "disabled"]);
 
 const IN_QUERY_CHUNK_SIZE = 100;
+const COUPON_STATS_ROW_LIMIT = 5000;
+
+type CouponGlobalStatsSnapshot = {
+  batches: string[];
+  summary: {
+    total: number;
+    active: number;
+    exhausted: number;
+    disabled: number;
+    totalRedeemed: number;
+    totalDiscountGranted: number;
+    truncated: boolean;
+    couponsTruncated: boolean;
+    redemptionsTruncated: boolean;
+  };
+};
+
+const couponGlobalStatsCache = createSingletonTtlCache<CouponGlobalStatsSnapshot>({
+  ttlMs: 30_000,
+  namespaces: ["admin_coupons_summary"],
+});
 
 function chunkArray<T>(items: T[], chunkSize = IN_QUERY_CHUNK_SIZE): T[][] {
   const chunks: T[][] = [];
@@ -103,14 +125,84 @@ export async function GET(request: Request) {
       query = query.or(orClauses.join(","));
     }
 
-    const [listRes, statsRes, appliedStatsRes] = await Promise.all([
+    const [listRes, statsSnapshot] = await Promise.all([
       query.range(from, to),
-      service.from("coupons").select("status,discount_amount,used_count,batch_label").limit(5000),
-      service
-        .from("coupon_redemptions")
-        .select("discount_amount")
-        .eq("status", "applied")
-        .limit(5000),
+      couponGlobalStatsCache.getOrLoad(async () => {
+        const [statsRes, appliedStatsRes] = await Promise.all([
+          service
+            .from("coupons")
+            .select("status,discount_amount,used_count,batch_label", { count: "exact" })
+            .limit(COUPON_STATS_ROW_LIMIT),
+          service
+            .from("coupon_redemptions")
+            .select("discount_amount", { count: "exact" })
+            .eq("status", "applied")
+            .limit(COUPON_STATS_ROW_LIMIT),
+        ]);
+
+        // Never cache transient DB failures as zeroed summaries for 30s; rethrow any query error.
+        if (statsRes.error) {
+          throw statsRes.error;
+        }
+        if (appliedStatsRes.error) {
+          throw appliedStatsRes.error;
+        }
+
+        const allStatRows = (statsRes.data ?? []) as Array<{
+          status?: string;
+          discount_amount?: number | string;
+          used_count?: number;
+          batch_label?: string | null;
+        }>;
+        const appliedStatRows = (appliedStatsRes.data ?? []) as Array<{
+          discount_amount?: number | string;
+        }>;
+
+        const batchSet = new Set<string>();
+        let activeCount = 0;
+        let exhaustedCount = 0;
+        let disabledCount = 0;
+        let totalRedeemed = 0;
+
+        for (const row of allStatRows) {
+          if (row.batch_label) batchSet.add(row.batch_label);
+          if (row.status === "active") activeCount += 1;
+          else if (row.status === "exhausted") exhaustedCount += 1;
+          else if (row.status === "disabled") disabledCount += 1;
+          totalRedeemed += Number(row.used_count ?? 0);
+        }
+
+        let totalDiscountGranted = 0;
+        for (const r of appliedStatRows) {
+          totalDiscountGranted += Number(r.discount_amount ?? 0);
+        }
+
+        const exactCouponsCount =
+          typeof statsRes.count === "number" && Number.isFinite(statsRes.count)
+            ? statsRes.count
+            : allStatRows.length;
+        const exactAppliedCount =
+          typeof appliedStatsRes.count === "number" && Number.isFinite(appliedStatsRes.count)
+            ? appliedStatsRes.count
+            : appliedStatRows.length;
+        const couponsTruncated = exactCouponsCount > allStatRows.length;
+        const redemptionsTruncated = exactAppliedCount > appliedStatRows.length;
+
+        return {
+          batches: Array.from(batchSet).sort().reverse(),
+          summary: {
+            total: exactCouponsCount,
+            active: activeCount,
+            exhausted: exhaustedCount,
+            disabled: disabledCount,
+            totalRedeemed,
+            totalDiscountGranted: Number(totalDiscountGranted.toFixed(2)),
+            truncated: couponsTruncated || redemptionsTruncated,
+            couponsTruncated,
+            redemptionsTruncated,
+          },
+        };
+      }),
     ]);
 
     if (listRes.error) {
@@ -120,40 +212,21 @@ export async function GET(request: Request) {
           coupons: [],
           count: 0,
           batches: [],
-          summary: { total: 0, active: 0, exhausted: 0, disabled: 0, totalRedeemed: 0, totalDiscountGranted: 0 },
+          summary: {
+            total: 0,
+            active: 0,
+            exhausted: 0,
+            disabled: 0,
+            totalRedeemed: 0,
+            totalDiscountGranted: 0,
+            truncated: false,
+            couponsTruncated: false,
+            redemptionsTruncated: false,
+          },
           error: "优惠券数据表尚未初始化，请先执行 20261125030000_coupons_system.sql migration。",
         });
       }
       throw listRes.error;
-    }
-
-    const allStatRows = (statsRes.data ?? []) as Array<{
-      status?: string;
-      discount_amount?: number | string;
-      used_count?: number;
-      batch_label?: string | null;
-    }>;
-    const appliedStatRows = (appliedStatsRes.data ?? []) as Array<{
-      discount_amount?: number | string;
-    }>;
-
-    const batchSet = new Set<string>();
-    let activeCount = 0;
-    let exhaustedCount = 0;
-    let disabledCount = 0;
-    let totalRedeemed = 0;
-
-    for (const row of allStatRows) {
-      if (row.batch_label) batchSet.add(row.batch_label);
-      if (row.status === "active") activeCount += 1;
-      else if (row.status === "exhausted") exhaustedCount += 1;
-      else if (row.status === "disabled") disabledCount += 1;
-      totalRedeemed += Number(row.used_count ?? 0);
-    }
-
-    let totalDiscountGranted = 0;
-    for (const r of appliedStatRows) {
-      totalDiscountGranted += Number(r.discount_amount ?? 0);
     }
 
     const pageCouponRows = (listRes.data ?? []) as Array<Record<string, unknown>>;
@@ -281,24 +354,38 @@ export async function GET(request: Request) {
       count: listRes.count ?? coupons.length,
       page,
       pageSize,
-      batches: Array.from(batchSet).sort().reverse(),
-      summary: {
-        total: allStatRows.length,
-        active: activeCount,
-        exhausted: exhaustedCount,
-        disabled: disabledCount,
-        totalRedeemed,
-        totalDiscountGranted: Number(totalDiscountGranted.toFixed(2)),
-      },
+      batches: statsSnapshot.batches,
+      summary: statsSnapshot.summary,
+      truncated: statsSnapshot.summary.truncated,
     });
   } catch (error) {
+    if (isCouponSchemaMissing(error as { code?: string; message?: string })) {
+      return NextResponse.json({
+        schemaReady: false,
+        coupons: [],
+        count: 0,
+        batches: [],
+        summary: {
+          total: 0,
+          active: 0,
+          exhausted: 0,
+          disabled: 0,
+          totalRedeemed: 0,
+          totalDiscountGranted: 0,
+          truncated: false,
+          couponsTruncated: false,
+          redemptionsTruncated: false,
+        },
+        error: "优惠券数据表尚未初始化，请先执行 20261125030000_coupons_system.sql migration。",
+      });
+    }
     console.error("[AdminCoupons] GET failed", error);
     return jsonError("优惠券列表读取失败，请稍后重试", 500);
   }
 }
 
 export async function POST(request: Request) {
-  const admin = await requireApiAdmin();
+  const admin = await requireApiSuperAdmin();
   if (!admin.ok) return admin.response;
 
   const rateLimit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "coupons_create"));
@@ -379,6 +466,8 @@ export async function POST(request: Request) {
     return jsonError("创建优惠券失败，请稍后重试", 500);
   }
 
+  invalidateServerCache("admin_coupons_summary");
+
   await writeAdminAuditLog({
     request,
     admin: { id: admin.user.id, email: admin.user.email ?? null },
@@ -400,7 +489,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const admin = await requireApiAdmin();
+  const admin = await requireApiSuperAdmin();
   if (!admin.ok) return admin.response;
 
   const rateLimit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "coupons_update"));
@@ -447,6 +536,8 @@ export async function PATCH(request: Request) {
 
   if (updateErr) return jsonError("更新优惠券失败", 500);
 
+  invalidateServerCache("admin_coupons_summary");
+
   await writeAdminAuditLog({
     request,
     admin: { id: admin.user.id, email: admin.user.email ?? null },
@@ -464,7 +555,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const admin = await requireApiAdmin();
+  const admin = await requireApiSuperAdmin();
   if (!admin.ok) return admin.response;
 
   const rateLimit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "coupons_delete"));
@@ -489,6 +580,8 @@ export async function DELETE(request: Request) {
 
   const { error: delErr } = await service.from("coupons").delete().eq("id", id);
   if (delErr) return jsonError("删除优惠券失败", 500);
+
+  invalidateServerCache("admin_coupons_summary");
 
   await writeAdminAuditLog({
     request,

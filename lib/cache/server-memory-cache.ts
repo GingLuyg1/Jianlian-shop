@@ -7,7 +7,8 @@ export type ServerCacheNamespace =
   | "dashboard_series"
   | "fivemail"
   | "settings"
-  | "admin_badges";
+  | "admin_badges"
+  | "admin_coupons_summary";
 
 type CacheEntry<T> = {
   value: T;
