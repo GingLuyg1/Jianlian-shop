@@ -70,7 +70,6 @@ export default async function DigitalAccountsPage({ searchParams }: DigitalAccou
         initialSelectedCategorySlug={ssrData.activeCategory?.slug ?? ""}
         initialCategoryParam={categoryParam}
         heroH1={copy.h1Zh}
-        heroIntro={copy.introZh}
       />
     </>
   );

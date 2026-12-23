@@ -63,7 +63,6 @@ export default async function AllProductsPage({ searchParams }: AllProductsPageP
         initialPage={ssrData.page}
         initialKeyword={keyword}
         heroH1={copy.h1Zh}
-        heroIntro={copy.introZh}
       />
     </>
   );

@@ -241,3 +241,410 @@ test("multi-SKU merged SIM products collect SKU supplier IDs, evaluate per-SKU a
   assert.equal(resolveSimcardhomeOnlineStatus("active", 0), "sold_out");
   assert.equal(resolveSimcardhomeOnlineStatus("sold_out", 10), "active");
 });
+
+test("single-SKU direct-bound SIM products restock both parent and sole SKU and clean dirty SKU stock", () => {
+  const syncedAt = "2026-12-23T06:00:00.000Z";
+  const products = [
+    {
+      id: "p-55",
+      slug: "sch-55-sim",
+      name: "#55 印尼 Telkomsel Lite 预付卡 · 到付",
+      stock: 0,
+      status: "sold_out",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 55 },
+    },
+    {
+      id: "p-52",
+      slug: "sch-52-sim",
+      name: "#52 单规格不限量补货测试卡 · 到付",
+      stock: 0,
+      status: "sold_out",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 52 },
+    },
+    {
+      id: "p-54",
+      slug: "sch-54-sim",
+      name: "#54 主商品已对齐仅脏SKU需修复 · 到付",
+      stock: 100,
+      status: "active",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 54 },
+    },
+  ];
+
+  const skusByProductId = new Map([
+    [
+      "p-55",
+      [{ id: "sku-55", product_id: "p-55", sku_code: "sch-55-sim", sku_title: "默认规格", stock: 68, status: "active", metadata: {} }],
+    ],
+    [
+      "p-52",
+      [{ id: "sku-52", product_id: "p-52", sku_code: "sch-52-sim", sku_title: "默认规格", stock: 0, status: "sold_out", metadata: {} }],
+    ],
+    [
+      "p-54",
+      [{ id: "sku-54", product_id: "p-54", sku_code: "sch-54-sim", sku_title: "默认规格", stock: 68, status: "active", metadata: {} }],
+    ],
+  ]);
+
+  const upstream = new Map([
+    [55, { id: 55, inStock: 100, hasSpecs: false, name: "印尼 Telkomsel Lite" }],
+    [52, { id: 52, inStock: -1, hasSpecs: false, name: "不限量测试卡" }],
+    [54, { id: 54, inStock: 100, hasSpecs: false, name: "脏SKU修复测试卡" }],
+  ]);
+
+  const ev = evaluateStockScan(products, upstream, { criticalThreshold: 3, lowStockThreshold: 10 }, skusByProductId);
+  assert.deepEqual(ev.restocked.map((item) => item.supplierId), [52, 55]);
+  assert.equal(ev.critical.length, 0);
+  assert.equal(ev.healthyCount, 1);
+
+  const plan = computeSimcardhomeStockSyncPlan(products, upstream, 3, skusByProductId, syncedAt);
+  const prodById = new Map(plan.productUpdates.map((u) => [u.id, u]));
+  const skuById = new Map(plan.skuUpdates.map((u) => [u.id, u]));
+
+  assert.equal(prodById.get("p-55")?.stock, 100);
+  assert.equal(prodById.get("p-55")?.status, "active");
+  assert.equal(prodById.get("p-55")?.metadata.supplier_stock_snapshot, 100);
+  assert.equal(prodById.get("p-55")?.metadata.supplier_stock_synced_at, syncedAt);
+
+  assert.equal(skuById.get("sku-55")?.stock, 100);
+  assert.equal(skuById.get("sku-55")?.status, "active");
+  assert.equal(skuById.get("sku-55")?.metadata.supplier_stock_snapshot, 100);
+  assert.equal(skuById.get("sku-55")?.metadata.supplier_stock_synced_at, syncedAt);
+
+  assert.equal(prodById.get("p-52")?.stock, 99);
+  assert.equal(prodById.get("p-52")?.status, "active");
+  assert.equal(prodById.get("p-52")?.metadata.supplier_stock_snapshot, -1);
+  assert.equal(skuById.get("sku-52")?.stock, 99);
+  assert.equal(skuById.get("sku-52")?.status, "active");
+  assert.equal(skuById.get("sku-52")?.metadata.supplier_stock_snapshot, -1);
+
+  assert.equal(prodById.has("p-54"), false, "Already-aligned parent should not be patched redundantly");
+  assert.equal(skuById.get("sku-54")?.stock, 100);
+  assert.equal(skuById.get("sku-54")?.status, "active");
+});
+
+test("single-SKU direct-bound SIM products mark both parent and sole SKU sold_out/0 when upstream runs out", () => {
+  const syncedAt = "2026-12-23T06:05:00.000Z";
+  const products = [
+    {
+      id: "p-115",
+      slug: "sch-115-sim",
+      name: "#115 在售单规格实体卡 · 到付",
+      stock: 68,
+      status: "active",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 115 },
+    },
+  ];
+  const skusByProductId = new Map([
+    [
+      "p-115",
+      [{ id: "sku-115", product_id: "p-115", sku_code: "sch-115-sim", sku_title: "默认规格", stock: 68, status: "active", metadata: {} }],
+    ],
+  ]);
+  const upstream = new Map([[115, { id: 115, inStock: 0, hasSpecs: false, name: "#115 实体卡" }]]);
+
+  const ev = evaluateStockScan(products, upstream, { criticalThreshold: 3, lowStockThreshold: 10 }, skusByProductId);
+  assert.equal(ev.critical.length, 1);
+  assert.equal(ev.critical[0].supplierId, 115);
+  assert.equal(ev.critical[0].hasSpecs, false, "Single-SKU direct-bound product should not be labeled as multi-spec aggregate");
+
+  const plan = computeSimcardhomeStockSyncPlan(products, upstream, 3, skusByProductId, syncedAt);
+  assert.equal(plan.productUpdates.length, 1);
+  assert.equal(plan.skuUpdates.length, 1);
+  assert.equal(plan.productUpdates[0].stock, 0);
+  assert.equal(plan.productUpdates[0].status, "sold_out");
+  assert.equal(plan.productUpdates[0].metadata.supplier_stock_snapshot, 0);
+  assert.equal(plan.productUpdates[0].metadata.supplier_stock_synced_at, syncedAt);
+  assert.equal(plan.skuUpdates[0].id, "sku-115");
+  assert.equal(plan.skuUpdates[0].stock, 0);
+  assert.equal(plan.skuUpdates[0].status, "sold_out");
+  assert.equal(plan.skuUpdates[0].metadata.supplier_stock_snapshot, 0);
+  assert.equal(plan.skuUpdates[0].metadata.supplier_stock_synced_at, syncedAt);
+});
+
+test("single-SKU direct-bound SIM products strictly protect manual inactive/draft overrides on restock", () => {
+  const syncedAt = "2026-12-23T06:10:00.000Z";
+  const products = [
+    {
+      id: "p-inactive-parent",
+      slug: "sch-177-sim",
+      name: "手工停售主商品",
+      stock: 0,
+      status: "inactive",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 177 },
+    },
+    {
+      id: "p-draft-parent",
+      slug: "sch-178-sim",
+      name: "手工草稿主商品",
+      stock: 0,
+      status: "draft",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 178 },
+    },
+    {
+      id: "p-both-inactive",
+      slug: "sch-179-sim",
+      name: "主商品与子SKU双停售",
+      stock: 0,
+      status: "inactive",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 179 },
+    },
+    {
+      id: "p-sku-draft",
+      slug: "sch-180-sim",
+      name: "子SKU手工草稿保护",
+      stock: 0,
+      status: "sold_out",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 180 },
+    },
+  ];
+
+  const skusByProductId = new Map([
+    [
+      "p-inactive-parent",
+      [{ id: "sku-177", product_id: "p-inactive-parent", sku_code: "sch-177-sim", sku_title: "默认规格", stock: 0, status: "sold_out", metadata: {} }],
+    ],
+    [
+      "p-draft-parent",
+      [{ id: "sku-178", product_id: "p-draft-parent", sku_code: "sch-178-sim", sku_title: "默认规格", stock: 0, status: "sold_out", metadata: {} }],
+    ],
+    [
+      "p-both-inactive",
+      [{ id: "sku-179", product_id: "p-both-inactive", sku_code: "sch-179-sim", sku_title: "默认规格", stock: 0, status: "inactive", metadata: {} }],
+    ],
+    [
+      "p-sku-draft",
+      [{ id: "sku-180", product_id: "p-sku-draft", sku_code: "sch-180-sim", sku_title: "默认规格", stock: 0, status: "draft", metadata: {} }],
+    ],
+  ]);
+
+  const upstream = new Map([
+    [177, { id: 177, inStock: 100, hasSpecs: false, name: "177" }],
+    [178, { id: 178, inStock: 100, hasSpecs: false, name: "178" }],
+    [179, { id: 179, inStock: 100, hasSpecs: false, name: "179" }],
+    [180, { id: 180, inStock: 100, hasSpecs: false, name: "180" }],
+  ]);
+
+  const plan = computeSimcardhomeStockSyncPlan(products, upstream, 3, skusByProductId, syncedAt);
+
+  assert.equal(plan.productUpdates.length, 0, "Manually inactive/draft single-SKU parents must remain completely frozen without stock drift");
+  assert.equal(plan.skuUpdates.length, 0, "Manually inactive/draft products or SKUs must never reactivate or mutate SKUs");
+});
+
+test("mixed multi-SKU product (1 sold_out + 1 inactive/draft) refuses single-SKU shortcut and preserves hasSpecs=true", () => {
+  const syncedAt = "2026-12-23T06:12:00.000Z";
+  const products = [
+    {
+      id: "p-mixed-inactive",
+      slug: "sch-210-sim",
+      name: "混合多规格（含人工停售档位）",
+      stock: 0,
+      status: "sold_out",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 210 },
+    },
+    {
+      id: "p-mixed-draft",
+      slug: "sch-211-sim",
+      name: "混合多规格（含草稿档位）",
+      stock: 0,
+      status: "sold_out",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 211 },
+    },
+  ];
+
+  const skusByProductId = new Map([
+    [
+      "p-mixed-inactive",
+      [
+        { id: "sku-210-a", product_id: "p-mixed-inactive", sku_code: "sch-210-a", sku_title: "档位A", stock: 0, status: "sold_out", metadata: {} },
+        { id: "sku-210-b", product_id: "p-mixed-inactive", sku_code: "sch-210-b", sku_title: "档位B(停售)", stock: 0, status: "inactive", metadata: {} },
+      ],
+    ],
+    [
+      "p-mixed-draft",
+      [
+        { id: "sku-211-a", product_id: "p-mixed-draft", sku_code: "sch-211-a", sku_title: "档位A", stock: 0, status: "sold_out", metadata: {} },
+        { id: "sku-211-b", product_id: "p-mixed-draft", sku_code: "sch-211-b", sku_title: "档位B(草稿)", stock: 0, status: "draft", metadata: {} },
+      ],
+    ],
+  ]);
+
+  const upstream = new Map([
+    [210, { id: 210, inStock: 100, hasSpecs: false, name: "混合多规格210" }],
+    [211, { id: 211, inStock: 100, hasSpecs: false, name: "混合多规格211" }],
+  ]);
+
+  const ev = evaluateStockScan(products, upstream, { criticalThreshold: 3, lowStockThreshold: 10 }, skusByProductId);
+  assert.equal(ev.restocked.length, 2);
+  assert.equal(ev.restocked[0].hasSpecs, true, "Mixed multi-SKU product must keep hasSpecs=true");
+  assert.equal(ev.restocked[1].hasSpecs, true, "Mixed multi-SKU product with draft tier must keep hasSpecs=true");
+
+  const plan = computeSimcardhomeStockSyncPlan(products, upstream, 3, skusByProductId, syncedAt);
+  assert.equal(plan.skuUpdates.length, 0);
+  assert.equal(plan.productUpdates.length, 0);
+});
+
+test("single local unmapped SKU skips restock when upstream reports hasSpecs=true", () => {
+  const syncedAt = "2026-12-23T06:13:00.000Z";
+  const products = [
+    {
+      id: "p-upstream-specs",
+      slug: "sch-92-sim",
+      name: "#92 上游多规格防护测试卡",
+      stock: 0,
+      status: "sold_out",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 92 },
+    },
+  ];
+  const skusByProductId = new Map([
+    [
+      "p-upstream-specs",
+      [{ id: "sku-92", product_id: "p-upstream-specs", sku_code: "sch-92-sim", sku_title: "默认规格", stock: 0, status: "sold_out", metadata: {} }],
+    ],
+  ]);
+  const upstream = new Map([
+    [92, { id: 92, inStock: 100, hasSpecs: true, name: "#92 上游多规格" }],
+  ]);
+
+  const ev = evaluateStockScan(products, upstream, { criticalThreshold: 3, lowStockThreshold: 10 }, skusByProductId);
+  assert.equal(ev.restocked.length, 1);
+  assert.equal(ev.restocked[0].hasSpecs, true);
+
+  const plan = computeSimcardhomeStockSyncPlan(products, upstream, 3, skusByProductId, syncedAt);
+  assert.equal(plan.skuUpdates.length, 0);
+  assert.equal(plan.productUpdates.length, 0);
+});
+
+test("legacy multi-SKU products (>=2 unmapped SKUs) keep safety skip guardrail on restock", () => {
+  const syncedAt = "2026-12-23T06:15:00.000Z";
+  const products = [
+    {
+      id: "p-multi-unmapped",
+      slug: "sch-200-sim",
+      name: "多规格未分绑测试卡",
+      stock: 0,
+      status: "sold_out",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 200 },
+    },
+    {
+      id: "p-multi-active-oos",
+      slug: "sch-201-sim",
+      name: "多规格未分绑断货测试卡",
+      stock: 20,
+      status: "active",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 201 },
+    },
+  ];
+
+  const skusByProductId = new Map([
+    [
+      "p-multi-unmapped",
+      [
+        { id: "sku-200-a", product_id: "p-multi-unmapped", sku_code: "sch-200-a", sku_title: "档位A", stock: 0, status: "sold_out", metadata: {} },
+        { id: "sku-200-b", product_id: "p-multi-unmapped", sku_code: "sch-200-b", sku_title: "档位B", stock: 12, status: "active", metadata: {} },
+      ],
+    ],
+    [
+      "p-multi-active-oos",
+      [
+        { id: "sku-201-a", product_id: "p-multi-active-oos", sku_code: "sch-201-a", sku_title: "档位A", stock: 10, status: "active", metadata: {} },
+        { id: "sku-201-b", product_id: "p-multi-active-oos", sku_code: "sch-201-b", sku_title: "档位B", stock: 10, status: "active", metadata: {} },
+      ],
+    ],
+  ]);
+
+  const upstream = new Map([
+    [200, { id: 200, inStock: 100, hasSpecs: true, name: "多规格补货" }],
+    [201, { id: 201, inStock: 0, hasSpecs: true, name: "多规格断货" }],
+  ]);
+
+  const ev = evaluateStockScan(products, upstream, { criticalThreshold: 3, lowStockThreshold: 10 }, skusByProductId);
+  assert.equal(ev.critical.length, 1);
+  assert.equal(ev.critical[0].supplierId, 201);
+  assert.equal(ev.critical[0].hasSpecs, true);
+
+  const plan = computeSimcardhomeStockSyncPlan(products, upstream, 3, skusByProductId, syncedAt);
+  assert.equal(plan.skuUpdates.length, 0, "Unmapped multi-SKU tiers must not be overwritten blindly");
+  assert.deepEqual(
+    plan.productUpdates.map((u) => ({ id: u.id, stock: u.stock, status: u.status })),
+    [{ id: "p-multi-active-oos", stock: 0, status: "sold_out" }]
+  );
+});
+
+test("formatSimcardhomeStockReportHtml reports product and SKU sync counts accurately under --apply-stock", () => {
+  const baseEval = {
+    scannedProductsCount: 10,
+    uniqueUpstreamIdsCount: 10,
+    healthyCount: 9,
+    critical: [],
+    low: [],
+    missing: [],
+    restocked: [
+      {
+        productId: "p-55",
+        slug: "sch-55-sim",
+        name: "#55 印尼 Telkomsel Lite",
+        supplierId: 55,
+        supplierUrl: "https://store.simcardhome.com/buy/55",
+        localStock: 0,
+        upstreamStock: 100,
+      },
+    ],
+    hasAlerts: true,
+  };
+
+  const bothHtml = formatSimcardhomeStockReportHtml({
+    siteName: "Jianlian",
+    scope: "all",
+    criticalThreshold: 3,
+    lowStockThreshold: 10,
+    evaluation: baseEval,
+    appliedStockCount: 1,
+    appliedSkuCount: 1,
+    applyStock: true,
+    now: new Date("2026-12-23T00:00:00Z"),
+  });
+  assert.match(bothHtml, /自动同步 <b>1<\/b> 条商品、<b>1<\/b> 条规格本地库存/);
+  assert.doesNotMatch(bothHtml, /只读巡检/);
+
+  const skuOnlyHtml = formatSimcardhomeStockReportHtml({
+    siteName: "Jianlian",
+    scope: "all",
+    criticalThreshold: 3,
+    lowStockThreshold: 10,
+    evaluation: { ...baseEval, restocked: [], hasAlerts: false },
+    appliedStockCount: 0,
+    appliedSkuCount: 2,
+    applyStock: true,
+    now: new Date("2026-12-23T00:00:00Z"),
+  });
+  assert.match(skuOnlyHtml, /自动同步 <b>2<\/b> 条规格本地库存/);
+  assert.doesNotMatch(skuOnlyHtml, /只读巡检/);
+
+  const noopApplyHtml = formatSimcardhomeStockReportHtml({
+    siteName: "Jianlian",
+    scope: "all",
+    criticalThreshold: 3,
+    lowStockThreshold: 10,
+    evaluation: baseEval,
+    appliedStockCount: 0,
+    appliedSkuCount: 0,
+    applyStock: true,
+    now: new Date("2026-12-23T00:00:00Z"),
+  });
+  assert.match(noopApplyHtml, /本次无需变更本地库存/);
+  assert.doesNotMatch(noopApplyHtml, /只读巡检/);
+});
