@@ -371,6 +371,7 @@ export function evaluateStockScan(scannedProducts, upstreamById, thresholds, sku
         supplierUrl,
         localStock,
         upstreamStock: isUnlimited ? "充足" : effectiveStock,
+        hasSpecs: Boolean(hasSpecs || upstream.hasSpecs),
       });
       return;
     }
@@ -394,7 +395,8 @@ export function evaluateStockScan(scannedProducts, upstreamById, thresholds, sku
 
   for (const product of scannedProducts) {
     const meta = product.metadata && typeof product.metadata === "object" ? product.metadata : {};
-    const activeOrSoldOutSkus = (skusByProductId.get(product.id) ?? []).filter(
+    const allProductSkus = skusByProductId.get(product.id) ?? [];
+    const activeOrSoldOutSkus = allProductSkus.filter(
       (s) => s.status !== "inactive" && s.status !== "draft"
     );
     const productSkus = activeOrSoldOutSkus.filter(
@@ -442,7 +444,7 @@ export function evaluateStockScan(scannedProducts, upstreamById, thresholds, sku
       supplierUrl,
       localStock,
       isLocalActive,
-      hasSpecs: Boolean(product.has_skus) && activeOrSoldOutSkus.length !== 1,
+      hasSpecs: Boolean(product.has_skus) && allProductSkus.length !== 1,
     });
   }
 
@@ -722,7 +724,8 @@ export function computeSimcardhomeStockSyncPlan(
 
   for (const product of scannedProducts) {
     const meta = product.metadata && typeof product.metadata === "object" ? product.metadata : {};
-    const productSkus = (skusByProductId.get(product.id) ?? []).filter(
+    const allProductSkus = skusByProductId.get(product.id) ?? [];
+    const productSkus = allProductSkus.filter(
       (s) => s.status !== "inactive" && s.status !== "draft"
     );
     const skuDriven =
@@ -797,18 +800,27 @@ export function computeSimcardhomeStockSyncPlan(
     if (!Number.isSafeInteger(rawStock) || rawStock < -1) continue;
     const isUnlimited = rawStock === -1;
     const effectiveStock = isUnlimited ? 99 : Math.min(999, Math.max(0, rawStock));
-    const singleDirectSku = Boolean(product.has_skus) && productSkus.length === 1 ? productSkus[0] : null;
+    const singleDirectSku =
+      Boolean(product.has_skus) &&
+      allProductSkus.length === 1 &&
+      productSkus.length === 1 &&
+      !upstream.hasSpecs
+        ? productSkus[0]
+        : null;
 
-    // Legacy multi-SKU products (>1 unmapped SKUs, or has_skus with 0 active/sold_out SKUs)
+    // Legacy multi-SKU products (total SKUs != 1, upstream hasSpecs=true, or 0 active/sold_out SKUs)
     // keep SKU stock unless upstream drops below critical so out-of-stock tiers are not reactivated blindly.
     if (product.has_skus && !singleDirectSku && effectiveStock >= criticalThreshold) continue;
 
     const nextStock = effectiveStock < criticalThreshold ? 0 : effectiveStock;
     const stockSnapshot = isUnlimited ? -1 : effectiveStock;
     const isParentProtectedOffline = product.status === "inactive" || product.status === "draft";
-    const nextStatus = resolveSimcardhomeOnlineStatus(product.status, nextStock);
 
-    if (singleDirectSku && !isParentProtectedOffline) {
+    if (singleDirectSku) {
+      // Freeze manually inactive/draft single-SKU products completely so parent/SKU stock
+      // never diverges and Telegram sync counts do not report bogus mutations.
+      if (isParentProtectedOffline) continue;
+
       const skuMeta =
         singleDirectSku.metadata && typeof singleDirectSku.metadata === "object"
           ? singleDirectSku.metadata
@@ -832,6 +844,7 @@ export function computeSimcardhomeStockSyncPlan(
       }
     }
 
+    const nextStatus = resolveSimcardhomeOnlineStatus(product.status, nextStock);
     if (nextStock !== Number(product.stock ?? 0) || nextStatus !== product.status) {
       productUpdates.push({
         id: product.id,

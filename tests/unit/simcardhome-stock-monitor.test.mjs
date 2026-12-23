@@ -434,15 +434,96 @@ test("single-SKU direct-bound SIM products strictly protect manual inactive/draf
   ]);
 
   const plan = computeSimcardhomeStockSyncPlan(products, upstream, 3, skusByProductId, syncedAt);
-  const prodById = new Map(plan.productUpdates.map((u) => [u.id, u]));
 
-  assert.equal(plan.skuUpdates.length, 0, "Manually inactive/draft products or SKUs must never reactivate SKUs");
-  assert.notEqual(prodById.get("p-inactive-parent")?.status, "active");
-  assert.equal(prodById.get("p-inactive-parent")?.status ?? "inactive", "inactive");
-  assert.notEqual(prodById.get("p-draft-parent")?.status, "active");
-  assert.equal(prodById.get("p-draft-parent")?.status ?? "draft", "draft");
-  assert.equal(prodById.has("p-both-inactive"), false);
-  assert.equal(prodById.has("p-sku-draft"), false);
+  assert.equal(plan.productUpdates.length, 0, "Manually inactive/draft single-SKU parents must remain completely frozen without stock drift");
+  assert.equal(plan.skuUpdates.length, 0, "Manually inactive/draft products or SKUs must never reactivate or mutate SKUs");
+});
+
+test("mixed multi-SKU product (1 sold_out + 1 inactive/draft) refuses single-SKU shortcut and preserves hasSpecs=true", () => {
+  const syncedAt = "2026-12-23T06:12:00.000Z";
+  const products = [
+    {
+      id: "p-mixed-inactive",
+      slug: "sch-210-sim",
+      name: "混合多规格（含人工停售档位）",
+      stock: 0,
+      status: "sold_out",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 210 },
+    },
+    {
+      id: "p-mixed-draft",
+      slug: "sch-211-sim",
+      name: "混合多规格（含草稿档位）",
+      stock: 0,
+      status: "sold_out",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 211 },
+    },
+  ];
+
+  const skusByProductId = new Map([
+    [
+      "p-mixed-inactive",
+      [
+        { id: "sku-210-a", product_id: "p-mixed-inactive", sku_code: "sch-210-a", sku_title: "档位A", stock: 0, status: "sold_out", metadata: {} },
+        { id: "sku-210-b", product_id: "p-mixed-inactive", sku_code: "sch-210-b", sku_title: "档位B(停售)", stock: 0, status: "inactive", metadata: {} },
+      ],
+    ],
+    [
+      "p-mixed-draft",
+      [
+        { id: "sku-211-a", product_id: "p-mixed-draft", sku_code: "sch-211-a", sku_title: "档位A", stock: 0, status: "sold_out", metadata: {} },
+        { id: "sku-211-b", product_id: "p-mixed-draft", sku_code: "sch-211-b", sku_title: "档位B(草稿)", stock: 0, status: "draft", metadata: {} },
+      ],
+    ],
+  ]);
+
+  const upstream = new Map([
+    [210, { id: 210, inStock: 100, hasSpecs: false, name: "混合多规格210" }],
+    [211, { id: 211, inStock: 100, hasSpecs: false, name: "混合多规格211" }],
+  ]);
+
+  const ev = evaluateStockScan(products, upstream, { criticalThreshold: 3, lowStockThreshold: 10 }, skusByProductId);
+  assert.equal(ev.restocked.length, 2);
+  assert.equal(ev.restocked[0].hasSpecs, true, "Mixed multi-SKU product must keep hasSpecs=true");
+  assert.equal(ev.restocked[1].hasSpecs, true, "Mixed multi-SKU product with draft tier must keep hasSpecs=true");
+
+  const plan = computeSimcardhomeStockSyncPlan(products, upstream, 3, skusByProductId, syncedAt);
+  assert.equal(plan.skuUpdates.length, 0);
+  assert.equal(plan.productUpdates.length, 0);
+});
+
+test("single local unmapped SKU skips restock when upstream reports hasSpecs=true", () => {
+  const syncedAt = "2026-12-23T06:13:00.000Z";
+  const products = [
+    {
+      id: "p-upstream-specs",
+      slug: "sch-92-sim",
+      name: "#92 上游多规格防护测试卡",
+      stock: 0,
+      status: "sold_out",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 92 },
+    },
+  ];
+  const skusByProductId = new Map([
+    [
+      "p-upstream-specs",
+      [{ id: "sku-92", product_id: "p-upstream-specs", sku_code: "sch-92-sim", sku_title: "默认规格", stock: 0, status: "sold_out", metadata: {} }],
+    ],
+  ]);
+  const upstream = new Map([
+    [92, { id: 92, inStock: 100, hasSpecs: true, name: "#92 上游多规格" }],
+  ]);
+
+  const ev = evaluateStockScan(products, upstream, { criticalThreshold: 3, lowStockThreshold: 10 }, skusByProductId);
+  assert.equal(ev.restocked.length, 1);
+  assert.equal(ev.restocked[0].hasSpecs, true);
+
+  const plan = computeSimcardhomeStockSyncPlan(products, upstream, 3, skusByProductId, syncedAt);
+  assert.equal(plan.skuUpdates.length, 0);
+  assert.equal(plan.productUpdates.length, 0);
 });
 
 test("legacy multi-SKU products (>=2 unmapped SKUs) keep safety skip guardrail on restock", () => {
