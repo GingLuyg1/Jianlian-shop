@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
+import { HOME_SEO_SUBTITLE_ZH } from "@/lib/seo/catalog-seo-content";
 import { cn } from "@/lib/utils";
 import styles from "./FlagshipHomeExperience.module.css";
 
@@ -338,7 +339,15 @@ export default function FlagshipHeroVariants({
               </span>
             </span>
           </h1>
-          <div className={cn("flex flex-wrap items-center justify-center gap-3", isLaptopCompact ? "mt-3.5" : "mt-5")}>
+          <p
+            className={cn(
+              "mx-auto max-w-[780px] font-medium text-[#6B5748]",
+              isLaptopCompact ? "mt-2 text-[11.5px] leading-5" : "mt-2.5 text-xs leading-5 sm:text-[13px]"
+            )}
+          >
+            {HOME_SEO_SUBTITLE_ZH}
+          </p>
+          <div className={cn("flex flex-wrap items-center justify-center gap-3", isLaptopCompact ? "mt-3" : "mt-4")}>
             <form
               onSubmit={submitSearch}
               className={cn(

@@ -1,9 +1,31 @@
 "use client";
 
+import type { ReactNode } from "react";
 import SupabaseMallContent from "./SupabaseMallContent";
 import { fallbackCategoriesByPath } from "@/lib/catalog/storefront-category-visuals";
+import type { PublicCatalogProductRow, PublicCategory } from "@/lib/supabase/public-catalog";
 
-export default function DigitalAccountsMallContent() {
+export interface DigitalAccountsMallContentProps {
+  initialCategories?: PublicCategory[];
+  initialProducts?: PublicCatalogProductRow[];
+  initialTotal?: number;
+  initialSelectedCategorySlug?: string;
+  initialCategoryParam?: string;
+  heroH1?: string;
+  heroIntro?: string;
+  bottomSeoNode?: ReactNode;
+}
+
+export default function DigitalAccountsMallContent({
+  initialCategories,
+  initialProducts,
+  initialTotal,
+  initialSelectedCategorySlug,
+  initialCategoryParam,
+  heroH1,
+  heroIntro,
+  bottomSeoNode,
+}: DigitalAccountsMallContentProps = {}) {
   return (
     <SupabaseMallContent
       fallbackCategories={fallbackCategoriesByPath["/products/digital-accounts"]}
@@ -11,6 +33,14 @@ export default function DigitalAccountsMallContent() {
       primaryNames={["数字账号", "数字 / 社媒账号", "数字/社媒账号", "社媒账号", "数字"]}
       primarySlugs={["digital-accounts", "digital-account"]}
       productCategory="digital-accounts"
+      initialCategories={initialCategories}
+      initialProducts={initialProducts}
+      initialTotal={initialTotal}
+      initialSelectedCategorySlug={initialSelectedCategorySlug}
+      initialQueryParamValue={initialCategoryParam}
+      defaultHeadingOverride={heroH1}
+      defaultIntroText={heroIntro}
+      bottomSeoNode={bottomSeoNode}
     />
   );
 }

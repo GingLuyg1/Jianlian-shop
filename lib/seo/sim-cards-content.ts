@@ -59,6 +59,7 @@ export type SimCardsJsonLdProductItem = {
   name: string;
   price: number;
   inStock: boolean;
+  isPreorder?: boolean;
 };
 
 export function buildSimCardsJsonLd(input: {
@@ -104,6 +105,11 @@ export function buildSimCardsJsonLd(input: {
 
   const itemListElements = products.slice(0, 100).map((item, idx) => {
     const publicSlug = toPublicProductSlug(item.slug) || item.slug;
+    const availability = item.isPreorder
+      ? "https://schema.org/PreOrder"
+      : item.inStock
+        ? "https://schema.org/InStock"
+        : "https://schema.org/OutOfStock";
     return {
     "@type": "ListItem",
     position: idx + 1,
@@ -116,9 +122,7 @@ export function buildSimCardsJsonLd(input: {
         "@type": "Offer",
         priceCurrency: "CNY",
         price: Number(item.price ?? 0).toFixed(2),
-        availability: item.inStock
-          ? "https://schema.org/InStock"
-          : "https://schema.org/OutOfStock",
+        availability,
       },
     },
     };

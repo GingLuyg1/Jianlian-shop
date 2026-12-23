@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { type MouseEvent, useCallback, useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Bot,
   CreditCard,
@@ -24,6 +24,7 @@ import {
 } from "@/lib/catalog/visible-storefront-category-routes";
 import { getChildCategories, normalizeText } from "@/lib/supabase/public-catalog";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
+import { HOME_SEO_TITLE_EN, HOME_SEO_TITLE_ZH } from "@/lib/seo/catalog-seo-content";
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import { useVisibleStorefrontCategoryHrefs } from "@/hooks/use-visible-storefront-categories";
 
@@ -87,6 +88,7 @@ const hotLinks = [
 ];
 
 export default function HomePage() {
+  const pathname = usePathname();
   const router = useRouter();
   const { isMobile } = useMobileStorefront();
   const {
@@ -110,8 +112,9 @@ export default function HomePage() {
   );
 
   useEffect(() => {
-    setRouteDocumentTitle("Jianlian Shop | 精选数字商品与海外服务");
-  }, []);
+    const isEnRoute = pathname === "/en" || Boolean(pathname?.startsWith("/en/"));
+    setRouteDocumentTitle(isEnRoute ? HOME_SEO_TITLE_EN : HOME_SEO_TITLE_ZH);
+  }, [pathname]);
 
   // 首页首屏静稳后在浏览器空闲期错峰预热高频内页，大幅消除从首页跳转内页时的首次加载卡顿
   useEffect(() => {

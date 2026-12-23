@@ -1,16 +1,72 @@
 import type { Metadata } from "next";
 
 import AllProductsContent from "@/components/products/AllProductsContent";
-import { productCategoryMetadata } from "@/lib/product-category-metadata";
+import { SITE_NAME, SITE_URL } from "@/lib/seo";
+import {
+  buildCategoryCollectionJsonLd,
+  CORE_CATEGORY_SEO_COPY,
+} from "@/lib/seo/catalog-seo-content";
+import {
+  buildAllProductsPageMetadata,
+  readSingleSearchParam,
+  toCollectionJsonLdProducts,
+} from "@/lib/seo/catalog-page-helpers";
+import { loadAllProductsSsrData } from "@/lib/seo/catalog-ssr";
+import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 
-export const metadata: Metadata = productCategoryMetadata({
-  title: "All Digital Products — Buy with USDT & Instant Auto-Delivery",
-  description:
-    "Browse all in-stock digital products on Jianlian Shop: ChatGPT & Gemini AI plans, verified Apple IDs & social accounts, global gift cards, and international SIM/eSIM cards.",
-  path: "/en/products/all",
-  locale: "en",
-});
+export const dynamic = "force-dynamic";
 
-export default function EnAllProductsPage() {
-  return <AllProductsContent />;
+type EnAllProductsPageProps = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export async function generateMetadata({ searchParams }: EnAllProductsPageProps): Promise<Metadata> {
+  const params = await searchParams;
+  const keyword = readSingleSearchParam(params?.keyword) || readSingleSearchParam(params?.q);
+  const rawPage = Number(readSingleSearchParam(params?.page) || 1);
+  const page = Number.isFinite(rawPage) && rawPage > 1 ? Math.trunc(rawPage) : 1;
+  return buildAllProductsPageMetadata({ locale: "en", keyword, page });
+}
+
+export default async function EnAllProductsPage({ searchParams }: EnAllProductsPageProps) {
+  const params = await searchParams;
+  const keyword = readSingleSearchParam(params?.keyword) || readSingleSearchParam(params?.q);
+  const rawPage = Number(readSingleSearchParam(params?.page) || 1);
+  const page = Number.isFinite(rawPage) && rawPage > 1 ? Math.trunc(rawPage) : 1;
+  const [ssrData, rateInfo] = await Promise.all([
+    loadAllProductsSsrData(page, 48),
+    resolveStorefrontUsdtRate().catch(() => null),
+  ]);
+  const jsonLdProducts = toCollectionJsonLdProducts(ssrData.products, "en", rateInfo?.rate);
+  const copy = CORE_CATEGORY_SEO_COPY.all;
+
+  const jsonLd = buildCategoryCollectionJsonLd({
+    catalogKey: "all",
+    siteUrl: SITE_URL,
+    siteName: SITE_NAME,
+    canonicalPath: "/en/products/all",
+    locale: "en",
+    products: jsonLdProducts,
+  });
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <AllProductsContent
+        initialCategories={ssrData.categories}
+        initialProducts={ssrData.products}
+        initialTotal={ssrData.total}
+        initialTotalPages={ssrData.totalPages}
+        initialPage={ssrData.page}
+        initialKeyword={keyword}
+        heroH1={copy.h1En}
+        heroIntro={copy.introEn}
+      />
+    </>
+  );
 }

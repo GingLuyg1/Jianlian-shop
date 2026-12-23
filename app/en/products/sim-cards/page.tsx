@@ -1,14 +1,82 @@
+import type { Metadata } from "next";
+
 import SimCardsMallContent from "@/components/products/SimCardsMallContent";
-import { productCategoryMetadata } from "@/lib/product-category-metadata";
+import { SITE_NAME, SITE_URL } from "@/lib/seo";
+import { translateSeoTextToEnglish } from "@/lib/seo-i18n";
+import {
+  buildCategoryCollectionJsonLd,
+  CORE_CATEGORY_SEO_COPY,
+} from "@/lib/seo/catalog-seo-content";
+import {
+  buildCoreCategoryPageMetadata,
+  readSingleSearchParam,
+  toCollectionJsonLdProducts,
+} from "@/lib/seo/catalog-page-helpers";
+import { loadCategoryMallSsrData } from "@/lib/seo/catalog-ssr";
+import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 
-export const metadata = productCategoryMetadata({
-  title: "Global Roaming SIM & eSIM Cards (Giffgaff UK, Ultra Mobile, Rakuten, One NZ)",
-  description:
-    "International physical SIM cards, roaming eSIMs and top-up vouchers including Giffgaff UK, Ultra Mobile, Rakuten Mobile and global data plans.",
-  path: "/en/products/sim-cards",
-  locale: "en",
-});
+export const dynamic = "force-dynamic";
 
-export default function EnSimCardsPage() {
-  return <SimCardsMallContent />;
+type EnSimCardsPageProps = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export async function generateMetadata({ searchParams }: EnSimCardsPageProps): Promise<Metadata> {
+  const params = await searchParams;
+  const countryParam = readSingleSearchParam(params?.country);
+  return buildCoreCategoryPageMetadata({
+    catalogKey: "sim-cards",
+    locale: "en",
+    filterParam: countryParam,
+  });
+}
+
+export default async function EnSimCardsPage({ searchParams }: EnSimCardsPageProps) {
+  const params = await searchParams;
+  const countryParam = readSingleSearchParam(params?.country);
+  const [ssrData, rateInfo] = await Promise.all([
+    loadCategoryMallSsrData("sim-cards", countryParam),
+    resolveStorefrontUsdtRate().catch(() => null),
+  ]);
+  const jsonLdProducts = toCollectionJsonLdProducts(ssrData.products, "en", rateInfo?.rate);
+  const isThinFilter =
+    Boolean(countryParam) && (!ssrData.matchedFilterParam || jsonLdProducts.length < 2);
+
+  const canonicalPath =
+    countryParam && !isThinFilter && ssrData.activeCategory?.slug
+      ? `/en/products/sim-cards?country=${encodeURIComponent(ssrData.activeCategory.slug)}`
+      : "/en/products/sim-cards";
+
+  const jsonLd = buildCategoryCollectionJsonLd({
+    catalogKey: "sim-cards",
+    siteUrl: SITE_URL,
+    siteName: SITE_NAME,
+    canonicalPath,
+    locale: "en",
+    activeCategoryName: ssrData.activeCategory?.name ?? null,
+    filterParamValue: countryParam || null,
+    products: jsonLdProducts,
+    translateText: translateSeoTextToEnglish,
+  });
+
+  const copy = CORE_CATEGORY_SEO_COPY["sim-cards"];
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <SimCardsMallContent
+        initialCategories={ssrData.categories}
+        initialProducts={ssrData.products}
+        initialTotal={ssrData.total}
+        initialSelectedCategorySlug={ssrData.activeCategory?.slug ?? ""}
+        initialCountryParam={countryParam}
+        heroH1={copy.h1En}
+      />
+    </>
+  );
 }

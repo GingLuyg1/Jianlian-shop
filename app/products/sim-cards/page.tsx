@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import SimCardsMallContent from "@/components/products/SimCardsMallContent";
+import { isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
 import { buildPageMetadata, SITE_NAME, SITE_URL } from "@/lib/seo";
 import { loadSimCardsSsrData } from "@/lib/seo/catalog-ssr";
 import {
@@ -93,12 +94,20 @@ export default async function SimCardsPage({ searchParams }: SimCardsPageProps) 
     canonicalPath,
     activeCategoryName: ssrData.activeCategory?.name ?? null,
     countrySlug: countryParam || null,
-    products: activeProducts.map((item) => ({
-      slug: item.slug || item.id,
-      name: item.name,
-      price: Number(item.price ?? item.min_price ?? 0),
-      inStock: Number(item.effective_stock ?? item.stock ?? 0) > 0,
-    })),
+    products: activeProducts.map((item) => {
+      const deliveryMode =
+        typeof item.metadata?.delivery_mode === "string"
+          ? item.metadata.delivery_mode
+          : item.delivery_type;
+      const isPreorder = isPreorderDeliveryMode(deliveryMode, item.metadata);
+      return {
+        slug: item.slug || item.id,
+        name: item.name,
+        price: Number(item.price ?? item.min_price ?? 0),
+        inStock: isPreorder || Number(item.effective_stock ?? item.stock ?? 0) > 0,
+        isPreorder,
+      };
+    }),
   });
 
   return (

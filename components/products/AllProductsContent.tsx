@@ -229,6 +229,10 @@ export interface AllProductsContentProps {
   initialProducts?: PublicCatalogProductRow[];
   initialTotal?: number;
   initialTotalPages?: number;
+  initialPage?: number;
+  initialKeyword?: string;
+  heroH1?: string;
+  heroIntro?: string;
 }
 
 export default function AllProductsContent({
@@ -236,26 +240,33 @@ export default function AllProductsContent({
   initialProducts,
   initialTotal,
   initialTotalPages,
+  initialPage = 1,
+  initialKeyword = "",
+  heroH1,
+  heroIntro,
 }: AllProductsContentProps = {}) {
   const router = useRouter();
   const { settings } = usePublicSettings();
   const { isMobile } = useMobileStorefront();
   const categorySnapshot = usePublicCategorySnapshot();
 
+  const normalizedInitialPage = Math.max(1, Math.trunc(Number(initialPage) || 1));
+  const normalizedInitialKeyword = String(initialKeyword ?? "").trim();
+
   const [primaryCategoryId, setPrimaryCategoryId] = useState("");
   const [sortMode, setSortMode] = useState<SortMode>("recommended");
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [inStockOnly, setInStockOnly] = useState(false);
-  const [draftSearch, setDraftSearch] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [draftSearch, setDraftSearch] = useState(normalizedInitialKeyword);
+  const [appliedSearch, setAppliedSearch] = useState(normalizedInitialKeyword);
+  const [page, setPage] = useState(normalizedInitialPage);
 
   const initialQuery = {
     primaryCategoryId: undefined,
     sort: "recommended" as SortMode,
     inStockOnly: false,
-    keyword: "",
-    page: 1,
+    keyword: normalizedInitialKeyword,
+    page: normalizedInitialPage,
     pageSize: PAGE_SIZE,
   };
   const initialCachedRef = useRef<ReturnType<typeof peekPublicProductPage> | undefined>(undefined);
@@ -263,8 +274,12 @@ export default function AllProductsContent({
     initialCachedRef.current = peekPublicProductPage(initialQuery);
   }
   const initialCached = initialCachedRef.current;
-  const initialRenderKey = "all-recommended-0--1";
-  const hasSsrSeed = !initialCached && Array.isArray(initialProducts) && initialProducts.length > 0;
+  const initialRenderKey = `all-recommended-0-${normalizedInitialKeyword}-${normalizedInitialPage}`;
+  const hasSsrSeed =
+    !initialCached &&
+    !normalizedInitialKeyword &&
+    Array.isArray(initialProducts) &&
+    initialProducts.length > 0;
   const hasInitialData = Boolean(initialCached || hasSsrSeed);
 
   const [products, setProducts] = useState<Product[]>(() =>
@@ -295,7 +310,7 @@ export default function AllProductsContent({
   const lastCommittedRef = useRef<{ key: string; result: unknown } | null>(
     initialCached ? { key: initialRenderKey, result: initialCached } : null
   );
-  const appliedSearchRef = useRef("");
+  const appliedSearchRef = useRef(normalizedInitialKeyword);
   const isComposingRef = useRef(false);
   const searchDebounceRef = useRef<number | null>(null);
   const productListFade = useDynamicScrollFade<HTMLDivElement>([loadedRenderKey, products.length, page, isMobile]);
@@ -372,18 +387,20 @@ export default function AllProductsContent({
   }, [sortMenuOpen]);
 
   useEffect(() => {
-    setRouteDocumentTitle("全部商品 · 商城 | Jianlian Shop");
+    if (!heroH1) {
+      setRouteDocumentTitle("全部商品 · 商城 | Jianlian Shop");
+    }
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const urlKeyword = (params.get("keyword") ?? params.get("q") ?? "").trim();
-      if (urlKeyword) {
+      if (urlKeyword && urlKeyword !== appliedSearchRef.current) {
         setDraftSearch(urlKeyword);
         appliedSearchRef.current = urlKeyword;
         setAppliedSearch(urlKeyword);
         setPage(1);
       }
     }
-  }, []);
+  }, [heroH1]);
 
   const scheduleSearchCommit = useCallback((rawValue: string, immediate = false) => {
     if (searchDebounceRef.current !== null) {
@@ -650,14 +667,16 @@ export default function AllProductsContent({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">全部商品</h1>
+                  <h1 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">
+                    {heroH1 || "全部商品"}
+                  </h1>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                     {loading && products.length === 0 ? "商品加载中..." : `当前共 ${total} 个商品`}
                   </span>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  跨分类一站式检索 · 有库存与预约发货置顶，暂无库存自动沉底
+                  {heroIntro || "跨分类一站式检索 · 有库存与预约发货置顶，暂无库存自动沉底"}
                 </p>
               </div>
 

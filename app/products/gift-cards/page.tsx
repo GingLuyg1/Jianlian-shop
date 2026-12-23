@@ -1,12 +1,77 @@
+import type { Metadata } from "next";
+
 import GiftCardsMallContent from "@/components/products/GiftCardsMallContent";
-import { productCategoryMetadata } from "@/lib/product-category-metadata";
+import { SITE_NAME, SITE_URL } from "@/lib/seo";
+import {
+  buildCategoryCollectionJsonLd,
+  CORE_CATEGORY_SEO_COPY,
+} from "@/lib/seo/catalog-seo-content";
+import {
+  buildCoreCategoryPageMetadata,
+  readSingleSearchParam,
+  toCollectionJsonLdProducts,
+} from "@/lib/seo/catalog-page-helpers";
+import { loadCategoryMallSsrData } from "@/lib/seo/catalog-ssr";
 
-export const metadata = productCategoryMetadata({
-  title: "礼品卡与充值卡",
-  description: "Apple Gift Card、App Store 礼品卡及常用充值卡商品。",
-  path: "/products/gift-cards",
-});
+export const dynamic = "force-dynamic";
 
-export default function GiftCardsPage() {
-  return <GiftCardsMallContent />;
+type GiftCardsPageProps = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export async function generateMetadata({ searchParams }: GiftCardsPageProps): Promise<Metadata> {
+  const params = await searchParams;
+  const categoryParam = readSingleSearchParam(params?.category);
+  return buildCoreCategoryPageMetadata({
+    catalogKey: "gift-cards",
+    locale: "zh-CN",
+    filterParam: categoryParam,
+  });
+}
+
+export default async function GiftCardsPage({ searchParams }: GiftCardsPageProps) {
+  const params = await searchParams;
+  const categoryParam = readSingleSearchParam(params?.category);
+  const ssrData = await loadCategoryMallSsrData("gift-cards", categoryParam);
+  const jsonLdProducts = toCollectionJsonLdProducts(ssrData.products, "zh-CN");
+  const isThinFilter =
+    Boolean(categoryParam) && (!ssrData.matchedFilterParam || jsonLdProducts.length < 2);
+
+  const canonicalPath =
+    categoryParam && !isThinFilter && ssrData.activeCategory?.slug
+      ? `/products/gift-cards?category=${encodeURIComponent(ssrData.activeCategory.slug)}`
+      : "/products/gift-cards";
+
+  const jsonLd = buildCategoryCollectionJsonLd({
+    catalogKey: "gift-cards",
+    siteUrl: SITE_URL,
+    siteName: SITE_NAME,
+    canonicalPath,
+    locale: "zh-CN",
+    activeCategoryName: ssrData.activeCategory?.name ?? null,
+    filterParamValue: categoryParam || null,
+    products: jsonLdProducts,
+  });
+
+  const copy = CORE_CATEGORY_SEO_COPY["gift-cards"];
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <GiftCardsMallContent
+        initialCategories={ssrData.categories}
+        initialProducts={ssrData.products}
+        initialTotal={ssrData.total}
+        initialSelectedCategorySlug={ssrData.activeCategory?.slug ?? ""}
+        initialCategoryParam={categoryParam}
+        heroH1={copy.h1Zh}
+        heroIntro={copy.introZh}
+      />
+    </>
+  );
 }

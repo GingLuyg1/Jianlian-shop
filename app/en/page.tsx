@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 
 import HomePage from "@/app/page";
-import { buildPageMetadata, SITE_DESCRIPTION_EN, SITE_NAME } from "@/lib/seo";
+import { buildPageMetadata } from "@/lib/seo";
+import {
+  HOME_SEO_DESCRIPTION_EN,
+  HOME_SEO_TITLE_EN,
+} from "@/lib/seo/catalog-seo-content";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: `${SITE_NAME} | Buy AI Subscriptions, Gift Cards, Apple IDs & eSIM with USDT`,
-  description: SITE_DESCRIPTION_EN,
+  title: HOME_SEO_TITLE_EN,
+  description: HOME_SEO_DESCRIPTION_EN,
   path: "/en",
   locale: "en",
   alternatePaths: { zhPath: "/", enPath: "/en" },

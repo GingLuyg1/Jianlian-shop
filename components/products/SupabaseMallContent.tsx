@@ -264,6 +264,10 @@ function SupabaseMallContentInner({
   const pendingRoute = useSyncExternalStore(subscribeCatalogRoutePending, getCatalogRoutePending, getServerCatalogRoutePending);
   const routeTargetBase = pendingRoute?.target ? pendingRoute.target.split("?")[0] : "";
   const routePending = pendingRoute?.source === pathname && routeTargetBase !== pathname ? pendingRoute : null;
+  const [clientMounted, setClientMounted] = useState(false);
+  useEffect(() => {
+    setClientMounted(true);
+  }, []);
   const [routeSearch, setRouteSearch] = useState(() => {
     if (initialQueryParamValue) {
       const sp = new URLSearchParams();
@@ -558,6 +562,11 @@ function SupabaseMallContentInner({
     const rows = categorySnapshot.rows;
     if (!rows) {
       if (categorySnapshot.status === "error") {
+        // Keep already-rendered SSR categories & products intact on transient
+        // client refresh failure so crawlers and visitors never see a blank list.
+        if (initialCategories && initialCategories.length > 0) {
+          return;
+        }
         clearPublicProductCounts();
         setActiveCategory(null);
         setSelectedCategoryId("");
@@ -1104,9 +1113,11 @@ function SupabaseMallContentInner({
 
   return (
     <PublicLayout mobileViewportLocked contentClassName={cn(mallContentClassName, isMobile && "!px-1.5 !pt-2 !pb-1 !overflow-hidden")}>
-      <Suspense fallback={null}>
-        <CatalogSearchParamsSync onRouteSearchChange={setRouteSearch} />
-      </Suspense>
+      {clientMounted ? (
+        <Suspense fallback={null}>
+          <CatalogSearchParamsSync onRouteSearchChange={setRouteSearch} />
+        </Suspense>
+      ) : null}
       <CategoryContentBoundary hideSecondaryRail={hideSecondaryRail}>
         {!hideSecondaryRail ? (
           <CategoryPanel
@@ -1148,11 +1159,16 @@ function SupabaseMallContentInner({
           fallbackHeading={fallbackTitle}
           headingOverride={
             defaultHeadingOverride &&
-            (!routeCategoryKey || /sim\s*卡服务/i.test(resolvedCategory?.name ?? ""))
+            (!routeCategoryKey ||
+              (productCategory === "sim-cards" && /sim\s*卡服务/i.test(resolvedCategory?.name ?? "")))
               ? defaultHeadingOverride
               : undefined
           }
-          introText={defaultIntroText}
+          introText={
+            defaultIntroText && !routeCategoryKey
+              ? defaultIntroText
+              : undefined
+          }
           bottomSeoNode={bottomSeoNode}
           selectedSubcategory={effectiveSubcategory}
           availableSubcategories={availableSubcategories}
@@ -1966,7 +1982,9 @@ function ProductPanel({
 
   const currentSortOption = sortOptions.find((o) => o.value === sortMode) ?? sortOptions[0];
 
-  const routeMatchesCategory = !routeCategoryKey || activeCategory?.slug === routeCategoryKey || activeCategory?.id === routeCategoryKey;
+  const routeMatchesCategory =
+    !routeCategoryKey ||
+    Boolean(activeCategory && matchCategoryByRouteKey(activeCategory, routeCategoryKey));
   const resultReady = !isLoading && !routePendingTarget && !!activeCategory &&
     selectedCategoryId === activeCategory.id && loadedCategoryId === activeCategory.id &&
     loadedProductKey === currentProductKey && routeMatchesCategory;

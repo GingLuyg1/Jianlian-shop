@@ -1,12 +1,77 @@
+import type { Metadata } from "next";
+
 import AiMembershipMallContent from "@/components/products/AiMembershipMallContent";
-import { productCategoryMetadata } from "@/lib/product-category-metadata";
+import { SITE_NAME, SITE_URL } from "@/lib/seo";
+import {
+  buildCategoryCollectionJsonLd,
+  CORE_CATEGORY_SEO_COPY,
+} from "@/lib/seo/catalog-seo-content";
+import {
+  buildCoreCategoryPageMetadata,
+  readSingleSearchParam,
+  toCollectionJsonLdProducts,
+} from "@/lib/seo/catalog-page-helpers";
+import { loadCategoryMallSsrData } from "@/lib/seo/catalog-ssr";
 
-export const metadata = productCategoryMetadata({
-  title: "AI 会员充值",
-  description: "ChatGPT、Claude、Gemini、Grok 等 AI 会员与相关数字服务。",
-  path: "/products/ai-membership",
-});
+export const dynamic = "force-dynamic";
 
-export default function AiMembershipPage() {
-  return <AiMembershipMallContent />;
+type AiMembershipPageProps = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export async function generateMetadata({ searchParams }: AiMembershipPageProps): Promise<Metadata> {
+  const params = await searchParams;
+  const categoryParam = readSingleSearchParam(params?.category);
+  return buildCoreCategoryPageMetadata({
+    catalogKey: "ai-membership",
+    locale: "zh-CN",
+    filterParam: categoryParam,
+  });
+}
+
+export default async function AiMembershipPage({ searchParams }: AiMembershipPageProps) {
+  const params = await searchParams;
+  const categoryParam = readSingleSearchParam(params?.category);
+  const ssrData = await loadCategoryMallSsrData("ai-membership", categoryParam);
+  const jsonLdProducts = toCollectionJsonLdProducts(ssrData.products, "zh-CN");
+  const isThinFilter =
+    Boolean(categoryParam) && (!ssrData.matchedFilterParam || jsonLdProducts.length < 2);
+
+  const canonicalPath =
+    categoryParam && !isThinFilter && ssrData.activeCategory?.slug
+      ? `/products/ai-membership?category=${encodeURIComponent(ssrData.activeCategory.slug)}`
+      : "/products/ai-membership";
+
+  const jsonLd = buildCategoryCollectionJsonLd({
+    catalogKey: "ai-membership",
+    siteUrl: SITE_URL,
+    siteName: SITE_NAME,
+    canonicalPath,
+    locale: "zh-CN",
+    activeCategoryName: ssrData.activeCategory?.name ?? null,
+    filterParamValue: categoryParam || null,
+    products: jsonLdProducts,
+  });
+
+  const copy = CORE_CATEGORY_SEO_COPY["ai-membership"];
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <AiMembershipMallContent
+        initialCategories={ssrData.categories}
+        initialProducts={ssrData.products}
+        initialTotal={ssrData.total}
+        initialSelectedCategorySlug={ssrData.activeCategory?.slug ?? ""}
+        initialCategoryParam={categoryParam}
+        heroH1={copy.h1Zh}
+        heroIntro={copy.introZh}
+      />
+    </>
+  );
 }

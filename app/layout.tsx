@@ -20,10 +20,11 @@ import {
   SITE_NAME,
   websiteJsonLd,
 } from "@/lib/seo";
+import { HOME_SEO_TITLE_ZH } from "@/lib/seo/catalog-seo-content";
 
 export const metadata: Metadata = {
   ...buildPageMetadata({
-    title: `${SITE_NAME} | 数字商品服务`,
+    title: HOME_SEO_TITLE_ZH,
     description: SITE_DESCRIPTION,
     path: "/",
   }),
@@ -33,7 +34,7 @@ export const metadata: Metadata = {
     canonical: "./",
   },
   title: {
-    default: `${SITE_NAME} | 数字商品服务`,
+    default: HOME_SEO_TITLE_ZH,
     template: `%s | ${SITE_NAME}`,
   },
   applicationName: SITE_NAME,

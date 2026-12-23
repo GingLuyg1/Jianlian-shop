@@ -1,14 +1,31 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { type ComponentType, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
 import { AuthProfileProvider } from "@/components/auth/AuthProfileProvider";
 import { SettingsProvider, usePublicSettings } from "@/components/settings/SettingsProvider";
 
-const LiveChatBubbleWidget = dynamic(() => import("@/components/support/LiveChatBubbleWidget"), {
-  ssr: false,
-});
+type LiveChatBubbleWidgetProps = {
+  supportTelegramUrl: string;
+  supportTelegramGroupUrl: string;
+  supportTelegramChannelUrl: string;
+  supportHours: string;
+};
+
+let cachedLiveChatWidget: ComponentType<LiveChatBubbleWidgetProps> | null = null;
+let liveChatWidgetPromise: Promise<ComponentType<LiveChatBubbleWidgetProps>> | null = null;
+
+function loadLiveChatBubbleWidget(): Promise<ComponentType<LiveChatBubbleWidgetProps>> {
+  if (cachedLiveChatWidget) return Promise.resolve(cachedLiveChatWidget);
+  if (!liveChatWidgetPromise) {
+    liveChatWidgetPromise = import("@/components/support/LiveChatBubbleWidget").then((mod) => {
+      cachedLiveChatWidget = mod.default;
+      return mod.default;
+    });
+  }
+  return liveChatWidgetPromise;
+}
 
 const SUPPORT_TELEGRAM_URL = "https://t.me/Efiliil";
 const SUPPORT_TELEGRAM_GROUP_URL = "https://t.me/XiluHub";
@@ -39,8 +56,28 @@ function resolveSupportTelegramUrl(value: string | undefined) {
 
 function StorefrontLiveChatInner() {
   const { settings } = usePublicSettings();
+  const [LiveChatBubbleWidget, setLiveChatBubbleWidget] =
+    useState<ComponentType<LiveChatBubbleWidgetProps> | null>(() => cachedLiveChatWidget);
   const supportTelegramUrl = resolveSupportTelegramUrl(settings.support_telegram);
   const supportHours = settings.support_hours?.trim() || SUPPORT_HOURS;
+
+  // Defer loading the interactive live-chat bubble until after client mount
+  // instead of disabling SSR via next/dynamic, which injects
+  // BAILOUT_TO_CLIENT_SIDE_RENDERING markers into every SSR page.
+  useEffect(() => {
+    if (LiveChatBubbleWidget) return;
+    let active = true;
+    void loadLiveChatBubbleWidget()
+      .then((comp) => {
+        if (active) setLiveChatBubbleWidget(() => comp);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [LiveChatBubbleWidget]);
+
+  if (!LiveChatBubbleWidget) return null;
 
   return (
     <LiveChatBubbleWidget
