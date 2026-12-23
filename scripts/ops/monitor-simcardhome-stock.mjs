@@ -394,8 +394,11 @@ export function evaluateStockScan(scannedProducts, upstreamById, thresholds, sku
 
   for (const product of scannedProducts) {
     const meta = product.metadata && typeof product.metadata === "object" ? product.metadata : {};
-    const productSkus = (skusByProductId.get(product.id) ?? []).filter(
-      (s) => s.status !== "inactive" && s.status !== "draft" && parseSupplierProductId(s.metadata) !== null
+    const activeOrSoldOutSkus = (skusByProductId.get(product.id) ?? []).filter(
+      (s) => s.status !== "inactive" && s.status !== "draft"
+    );
+    const productSkus = activeOrSoldOutSkus.filter(
+      (s) => parseSupplierProductId(s.metadata) !== null
     );
 
     if (product.has_skus && productSkus.length > 0) {
@@ -439,7 +442,7 @@ export function evaluateStockScan(scannedProducts, upstreamById, thresholds, sku
       supplierUrl,
       localStock,
       isLocalActive,
-      hasSpecs: Boolean(product.has_skus),
+      hasSpecs: Boolean(product.has_skus) && activeOrSoldOutSkus.length !== 1,
     });
   }
 
@@ -494,13 +497,37 @@ export function formatShanghaiTime(date = new Date()) {
  *   lowStockThreshold: number,
  *   evaluation: ReturnType<typeof evaluateStockScan>,
  *   appliedStockCount?: number,
+ *   appliedSkuCount?: number,
+ *   applyStock?: boolean,
  *   now?: Date,
  * }} params
  */
 export function formatSimcardhomeStockReportHtml(params) {
-  const { siteName, scope, criticalThreshold, lowStockThreshold, evaluation, appliedStockCount = 0, now } = params;
+  const {
+    siteName,
+    scope,
+    criticalThreshold,
+    lowStockThreshold,
+    evaluation,
+    appliedStockCount = 0,
+    appliedSkuCount = 0,
+    applyStock = false,
+    now,
+  } = params;
   const scopeLabel = scope === "low-stock" ? `低库存商品（≤${lowStockThreshold}件）` : "全部 SIM卡之家商品";
   const timeStr = formatShanghaiTime(now);
+  let syncSummaryLine;
+  if (appliedStockCount > 0 && appliedSkuCount > 0) {
+    syncSummaryLine = `🛠 已按 <code>--apply-stock</code> 自动同步 <b>${appliedStockCount}</b> 条商品、<b>${appliedSkuCount}</b> 条规格本地库存（未自动改价）。`;
+  } else if (appliedStockCount > 0) {
+    syncSummaryLine = `🛠 已按 <code>--apply-stock</code> 自动同步 <b>${appliedStockCount}</b> 条本地库存（未自动改价）。`;
+  } else if (appliedSkuCount > 0) {
+    syncSummaryLine = `🛠 已按 <code>--apply-stock</code> 自动同步 <b>${appliedSkuCount}</b> 条规格本地库存（未自动改价）。`;
+  } else if (applyStock) {
+    syncSummaryLine = "🛠 已按 <code>--apply-stock</code> 完成巡检，本次无需变更本地库存（未自动改价）。";
+  } else {
+    syncSummaryLine = "ℹ️ 本次为<b>只读巡检</b>（未自动修改数据库库存与价格）。";
+  }
 
   const lines = [];
   const headerIcon = evaluation.critical.length > 0 || evaluation.missing.length > 0 ? "🚨" : evaluation.low.length > 0 ? "⚠️" : "✅";
@@ -513,6 +540,10 @@ export function formatSimcardhomeStockReportHtml(params) {
   if (!evaluation.hasAlerts) {
     lines.push("");
     lines.push(`全部在售商品上游库存均大于 ${lowStockThreshold} 件，暂无缺货或低库存预警。`);
+    if (appliedStockCount > 0 || appliedSkuCount > 0) {
+      lines.push("");
+      lines.push(syncSummaryLine);
+    }
     return lines.join("\n");
   }
 
@@ -572,11 +603,7 @@ export function formatSimcardhomeStockReportHtml(params) {
   }
 
   lines.push("");
-  if (appliedStockCount > 0) {
-    lines.push(`🛠 已按 <code>--apply-stock</code> 自动同步 <b>${appliedStockCount}</b> 条本地库存（未自动改价）。`);
-  } else {
-    lines.push("ℹ️ 本次为<b>只读巡检</b>（未自动修改数据库库存与价格）。");
-  }
+  lines.push(syncSummaryLine);
 
   let html = lines.join("\n");
   if (html.length > 3850) {
@@ -766,28 +793,58 @@ export function computeSimcardhomeStockSyncPlan(
     const upstream = upstreamById.get(supplierId);
     if (!upstream) continue;
 
-    // Legacy multi-SKU products without per-SKU supplier_product_id keep SKU stock unless upstream drops below critical
     const rawStock = upstream.inStock;
     if (!Number.isSafeInteger(rawStock) || rawStock < -1) continue;
     const isUnlimited = rawStock === -1;
     const effectiveStock = isUnlimited ? 99 : Math.min(999, Math.max(0, rawStock));
-    if (product.has_skus && effectiveStock >= criticalThreshold) continue;
+    const singleDirectSku = Boolean(product.has_skus) && productSkus.length === 1 ? productSkus[0] : null;
+
+    // Legacy multi-SKU products (>1 unmapped SKUs, or has_skus with 0 active/sold_out SKUs)
+    // keep SKU stock unless upstream drops below critical so out-of-stock tiers are not reactivated blindly.
+    if (product.has_skus && !singleDirectSku && effectiveStock >= criticalThreshold) continue;
 
     const nextStock = effectiveStock < criticalThreshold ? 0 : effectiveStock;
+    const stockSnapshot = isUnlimited ? -1 : effectiveStock;
+    const isParentProtectedOffline = product.status === "inactive" || product.status === "draft";
     const nextStatus = resolveSimcardhomeOnlineStatus(product.status, nextStock);
-    if (nextStock === Number(product.stock ?? 0) && nextStatus === product.status) continue;
 
-    productUpdates.push({
-      id: product.id,
-      stock: nextStock,
-      status: nextStatus,
-      metadata: {
-        ...meta,
-        supplier_stock_snapshot: isUnlimited ? -1 : effectiveStock,
-        supplier_stock_synced_at: syncedAt,
-      },
-      updated_at: syncedAt,
-    });
+    if (singleDirectSku && !isParentProtectedOffline) {
+      const skuMeta =
+        singleDirectSku.metadata && typeof singleDirectSku.metadata === "object"
+          ? singleDirectSku.metadata
+          : {};
+      const currentSkuStock = Number(singleDirectSku.stock ?? 0);
+      const nextSkuStatus = resolveSimcardhomeOnlineStatus(singleDirectSku.status, nextStock);
+
+      if (nextStock !== currentSkuStock || nextSkuStatus !== singleDirectSku.status) {
+        skuUpdates.push({
+          id: singleDirectSku.id,
+          productId: product.id,
+          stock: nextStock,
+          status: nextSkuStatus,
+          metadata: {
+            ...skuMeta,
+            supplier_stock_snapshot: stockSnapshot,
+            supplier_stock_synced_at: syncedAt,
+          },
+          updated_at: syncedAt,
+        });
+      }
+    }
+
+    if (nextStock !== Number(product.stock ?? 0) || nextStatus !== product.status) {
+      productUpdates.push({
+        id: product.id,
+        stock: nextStock,
+        status: nextStatus,
+        metadata: {
+          ...meta,
+          supplier_stock_snapshot: stockSnapshot,
+          supplier_stock_synced_at: syncedAt,
+        },
+        updated_at: syncedAt,
+      });
+    }
   }
 
   return { skuUpdates, productUpdates };
@@ -822,7 +879,11 @@ async function applyLocalStockSync(
         updated_at: patch.updated_at,
       }),
     });
-    if (patchRes.ok) updatedSkus += 1;
+    if (patchRes.ok) {
+      updatedSkus += 1;
+    } else {
+      console.error(`[simcardhome-monitor] Failed to PATCH product_skus/${patch.id}: HTTP ${patchRes.status}`);
+    }
   }
 
   let updatedProducts = 0;
@@ -837,7 +898,11 @@ async function applyLocalStockSync(
         updated_at: patch.updated_at,
       }),
     });
-    if (patchRes.ok) updatedProducts += 1;
+    if (patchRes.ok) {
+      updatedProducts += 1;
+    } else {
+      console.error(`[simcardhome-monitor] Failed to PATCH products/${patch.id}: HTTP ${patchRes.status}`);
+    }
   }
 
   return { updatedProducts, updatedSkus, totalUpdated: updatedProducts + updatedSkus };
@@ -955,6 +1020,8 @@ export async function main(argv = process.argv.slice(2)) {
     lowStockThreshold: opts.lowStockThreshold,
     evaluation,
     appliedStockCount,
+    appliedSkuCount,
+    applyStock: opts.applyStock && !opts.dryRun,
   });
 
   const shouldSend = !opts.notifyOnlyOnAlert || evaluation.hasAlerts;

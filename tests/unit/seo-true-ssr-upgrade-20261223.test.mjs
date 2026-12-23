@@ -784,3 +784,61 @@ test("[SSR-9] P1-5 & P2: Empty products omit ItemList, invalid/thin filters emit
   assert.match(enAll, /const ssrProducts = keyword \? \[\] : ssrData\.products/);
   assert.match(read("lib/seo/catalog-page-helpers.ts"), /alternatePaths:\s*\{\s*zhPath:/);
 });
+
+test("[SSR-10] All 5 core category pages (10 bilingual routes) omit visible heroIntro gray subtitles and any sr-only hidden intro while preserving full white-hat SSR SEO", () => {
+  const allTenCategoryRoutes = [
+    "app/products/sim-cards/page.tsx",
+    "app/en/products/sim-cards/page.tsx",
+    "app/products/gift-cards/page.tsx",
+    "app/en/products/gift-cards/page.tsx",
+    "app/products/ai-membership/page.tsx",
+    "app/en/products/ai-membership/page.tsx",
+    "app/products/digital-accounts/page.tsx",
+    "app/en/products/digital-accounts/page.tsx",
+    "app/products/all/page.tsx",
+    "app/en/products/all/page.tsx",
+  ];
+
+  const HIDDEN_TEXT_RE = /\bsr-only\b|display\s*:\s*["']?none\b|opacity\s*:\s*0(?:\b|;)|opacity-0\b/i;
+
+  for (const rel of allTenCategoryRoutes) {
+    const src = read(rel);
+    // Zero heroIntro gray subtitle lines passed
+    assert.doesNotMatch(src, /\bheroIntro\s*=/, `${rel} must not pass heroIntro`);
+    assert.doesNotMatch(src, /\bcopy\.intro(?:Zh|En)\b/, `${rel} must not reference copy.introZh/introEn`);
+    assert.doesNotMatch(src, /\bSIM_CARDS_SEO_INTRO\b/, `${rel} must not reference SIM_CARDS_SEO_INTRO`);
+    // White-hat SEO rule: never hide intro text via sr-only / display:none / opacity:0
+    assert.doesNotMatch(src, HIDDEN_TEXT_RE, `${rel} must not inject hidden SEO text`);
+
+    // Full white-hat SSR SEO assets remain intact
+    assert.match(src, /export const dynamic = "force-dynamic"/, `${rel} must keep force-dynamic SSR`);
+    assert.match(src, /export async function generateMetadata\(/, `${rel} must keep generateMetadata (<title>/<meta description>/hreflang)`);
+    assert.match(src, /\bheroH1=\{/, `${rel} must keep heroH1 for single <h1>`);
+    assert.match(src, /initialProducts=\{(?:ssrData\.products|ssrProducts)\}/, `${rel} must keep SSR initialProducts`);
+    assert.match(src, /initialCategories=\{ssrData\.categories\}/, `${rel} must keep SSR initialCategories`);
+    assert.match(src, /application\/ld\+json/, `${rel} must keep BreadcrumbList + CollectionPage/ItemList JSON-LD`);
+  }
+
+  // AllProductsContent removes the gray subtitle fallback beneath <h1> while keeping <h1>, count badge, and SSR <a href> links
+  const allProductsSrc = read("components/products/AllProductsContent.tsx");
+  assert.doesNotMatch(allProductsSrc, /\bheroIntro\b/, "AllProductsContent must remove heroIntro prop & rendering");
+  assert.doesNotMatch(
+    allProductsSrc,
+    /跨分类一站式检索/,
+    "AllProductsContent must not render the fallback gray subtitle beneath <h1>"
+  );
+  assert.doesNotMatch(allProductsSrc, /\bsr-only\b/, "AllProductsContent must not hide intro text with sr-only");
+  assert.equal((allProductsSrc.match(/<h1\b/g) ?? []).length, 1, "AllProductsContent must keep exactly one <h1>");
+  const allHeaderBlock = allProductsSrc.slice(
+    allProductsSrc.indexOf("<h1"),
+    allProductsSrc.indexOf("MarqueePlaceholderInput")
+  );
+  assert.doesNotMatch(allHeaderBlock, /<p\b/, "AllProductsContent header must not render any subtitle <p> beneath <h1>");
+  assert.match(allProductsSrc, /<a\b[\s\S]*?href=\{productDetailHref\}/, "AllProductsContent must keep SSR <a href> product links");
+
+  // SupabaseMallContent also keeps no sr-only hidden intro and preserves single <h1> + SSR <a href>
+  const mallSrc = read("components/products/SupabaseMallContent.tsx");
+  assert.doesNotMatch(mallSrc, /\bsr-only\b/, "SupabaseMallContent must not hide intro text with sr-only");
+  assert.equal((mallSrc.match(/<h1\b/g) ?? []).length, 1, "SupabaseMallContent must keep exactly one <h1>");
+  assert.match(mallSrc, /<a\b[\s\S]*?href=\{productDetailHref\}/, "SupabaseMallContent must keep SSR <a href> product links");
+});

@@ -233,7 +233,6 @@ export interface AllProductsContentProps {
   initialPage?: number;
   initialKeyword?: string;
   heroH1?: string;
-  heroIntro?: string;
 }
 
 export default function AllProductsContent({
@@ -245,7 +244,6 @@ export default function AllProductsContent({
   initialPage = 1,
   initialKeyword = "",
   heroH1,
-  heroIntro,
 }: AllProductsContentProps = {}) {
   const pathname = usePathname();
   const router = useRouter();
@@ -680,9 +678,6 @@ export default function AllProductsContent({
                     {loading && products.length === 0 ? "商品加载中..." : `当前共 ${total} 个商品`}
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {heroIntro || "跨分类一站式检索 · 有库存与预约发货置顶，暂无库存自动沉底"}
-                </p>
               </div>
 
               <div className={cn("flex flex-wrap items-center gap-2", isMobile && "w-full")}>

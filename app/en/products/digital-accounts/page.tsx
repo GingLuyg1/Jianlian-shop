@@ -85,7 +85,6 @@ export default async function EnDigitalAccountsPage({ searchParams }: EnDigitalA
         initialCategoryParam={categoryParam}
         heroH1={copy.h1En}
         filteredHeadingOverride={filteredHeadingOverride}
-        heroIntro={copy.introEn}
       />
     </>
   );
