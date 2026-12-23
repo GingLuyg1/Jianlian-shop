@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 
 import PublicLayout from "@/components/layout/PublicLayout";
@@ -225,6 +225,7 @@ function buildPaginationItems(currentPage: number, totalPages: number): Array<nu
 }
 
 export interface AllProductsContentProps {
+  locale?: "zh-CN" | "en";
   initialCategories?: PublicCategory[];
   initialProducts?: PublicCatalogProductRow[];
   initialTotal?: number;
@@ -236,6 +237,7 @@ export interface AllProductsContentProps {
 }
 
 export default function AllProductsContent({
+  locale,
   initialCategories,
   initialProducts,
   initialTotal,
@@ -245,7 +247,10 @@ export default function AllProductsContent({
   heroH1,
   heroIntro,
 }: AllProductsContentProps = {}) {
+  const pathname = usePathname();
   const router = useRouter();
+  const isEnLocale = locale === "en" || pathname === "/en" || Boolean(pathname?.startsWith("/en/"));
+  const localePrefix = isEnLocale ? "/en" : "";
   const { settings } = usePublicSettings();
   const { isMobile } = useMobileStorefront();
   const categorySnapshot = usePublicCategorySnapshot();
@@ -1089,7 +1094,7 @@ export default function AllProductsContent({
                   (typeof product.metadata?.slug === "string" && product.metadata.slug.trim()) ||
                   product.id;
                 const slugOrId = toPublicProductSlug(rawSlugOrId) || product.id;
-                const productDetailHref = `/products/${encodeURIComponent(slugOrId)}`;
+                const productDetailHref = `${localePrefix}/products/${encodeURIComponent(slugOrId)}`;
                 const handleProductAnchorClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
                     rememberProductCardPreview(product);
@@ -1354,7 +1359,7 @@ export default function AllProductsContent({
       </Card>
       <LiquidGlassCheckoutModal
         productId={quickCheckoutProduct}
-        returnTo="/products/all"
+        returnTo={`${localePrefix}/products/all`}
         onClose={handleCloseQuickCheckout}
       />
     </PublicLayout>

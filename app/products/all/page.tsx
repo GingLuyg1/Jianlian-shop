@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 
 import AllProductsContent from "@/components/products/AllProductsContent";
-import { buildPageMetadata, SITE_NAME, SITE_URL } from "@/lib/seo";
+import { SITE_NAME, SITE_URL } from "@/lib/seo";
 import {
   buildCategoryCollectionJsonLd,
   CORE_CATEGORY_SEO_COPY,
 } from "@/lib/seo/catalog-seo-content";
 import {
+  buildAllProductsPageMetadata,
   readSingleSearchParam,
   toCollectionJsonLdProducts,
 } from "@/lib/seo/catalog-page-helpers";
@@ -23,24 +24,7 @@ export async function generateMetadata({ searchParams }: AllProductsPageProps): 
   const keyword = readSingleSearchParam(params?.keyword) || readSingleSearchParam(params?.q);
   const rawPage = Number(readSingleSearchParam(params?.page) || 1);
   const page = Number.isFinite(rawPage) && rawPage > 1 ? Math.trunc(rawPage) : 1;
-  const copy = CORE_CATEGORY_SEO_COPY.all;
-  const hasQueryFilter = Boolean(keyword) || page > 1;
-
-  const base = buildPageMetadata({
-    title: copy.titleZh,
-    description: copy.descriptionZh,
-    path: "/products/all",
-    alternatePaths: { zhPath: "/products/all", enPath: "/en/products/all" },
-    noIndex: Boolean(keyword),
-  });
-
-  return {
-    ...base,
-    title: { absolute: copy.titleZh },
-    robots: hasQueryFilter ? { index: false, follow: true } : { index: true, follow: true },
-    openGraph: base.openGraph ? { ...base.openGraph, title: copy.titleZh } : undefined,
-    twitter: base.twitter ? { ...base.twitter, title: copy.titleZh } : undefined,
-  };
+  return buildAllProductsPageMetadata({ locale: "zh-CN", keyword, page });
 }
 
 export default async function AllProductsPage({ searchParams }: AllProductsPageProps) {
@@ -49,7 +33,8 @@ export default async function AllProductsPage({ searchParams }: AllProductsPageP
   const rawPage = Number(readSingleSearchParam(params?.page) || 1);
   const page = Number.isFinite(rawPage) && rawPage > 1 ? Math.trunc(rawPage) : 1;
   const ssrData = await loadAllProductsSsrData(page, 48);
-  const jsonLdProducts = toCollectionJsonLdProducts(ssrData.products, "zh-CN");
+  const ssrProducts = keyword ? [] : ssrData.products;
+  const jsonLdProducts = keyword ? [] : toCollectionJsonLdProducts(ssrProducts, "zh-CN");
   const copy = CORE_CATEGORY_SEO_COPY.all;
 
   const jsonLd = buildCategoryCollectionJsonLd({
@@ -70,10 +55,11 @@ export default async function AllProductsPage({ searchParams }: AllProductsPageP
         }}
       />
       <AllProductsContent
+        locale="zh-CN"
         initialCategories={ssrData.categories}
-        initialProducts={ssrData.products}
-        initialTotal={ssrData.total}
-        initialTotalPages={ssrData.totalPages}
+        initialProducts={ssrProducts}
+        initialTotal={keyword ? 0 : ssrData.total}
+        initialTotalPages={keyword ? 1 : ssrData.totalPages}
         initialPage={ssrData.page}
         initialKeyword={keyword}
         heroH1={copy.h1Zh}

@@ -72,7 +72,13 @@ export function buildSimCardsJsonLd(input: {
 }) {
   const { siteUrl, siteName, canonicalPath, activeCategoryName, countrySlug, products } = input;
   const pageUrl = `${siteUrl}${canonicalPath.startsWith("/") ? canonicalPath : `/${canonicalPath}`}`;
-  const isFilteredCountry = Boolean(countrySlug && activeCategoryName && !/sim\s*卡服务/i.test(activeCategoryName));
+  const categoryBaseUrl = `${siteUrl}/products/sim-cards`;
+  const isFilteredCountry = Boolean(
+    countrySlug &&
+      activeCategoryName &&
+      pageUrl !== categoryBaseUrl &&
+      !/sim\s*卡服务/i.test(activeCategoryName)
+  );
 
   const breadcrumbItems: Array<Record<string, unknown>> = [
     {
@@ -128,7 +134,7 @@ export function buildSimCardsJsonLd(input: {
     };
   });
 
-  const collectionPage = {
+  const collectionPage: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: isFilteredCountry && activeCategoryName ? `${activeCategoryName} - 国际 SIM 卡` : SIM_CARDS_SEO_H1,
@@ -139,11 +145,15 @@ export function buildSimCardsJsonLd(input: {
       name: siteName,
       url: siteUrl,
     },
-    mainEntity: {
-      "@type": "ItemList",
-      numberOfItems: products.length,
-      itemListElement: itemListElements,
-    },
+    ...(itemListElements.length > 0
+      ? {
+          mainEntity: {
+            "@type": "ItemList",
+            numberOfItems: itemListElements.length,
+            itemListElement: itemListElements,
+          },
+        }
+      : {}),
   };
 
   return [breadcrumbList, collectionPage];

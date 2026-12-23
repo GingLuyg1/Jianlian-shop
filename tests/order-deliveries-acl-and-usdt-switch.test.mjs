@@ -86,7 +86,7 @@ test("admin orders API uses service-role client so order_deliveries.delivery_not
 });
 
 test("homepage visibleHotLinks stays populated before categories snapshot confirms", () => {
-  const homeSrc = read("app/page.tsx");
+  const homeSrc = read("components/home/HomePageClient.tsx");
   const hotLinksBlock = homeSrc.slice(homeSrc.indexOf("const visibleHotLinks ="), homeSrc.indexOf("const mobileCategoryTree ="));
   assert.match(
     hotLinksBlock,

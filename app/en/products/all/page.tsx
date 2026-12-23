@@ -37,7 +37,8 @@ export default async function EnAllProductsPage({ searchParams }: EnAllProductsP
     loadAllProductsSsrData(page, 48),
     resolveStorefrontUsdtRate().catch(() => null),
   ]);
-  const jsonLdProducts = toCollectionJsonLdProducts(ssrData.products, "en", rateInfo?.rate);
+  const ssrProducts = keyword ? [] : ssrData.products;
+  const jsonLdProducts = keyword ? [] : toCollectionJsonLdProducts(ssrProducts, "en", rateInfo?.rate);
   const copy = CORE_CATEGORY_SEO_COPY.all;
 
   const jsonLd = buildCategoryCollectionJsonLd({
@@ -58,10 +59,11 @@ export default async function EnAllProductsPage({ searchParams }: EnAllProductsP
         }}
       />
       <AllProductsContent
+        locale="en"
         initialCategories={ssrData.categories}
-        initialProducts={ssrData.products}
-        initialTotal={ssrData.total}
-        initialTotalPages={ssrData.totalPages}
+        initialProducts={ssrProducts}
+        initialTotal={keyword ? 0 : ssrData.total}
+        initialTotalPages={keyword ? 1 : ssrData.totalPages}
         initialPage={ssrData.page}
         initialKeyword={keyword}
         heroH1={copy.h1En}

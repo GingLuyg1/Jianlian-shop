@@ -47,8 +47,11 @@ function RouteSearchParamsSync({ onSearchChange }: { onSearchChange: (search: st
 
 export default function RouteLoadingIndicator() {
   const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
   const [hydrated, setHydrated] = useState(false);
   const [searchStr, setSearchStr] = useState("");
+  const initialSearchSyncedRef = useRef(false);
   useEffect(() => {
     setHydrated(true);
   }, []);
@@ -67,6 +70,14 @@ export default function RouteLoadingIndicator() {
   const routeKeyRef = useRef(routeKey);
   const accountTargetRef = useRef<string | null>(null);
   const readyAbortRef = useRef<AbortController | null>(null);
+
+  const handleSearchSync = useCallback((nextSearch: string) => {
+    if (!initialSearchSyncedRef.current) {
+      initialSearchSyncedRef.current = true;
+      routeKeyRef.current = `${pathnameRef.current}?${nextSearch}`;
+    }
+    setSearchStr(nextSearch);
+  }, []);
 
   const clearTimers = useCallback(() => {
     readyAbortRef.current?.abort();
@@ -275,7 +286,7 @@ export default function RouteLoadingIndicator() {
   if (!visible) {
     return hydrated ? (
       <Suspense fallback={null}>
-        <RouteSearchParamsSync onSearchChange={setSearchStr} />
+        <RouteSearchParamsSync onSearchChange={handleSearchSync} />
       </Suspense>
     ) : null;
   }
@@ -284,7 +295,7 @@ export default function RouteLoadingIndicator() {
     <>
       {hydrated ? (
         <Suspense fallback={null}>
-          <RouteSearchParamsSync onSearchChange={setSearchStr} />
+          <RouteSearchParamsSync onSearchChange={handleSearchSync} />
         </Suspense>
       ) : null}
       <div className="route-loading-shell pointer-events-none fixed top-0 left-0 right-0 z-[120]">

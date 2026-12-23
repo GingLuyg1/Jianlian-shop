@@ -56,15 +56,18 @@ export async function generateMetadata({ searchParams }: SimCardsPageProps): Pro
   }
 
   const categoryName = ssrData?.activeCategory?.name || countryParam;
-  const canonicalPath = `/products/sim-cards?country=${encodeURIComponent(
-    ssrData?.activeCategory?.slug || countryParam
-  )}`;
+  const encodedCountrySlug = encodeURIComponent(ssrData?.activeCategory?.slug || countryParam);
+  const canonicalPath = `/products/sim-cards?country=${encodedCountrySlug}`;
   const countryTitle = `${categoryName} - 国际 SIM 卡与海外话费充值 | 简联 Jianlian`;
   const countryDescription = `提供${categoryName}相关海外实体 SIM 卡与话费充值服务，支持中国大陆漫游收短信、透明售价与中文激活保号指引。`;
   const base = buildPageMetadata({
     title: countryTitle,
     description: countryDescription,
     path: canonicalPath,
+    alternatePaths: {
+      zhPath: canonicalPath,
+      enPath: `/en/products/sim-cards?country=${encodedCountrySlug}`,
+    },
   });
 
   return {
@@ -93,7 +96,7 @@ export default async function SimCardsPage({ searchParams }: SimCardsPageProps) 
     siteName: SITE_NAME,
     canonicalPath,
     activeCategoryName: ssrData.activeCategory?.name ?? null,
-    countrySlug: countryParam || null,
+    countrySlug: !isThinCountryFilter && countryParam ? countryParam : null,
     products: activeProducts.map((item) => {
       const deliveryMode =
         typeof item.metadata?.delivery_mode === "string"

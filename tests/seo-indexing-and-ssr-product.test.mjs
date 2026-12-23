@@ -31,10 +31,12 @@ test("Product detail layout SSR-hydrates initial product, redirects UUID & hidde
 test("/tools and /products/all have dedicated SEO metadata and are included in sitemap.ts", () => {
   const toolsLayout = readRepoFile("app/tools/layout.tsx");
   const allProducts = readRepoFile("app/products/all/page.tsx");
+  const catalogSeoContent = readRepoFile("lib/seo/catalog-seo-content.ts");
   const sitemap = readRepoFile("app/sitemap.ts");
 
   assert.match(toolsLayout, /path:\s*"\/tools"/);
-  assert.match(allProducts, /path:\s*"\/products\/all"/);
+  assert.match(allProducts, /buildAllProductsPageMetadata/);
+  assert.match(catalogSeoContent, /path:\s*"\/products\/all"/);
   assert.match(sitemap, /path:\s*"\/tools"/);
   assert.match(sitemap, /path:\s*"\/products\/all"/);
 });

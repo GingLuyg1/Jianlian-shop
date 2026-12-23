@@ -28,7 +28,7 @@ test("dynamic primary category route & storefront navigation wiring are complete
   assert.match(mobileMenu, /primaryCategories/);
   assert.match(mobileMenu, /dynamicPrimaryItems/);
 
-  const homePage = readRepoFile("app/page.tsx");
+  const homePage = `${readRepoFile("app/page.tsx")}\n${readRepoFile("components/home/HomePageClient.tsx")}`;
   assert.match(homePage, /dynamicHomeCategoryCards/);
   assert.match(homePage, /visiblePrimaryCategories/);
 

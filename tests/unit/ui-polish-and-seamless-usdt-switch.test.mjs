@@ -96,7 +96,7 @@ test("Homepage hero coverflow side cards are clickable via flat hit-testing and 
   const heroCss = read("components/home/FlagshipHomeExperience.module.css");
   const heroTsx = read("components/home/FlagshipHeroVariants.tsx");
   const transition = read("lib/motion/storefront-page-transition.ts");
-  const homePage = read("app/page.tsx");
+  const homePage = `${read("app/page.tsx")}\n${read("components/home/HomePageClient.tsx")}`;
   const globals = read("app/globals.css");
 
   assert.match(heroCss, /\.coverflowStage\s*\{[^}]*transform-style:\s*flat;/s);

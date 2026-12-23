@@ -47,16 +47,23 @@ export default async function EnGiftCardsPage({ searchParams }: EnGiftCardsPageP
       ? `/en/products/gift-cards?category=${encodeURIComponent(ssrData.activeCategory.slug)}`
       : "/en/products/gift-cards";
 
+  const translatedActiveCategoryName = ssrData.activeCategory?.name
+    ? translateSeoTextToEnglish(ssrData.activeCategory.name) || ssrData.activeCategory.name
+    : null;
+  const filteredHeadingOverride =
+    categoryParam && ssrData.matchedFilterParam && translatedActiveCategoryName
+      ? translatedActiveCategoryName
+      : undefined;
+
   const jsonLd = buildCategoryCollectionJsonLd({
     catalogKey: "gift-cards",
     siteUrl: SITE_URL,
     siteName: SITE_NAME,
     canonicalPath,
     locale: "en",
-    activeCategoryName: ssrData.activeCategory?.name ?? null,
-    filterParamValue: categoryParam || null,
+    activeCategoryName: translatedActiveCategoryName,
+    filterParamValue: !isThinFilter && categoryParam ? categoryParam : null,
     products: jsonLdProducts,
-    translateText: translateSeoTextToEnglish,
   });
 
   const copy = CORE_CATEGORY_SEO_COPY["gift-cards"];
@@ -70,12 +77,14 @@ export default async function EnGiftCardsPage({ searchParams }: EnGiftCardsPageP
         }}
       />
       <GiftCardsMallContent
+        locale="en"
         initialCategories={ssrData.categories}
         initialProducts={ssrData.products}
         initialTotal={ssrData.total}
         initialSelectedCategorySlug={ssrData.activeCategory?.slug ?? ""}
         initialCategoryParam={categoryParam}
         heroH1={copy.h1En}
+        filteredHeadingOverride={filteredHeadingOverride}
         heroIntro={copy.introEn}
       />
     </>

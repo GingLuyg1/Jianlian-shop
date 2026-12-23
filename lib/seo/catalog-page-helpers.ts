@@ -95,7 +95,8 @@ export async function buildCoreCategoryPageMetadata(input: {
 
   const categoryName = ssrData?.activeCategory?.name || filterParam;
   const canonicalSlug = ssrData?.activeCategory?.slug || filterParam;
-  const canonicalPath = `${basePath}?${queryParam}=${encodeURIComponent(canonicalSlug)}`;
+  const encodedSlug = encodeURIComponent(canonicalSlug);
+  const canonicalPath = `${basePath}?${queryParam}=${encodedSlug}`;
   const filteredCopy = buildFilteredCategoryMetadataCopy({
     catalogKey,
     categoryName,
@@ -108,6 +109,10 @@ export async function buildCoreCategoryPageMetadata(input: {
     description: filteredCopy.description,
     path: canonicalPath,
     locale,
+    alternatePaths: {
+      zhPath: `${copy.path}?${queryParam}=${encodedSlug}`,
+      enPath: `${copy.enPath}?${queryParam}=${encodedSlug}`,
+    },
   });
 
   return {

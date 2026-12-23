@@ -47,6 +47,7 @@ import {
 } from "@/lib/home-showcase-projects";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
+import { localizeStorefrontHref, type CatalogSeoLocale } from "@/lib/seo/catalog-seo-content";
 import { cn } from "@/lib/utils";
 import FlagshipHeroVariants from "./FlagshipHeroVariants";
 import FlagshipMobileHome from "./FlagshipMobileHome";
@@ -79,6 +80,7 @@ export interface FlagshipMobileSecondaryItem {
 }
 
 interface FlagshipHomeExperienceProps {
+  locale?: CatalogSeoLocale;
   isMobile: boolean;
   categories: FlagshipCategoryItem[];
   hotLinks: FlagshipHotLinkItem[];
@@ -1006,6 +1008,7 @@ function SyncedProductConveyorStage({
   allHref,
   allLabel,
   isSceneActive,
+  locale = "zh-CN",
   onNavigateClick,
 }: {
   testIdPrefix: string;
@@ -1014,6 +1017,7 @@ function SyncedProductConveyorStage({
   allHref: string;
   allLabel: string;
   isSceneActive: boolean;
+  locale?: CatalogSeoLocale;
   onNavigateClick: (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => void;
 }) {
   const CARD_W = 186;
@@ -1239,9 +1243,9 @@ function SyncedProductConveyorStage({
             </div>
           </div>
           <Link
-            href={item.href}
+            href={localizeStorefrontHref(item.href, locale)}
             tabIndex={mode === "exiting" ? -1 : undefined}
-            onClick={(e) => onNavigateClick(e, item.href)}
+            onClick={(e) => onNavigateClick(e, localizeStorefrontHref(item.href, locale))}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#D96325] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#C24D18]"
           >
             <span>前往选购</span>
@@ -1373,10 +1377,12 @@ function SyncedProductConveyorStage({
 function SyncedGlobalSmsStage({
   items,
   isSceneActive,
+  locale = "zh-CN",
   onNavigateClick,
 }: {
   items: readonly LiveSmsNodeSpec[];
   isSceneActive: boolean;
+  locale?: CatalogSeoLocale;
   onNavigateClick: (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => void;
 }) {
   const CARD_W = 168;
@@ -1744,8 +1750,8 @@ function SyncedGlobalSmsStage({
           <span className="truncate">{GLOBAL_SMS_SCROLL_TICKER[activeState.itemIdx % GLOBAL_SMS_SCROLL_TICKER.length]}</span>
         </div>
         <Link
-          href="/temp-phone"
-          onClick={(e) => onNavigateClick(e, "/temp-phone")}
+          href={localizeStorefrontHref("/temp-phone", locale)}
+          onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/temp-phone", locale))}
           className="inline-flex shrink-0 items-center gap-1 font-bold text-[#C24D18] hover:underline"
         >
           <span>打开全球接码</span>
@@ -2146,9 +2152,11 @@ function DeveloperApiDemoTerminal() {
 }
 
 function HeroVariantsWithLiveSms({
+  locale,
   heroDriftRef,
   onNavigateClick,
 }: {
+  locale?: CatalogSeoLocale;
   heroDriftRef: MutableRefObject<HTMLDivElement | null>;
   onNavigateClick: (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => void;
 }) {
@@ -2168,6 +2176,7 @@ function HeroVariantsWithLiveSms({
 
   return (
     <FlagshipHeroVariants
+      locale={locale}
       heroDriftRef={heroDriftRef}
       activeSmsDemo={activeSmsDemo}
       onNavigateClick={onNavigateClick}
@@ -2260,12 +2269,14 @@ function MetalBalanceCardPreview() {
 }
 
 function MobileHomeWithLiveState({
+  locale,
   totalProducts,
   hasLiveCounts,
   counts,
   mobileSecondaryItems,
   onNavigateClick,
 }: {
+  locale?: CatalogSeoLocale;
   totalProducts: number;
   hasLiveCounts: boolean;
   counts: { sim?: number; digital?: number; ai?: number; gift?: number };
@@ -2299,6 +2310,7 @@ function MobileHomeWithLiveState({
 
   return (
     <FlagshipMobileHome
+      locale={locale}
       animatedTotalProducts={animatedTotalProducts}
       hasLiveCounts={hasLiveCounts}
       counts={counts}
@@ -2316,6 +2328,7 @@ function MobileHomeWithLiveState({
 }
 
 export default function FlagshipHomeExperience({
+  locale = "zh-CN",
   isMobile,
   categories,
   mobileSecondaryItems,
@@ -2839,6 +2852,7 @@ export default function FlagshipHomeExperience({
   if (isMobile) {
     return (
       <MobileHomeWithLiveState
+        locale={locale}
         totalProducts={liveCounts?.totalProducts ?? 0}
         hasLiveCounts={Boolean(liveCounts)}
         counts={{
@@ -2922,6 +2936,7 @@ export default function FlagshipHomeExperience({
           className="relative z-10 mx-auto flex w-full max-w-[1450px] flex-1 items-center"
         >
           <HeroVariantsWithLiveSms
+            locale={locale}
             heroDriftRef={heroDriftRef}
             onNavigateClick={onNavigateClick}
           />
@@ -2953,11 +2968,13 @@ export default function FlagshipHomeExperience({
         <div className="mx-auto w-full max-w-[1440px] space-y-3.5 px-2">
           <div className={styles.marqueeViewport}>
             <div className={styles.marqueeTrackLeft}>
-              {[...marqueeProducts, ...marqueeProducts].map((item, idx) => (
+              {[...marqueeProducts, ...marqueeProducts].map((item, idx) => {
+                const localizedHref = localizeStorefrontHref(item.href, locale);
+                return (
                 <Link
                   key={`${item.id}-${idx}`}
-                  href={item.href}
-                  onClick={(e) => onNavigateClick(e, item.href)}
+                  href={localizedHref}
+                  onClick={(e) => onNavigateClick(e, localizedHref)}
                   className="group inline-flex shrink-0 items-center gap-3 rounded-full border border-white/90 bg-white/90 px-5 py-2 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_10px_24px_-18px_rgba(89,56,30,0.3)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C85A26]/40 hover:bg-white"
                 >
                   <span className="font-semibold tracking-tight text-[#1E1713] transition-colors group-hover:text-[#C24D18]">
@@ -2968,7 +2985,8 @@ export default function FlagshipHomeExperience({
                     {item.priceText}
                   </span>
                 </Link>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -3137,9 +3155,10 @@ export default function FlagshipHomeExperience({
                     testIdPrefix="sim"
                     items={SIM_BRAND_SPECS}
                     tickerItems={SIM_SCROLL_SPECS_TICKER}
-                    allHref="/products/sim-cards"
+                    allHref={localizeStorefrontHref("/products/sim-cards", locale)}
                     allLabel={simCount ? `全部 ${simCount} 款` : "全部 SIM"}
                     isSceneActive={productChapterIndex === 0}
+                    locale={locale}
                     onNavigateClick={onNavigateClick}
                   />
                 </div>
@@ -3153,9 +3172,10 @@ export default function FlagshipHomeExperience({
                     testIdPrefix="digital"
                     items={DIGITAL_CONVEYOR_SPECS}
                     tickerItems={DIGITAL_SCROLL_TICKER}
-                    allHref="/products/digital-accounts"
+                    allHref={localizeStorefrontHref("/products/digital-accounts", locale)}
                     allLabel={digitalCount ? `全部 ${digitalCount} 款` : "全部账号"}
                     isSceneActive={productChapterIndex === 1}
+                    locale={locale}
                     onNavigateClick={onNavigateClick}
                   />
                 </div>
@@ -3169,9 +3189,10 @@ export default function FlagshipHomeExperience({
                     testIdPrefix="ai"
                     items={AI_CONVEYOR_SPECS}
                     tickerItems={AI_SCROLL_TICKER}
-                    allHref="/products/ai-membership"
+                    allHref={localizeStorefrontHref("/products/ai-membership", locale)}
                     allLabel={aiCount ? `全部 ${aiCount} 款` : "全部 AI"}
                     isSceneActive={productChapterIndex === 2}
+                    locale={locale}
                     onNavigateClick={onNavigateClick}
                   />
                 </div>
@@ -3185,9 +3206,10 @@ export default function FlagshipHomeExperience({
                     testIdPrefix="gift"
                     items={GIFT_CONVEYOR_SPECS}
                     tickerItems={GIFT_SCROLL_TICKER}
-                    allHref="/products/gift-cards"
+                    allHref={localizeStorefrontHref("/products/gift-cards", locale)}
                     allLabel={giftCount ? `全部 ${giftCount} 款` : "全部礼品卡"}
                     isSceneActive={productChapterIndex === 3}
+                    locale={locale}
                     onNavigateClick={onNavigateClick}
                   />
                 </div>
@@ -3320,8 +3342,8 @@ export default function FlagshipHomeExperience({
                     <div className="flex items-center justify-between text-xs text-[#6E5C4E]">
                       <span className="font-medium">标准 JSON 协议 · 高并发稳定调度</span>
                       <Link
-                        href="/api-docs"
-                        onClick={(e) => onNavigateClick(e, "/api-docs")}
+                        href={localizeStorefrontHref("/api-docs", locale)}
+                        onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/api-docs", locale))}
                         className="inline-flex items-center gap-1 font-extrabold text-[#C24D18] hover:underline"
                       >
                         <span>打开完整接口文档</span>
@@ -3355,6 +3377,7 @@ export default function FlagshipHomeExperience({
                   <SyncedGlobalSmsStage
                     items={LIVE_SMS_DEMOS}
                     isSceneActive={commsChapterIndex === 1}
+                    locale={locale}
                     onNavigateClick={onNavigateClick}
                   />
                 </div>
@@ -3686,7 +3709,7 @@ export default function FlagshipHomeExperience({
                     支持支付宝、微信与 USDT 充值入账。
                   </p>
                   <ShowcaseActionLink
-                    href="/products/account-recharge"
+                    href={localizeStorefrontHref("/products/account-recharge", locale)}
                     label="前往账户充值"
                     variant="secondary"
                     darkSurface={false}
@@ -3728,8 +3751,8 @@ export default function FlagshipHomeExperience({
 
                 <div className="relative z-10 flex flex-col gap-2">
                   <Link
-                    href="/api-docs"
-                    onClick={(e) => onNavigateClick(e, "/api-docs")}
+                    href={localizeStorefrontHref("/api-docs", locale)}
+                    onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/api-docs", locale))}
                     className="inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-xs font-bold text-[#18181B] transition hover:bg-zinc-100"
                   >
                     <span>接口文档</span>
@@ -3748,10 +3771,10 @@ export default function FlagshipHomeExperience({
 
             <div data-reveal="true" className={cn("grid grid-cols-2 gap-3.5 sm:grid-cols-4", styles.scrollReveal, styles.revealDelay2)}>
               {[
-                { label: "使用指南", sub: "从容上手每一项服务", href: "/tutorials", icon: BookOpen },
+                { label: "使用指南", sub: "从容上手每一项服务", href: localizeStorefrontHref("/tutorials", locale), icon: BookOpen },
                 { label: "订单追踪", sub: "凭单号随时核验进度", href: "/account/orders", icon: ClipboardList },
-                { label: "云端接码", sub: "180+ 国家实时可达", href: "/temp-phone", icon: Radio },
-                { label: "实用工具", sub: "精选数字效率套件", href: "/tools", icon: Layers },
+                { label: "云端接码", sub: "180+ 国家实时可达", href: localizeStorefrontHref("/temp-phone", locale), icon: Radio },
+                { label: "实用工具", sub: "精选数字效率套件", href: localizeStorefrontHref("/tools", locale), icon: Layers },
               ].map((entry) => {
                 const Icon = entry.icon;
                 return (
@@ -3837,8 +3860,8 @@ export default function FlagshipHomeExperience({
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-3">
                   <Link
-                    href="/products/all"
-                    onClick={(e) => onNavigateClick(e, "/products/all")}
+                    href={localizeStorefrontHref("/products/all", locale)}
+                    onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/products/all", locale))}
                     className={cn(
                       "inline-flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-r from-[#D96325] to-[#BC4715] pl-7 pr-5 text-sm font-semibold text-white shadow-[0_18px_36px_-14px_rgba(188,71,21,0.75)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-105",
                       styles.ctaShimmerBtn
@@ -3969,16 +3992,16 @@ export default function FlagshipHomeExperience({
               <span>一站式数字商品服务</span>
             </div>
             <div className="flex flex-wrap items-center gap-5">
-              <Link href="/products/digital-accounts" onClick={(e) => onNavigateClick(e, "/products/digital-accounts")} className="transition hover:text-[#241B15]">
+              <Link href={localizeStorefrontHref("/products/digital-accounts", locale)} onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/products/digital-accounts", locale))} className="transition hover:text-[#241B15]">
                 数字账号
               </Link>
-              <Link href="/products/ai-membership" onClick={(e) => onNavigateClick(e, "/products/ai-membership")} className="transition hover:text-[#241B15]">
+              <Link href={localizeStorefrontHref("/products/ai-membership", locale)} onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/products/ai-membership", locale))} className="transition hover:text-[#241B15]">
                 AI 会员
               </Link>
               <Link href="/account/orders" onClick={(e) => onNavigateClick(e, "/account/orders")} className="transition hover:text-[#241B15]">
                 订单查询
               </Link>
-              <Link href="/tutorials" onClick={(e) => onNavigateClick(e, "/tutorials")} className="transition hover:text-[#241B15]">
+              <Link href={localizeStorefrontHref("/tutorials", locale)} onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/tutorials", locale))} className="transition hover:text-[#241B15]">
                 使用指南
               </Link>
               <Link href="/terms" onClick={(e) => onNavigateClick(e, "/terms")} className="transition hover:text-[#241B15]">

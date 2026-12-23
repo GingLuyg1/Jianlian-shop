@@ -200,7 +200,7 @@ export function buildVisibleCatalogBaseFromRows(input: {
     const matchedSkuPrice = resolveMatchedSlugSkuPrice(raw, skus);
     const base = normalizePublicProduct(raw);
     const safeMeta = extractSafeCatalogProductMeta(raw.metadata);
-    const mergedMeta: Record<string, unknown> = { ...(base.metadata ?? {}), ...safeMeta };
+    const mergedMeta: Record<string, unknown> = { ...safeMeta };
     if (matchedSkuPrice !== null) mergedMeta.matchedSkuPrice = matchedSkuPrice;
 
     products.push({
@@ -266,7 +266,13 @@ function sortSsrCatalogProducts(
   });
 }
 
-async function queryAllRawCategories(
+export function isMissingColumnError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = String((error as { code?: unknown }).code ?? "").trim().toUpperCase();
+  return code === "42703" || code === "PGRST204";
+}
+
+export async function queryAllRawCategories(
   supabase: ReturnType<typeof getSupabasePublicAnonClient>
 ): Promise<RawCategoryRow[]> {
   // Always use `select("*")` (matching `/api/catalog/categories`) so legacy schemas
@@ -283,7 +289,7 @@ async function queryAllRawCategories(
   return (data ?? []) as RawCategoryRow[];
 }
 
-async function queryAllRawProducts(
+export async function queryAllRawProducts(
   supabase: ReturnType<typeof getSupabasePublicAnonClient>,
   preferMetadata: boolean
 ): Promise<RawProductRow[]> {
@@ -311,17 +317,21 @@ async function queryAllRawProducts(
     try {
       return await runBatchQuery(PRODUCT_FIELDS_WITH_METADATA);
     } catch (metaError) {
-      console.warn(
-        "[catalog-ssr] products metadata query failed, retrying base public columns:",
-        metaError instanceof Error ? metaError.message : String(metaError)
-      );
+      if (isMissingColumnError(metaError)) {
+        console.warn(
+          "[catalog-ssr] products.metadata column missing, retrying base public columns:",
+          metaError instanceof Error ? metaError.message : String(metaError)
+        );
+        return runBatchQuery(PRODUCT_FIELDS_BASE);
+      }
+      throw metaError;
     }
   }
 
   return runBatchQuery(PRODUCT_FIELDS_BASE);
 }
 
-async function queryAllRawSkus(
+export async function queryAllRawSkus(
   supabase: ReturnType<typeof getSupabasePublicAnonClient>
 ): Promise<RawSkuRow[]> {
   const rows: RawSkuRow[] = [];
@@ -333,14 +343,40 @@ async function queryAllRawSkus(
       .order("id", { ascending: true })
       .range(offset, offset + CHUNK_SIZE - 1);
     if (error) {
-      console.warn("[catalog-ssr] product_skus query failed, continuing with parent product prices:", error.message);
-      break;
+      throw new Error(`product_skus query failed: ${error.code ?? ""} ${error.message}`);
     }
     const batch = (data ?? []) as RawSkuRow[];
     rows.push(...batch);
     if (batch.length < CHUNK_SIZE) break;
   }
   return rows;
+}
+
+export async function loadVisibleCatalogBaseWithClient(
+  supabase: ReturnType<typeof getSupabasePublicAnonClient>,
+  preferMetadata: boolean
+): Promise<VisibleCatalogBase> {
+  const [rawCategories, rawProducts, rawSkus] = await Promise.all([
+    queryAllRawCategories(supabase),
+    queryAllRawProducts(supabase, preferMetadata),
+    queryAllRawSkus(supabase),
+  ]);
+
+  if (rawCategories.length === 0 || rawProducts.length === 0) {
+    throw new Error("empty catalog snapshot");
+  }
+
+  const base = buildVisibleCatalogBaseFromRows({
+    rawCategories,
+    rawProducts,
+    rawSkus,
+  });
+
+  if (base.categories.length === 0 || base.products.length === 0) {
+    throw new Error("empty catalog snapshot");
+  }
+
+  return base;
 }
 
 async function fetchVisibleCatalogBase(): Promise<VisibleCatalogBase | null> {
@@ -351,18 +387,7 @@ async function fetchVisibleCatalogBase(): Promise<VisibleCatalogBase | null> {
       const service = getSupabaseServiceRoleClient();
       const supabase = service ?? getSupabasePublicAnonClient();
       const preferMetadata = Boolean(service);
-
-      const [rawCategories, rawProducts, rawSkus] = await Promise.all([
-        queryAllRawCategories(supabase),
-        queryAllRawProducts(supabase, preferMetadata),
-        queryAllRawSkus(supabase),
-      ]);
-
-      return buildVisibleCatalogBaseFromRows({
-        rawCategories,
-        rawProducts,
-        rawSkus,
-      });
+      return loadVisibleCatalogBaseWithClient(supabase, preferMetadata);
     });
   } catch (error) {
     console.error(
@@ -431,7 +456,6 @@ export type CategoryMallSsrData = {
   activeCategory: PublicCategory | null;
   matchedFilterParam: boolean;
   products: PublicCatalogProductRow[];
-  allPrimaryActiveProducts: PublicCatalogProductRow[];
   total: number;
 };
 
@@ -448,7 +472,6 @@ export function buildCategoryMallSsrDataFromBase(
       activeCategory: null,
       matchedFilterParam: false,
       products: [],
-      allPrimaryActiveProducts: [],
       total: 0,
     };
   }
@@ -463,7 +486,6 @@ export function buildCategoryMallSsrDataFromBase(
       activeCategory: null,
       matchedFilterParam: false,
       products: [],
-      allPrimaryActiveProducts: [],
       total: 0,
     };
   }
@@ -503,22 +525,6 @@ export function buildCategoryMallSsrDataFromBase(
     }
   }
 
-  const primaryDescendantIds = collectDescendantIds(base.categories, primary.id);
-  const activeProductIds = new Set(products.map((p) => p.id));
-  const otherPrimaryActive = sortSsrCatalogProducts(
-    base.products.filter(
-      (product) =>
-        product.status === "active" &&
-        Boolean(product.category_id && primaryDescendantIds.has(product.category_id)) &&
-        !activeProductIds.has(product.id)
-    ),
-    categoryMap
-  );
-  const allPrimaryActiveProducts = [
-    ...products.filter((p) => p.status === "active"),
-    ...otherPrimaryActive,
-  ];
-
   return {
     categories: base.categories,
     primaryCategory: primary,
@@ -526,7 +532,6 @@ export function buildCategoryMallSsrDataFromBase(
     activeCategory,
     matchedFilterParam: Boolean(trimmedFilter && matchedSecondary),
     products,
-    allPrimaryActiveProducts,
     total: products.length,
   };
 }
@@ -550,7 +555,6 @@ export type SimCardsSsrData = {
   activeCategory: PublicCategory | null;
   matchedCountryParam: boolean;
   products: PublicCatalogProductRow[];
-  allPrimaryActiveProducts: PublicCatalogProductRow[];
   total: number;
 };
 
@@ -562,7 +566,6 @@ export async function loadSimCardsSsrData(countryParam?: string | null): Promise
     activeCategory: data.activeCategory,
     matchedCountryParam: data.matchedFilterParam,
     products: data.products,
-    allPrimaryActiveProducts: data.allPrimaryActiveProducts,
     total: data.total,
   };
 }

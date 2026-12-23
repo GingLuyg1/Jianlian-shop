@@ -47,16 +47,23 @@ export default async function EnSimCardsPage({ searchParams }: EnSimCardsPagePro
       ? `/en/products/sim-cards?country=${encodeURIComponent(ssrData.activeCategory.slug)}`
       : "/en/products/sim-cards";
 
+  const translatedActiveCategoryName = ssrData.activeCategory?.name
+    ? translateSeoTextToEnglish(ssrData.activeCategory.name) || ssrData.activeCategory.name
+    : null;
+  const filteredHeadingOverride =
+    countryParam && ssrData.matchedFilterParam && translatedActiveCategoryName
+      ? translatedActiveCategoryName
+      : undefined;
+
   const jsonLd = buildCategoryCollectionJsonLd({
     catalogKey: "sim-cards",
     siteUrl: SITE_URL,
     siteName: SITE_NAME,
     canonicalPath,
     locale: "en",
-    activeCategoryName: ssrData.activeCategory?.name ?? null,
-    filterParamValue: countryParam || null,
+    activeCategoryName: translatedActiveCategoryName,
+    filterParamValue: !isThinFilter && countryParam ? countryParam : null,
     products: jsonLdProducts,
-    translateText: translateSeoTextToEnglish,
   });
 
   const copy = CORE_CATEGORY_SEO_COPY["sim-cards"];
@@ -70,12 +77,14 @@ export default async function EnSimCardsPage({ searchParams }: EnSimCardsPagePro
         }}
       />
       <SimCardsMallContent
+        locale="en"
         initialCategories={ssrData.categories}
         initialProducts={ssrData.products}
         initialTotal={ssrData.total}
         initialSelectedCategorySlug={ssrData.activeCategory?.slug ?? ""}
         initialCountryParam={countryParam}
         heroH1={copy.h1En}
+        filteredHeadingOverride={filteredHeadingOverride}
       />
     </>
   );

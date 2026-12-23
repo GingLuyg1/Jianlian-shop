@@ -47,16 +47,23 @@ export default async function EnDigitalAccountsPage({ searchParams }: EnDigitalA
       ? `/en/products/digital-accounts?category=${encodeURIComponent(ssrData.activeCategory.slug)}`
       : "/en/products/digital-accounts";
 
+  const translatedActiveCategoryName = ssrData.activeCategory?.name
+    ? translateSeoTextToEnglish(ssrData.activeCategory.name) || ssrData.activeCategory.name
+    : null;
+  const filteredHeadingOverride =
+    categoryParam && ssrData.matchedFilterParam && translatedActiveCategoryName
+      ? translatedActiveCategoryName
+      : undefined;
+
   const jsonLd = buildCategoryCollectionJsonLd({
     catalogKey: "digital-accounts",
     siteUrl: SITE_URL,
     siteName: SITE_NAME,
     canonicalPath,
     locale: "en",
-    activeCategoryName: ssrData.activeCategory?.name ?? null,
-    filterParamValue: categoryParam || null,
+    activeCategoryName: translatedActiveCategoryName,
+    filterParamValue: !isThinFilter && categoryParam ? categoryParam : null,
     products: jsonLdProducts,
-    translateText: translateSeoTextToEnglish,
   });
 
   const copy = CORE_CATEGORY_SEO_COPY["digital-accounts"];
@@ -70,12 +77,14 @@ export default async function EnDigitalAccountsPage({ searchParams }: EnDigitalA
         }}
       />
       <DigitalAccountsMallContent
+        locale="en"
         initialCategories={ssrData.categories}
         initialProducts={ssrData.products}
         initialTotal={ssrData.total}
         initialSelectedCategorySlug={ssrData.activeCategory?.slug ?? ""}
         initialCategoryParam={categoryParam}
         heroH1={copy.h1En}
+        filteredHeadingOverride={filteredHeadingOverride}
         heroIntro={copy.introEn}
       />
     </>

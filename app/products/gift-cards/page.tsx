@@ -49,7 +49,7 @@ export default async function GiftCardsPage({ searchParams }: GiftCardsPageProps
     canonicalPath,
     locale: "zh-CN",
     activeCategoryName: ssrData.activeCategory?.name ?? null,
-    filterParamValue: categoryParam || null,
+    filterParamValue: !isThinFilter && categoryParam ? categoryParam : null,
     products: jsonLdProducts,
   });
 

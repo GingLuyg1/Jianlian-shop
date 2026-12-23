@@ -19,10 +19,39 @@ export const HOME_SEO_SUBTITLE_ZH =
   "Apple / Google Play / Steam 礼品卡 · ChatGPT / Claude / Gemini AI 会员 · 国际 SIM 卡与话费 PIN · 多地区 Apple ID，支持即时自动发货与中文指引";
 
 export const HOME_SEO_TITLE_EN =
-  "Global Digital Goods & Cross-Border Store | Apple & Steam Gift Cards, AI Plans, SIMs & Apple IDs | Jianlian Shop";
+  "Apple & Steam Gift Cards, AI Plans, Global SIMs & Apple IDs | Jianlian Shop";
 
 export const HOME_SEO_DESCRIPTION_EN =
   "Shop Apple, Google Play & Steam gift cards, ChatGPT/Claude/Gemini AI plans, international SIM cards & top-up PINs, and Apple IDs with 24/7 auto-delivery.";
+
+export const HOME_SEO_SUBTITLE_EN =
+  "Apple, Google Play & Steam Gift Cards · ChatGPT, Claude & Gemini AI Plans · International SIMs & Top-Up PINs · Multi-Region Apple IDs — 24/7 Instant Delivery";
+
+const BILINGUAL_STOREFRONT_PREFIXES = [
+  "/products/",
+  "/api-docs",
+  "/api-otp",
+  "/temp-phone",
+  "/tools",
+  "/tutorials",
+] as const;
+
+export function localizeStorefrontHref(href: string, locale?: CatalogSeoLocale): string {
+  if (locale !== "en") return href;
+  if (!href.startsWith("/") || href.startsWith("/en/") || href === "/en") return href;
+  const [rawPath, query] = href.split("?");
+  if (rawPath === "/") {
+    return query ? `/en?${query}` : "/en";
+  }
+  if (rawPath.startsWith("/products/category/") || rawPath === "/products/sms-code") {
+    return href;
+  }
+  const hasEnRoute = BILINGUAL_STOREFRONT_PREFIXES.some(
+    (prefix) => rawPath === prefix || rawPath.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`)
+  );
+  if (!hasEnRoute) return href;
+  return `/en${href}`;
+}
 
 export type CategorySeoCopy = {
   path: string;
@@ -71,7 +100,7 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
     introZh:
       "涵盖美/日/港台 Apple Gift Card、Google Play、Steam、PlayStation、Xbox、Nintendo 与 Roblox 官方礼品卡 PIN 卡密，支付后自动发货并附中文兑换指引。",
     titleEn:
-      "Global Gift Cards & Official Top-Up PINs | Apple, Google Play, Steam, PSN, Xbox & Nintendo - Jianlian Shop",
+      "Apple, Google Play, Steam & PSN Gift Cards | Instant PINs - Jianlian Shop",
     descriptionEn:
       "Buy Apple Gift Cards (US/JP/HK/TW), Google Play, Steam, PlayStation, Xbox, Nintendo eShop & Roblox official PIN codes with 24/7 instant auto-delivery.",
     h1En: "Global Gift Cards: Apple, Google Play, Steam & Console PINs",
@@ -85,7 +114,7 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
     breadcrumbNameZh: "AI 会员充值",
     breadcrumbNameEn: "AI Memberships",
     titleZh:
-      "海外 AI 会员充值与独享账号 | ChatGPT Plus / Claude Pro / Gemini / Midjourney / Cursor - 简联 Jianlian",
+      "ChatGPT Plus / Claude / Gemini AI 会员充值与独享账号 - 简联 Jianlian",
     descriptionZh:
       "提供 ChatGPT Plus / Pro、Claude Pro、Gemini Advanced、Midjourney、Cursor 与 Grok 等海外 AI 会员代充及独享账号服务，支持支付宝、微信与 USDT，支付后自动发货并附中文指引。",
     h1Zh: "AI 会员充值：ChatGPT / Claude / Gemini 代充与账号",
@@ -227,9 +256,11 @@ export function buildCategoryCollectionJsonLd(input: {
   const pathPrefix = isEn ? "/en" : "";
   const categoryBasePath = isEn ? copy.enPath : copy.path;
   const pageUrl = `${siteUrl}${canonicalPath.startsWith("/") ? canonicalPath : `/${canonicalPath}`}`;
+  const categoryBaseUrl = `${siteUrl}${categoryBasePath}`;
   const isFilteredChild = Boolean(
     filterParamValue &&
       activeCategoryName &&
+      pageUrl !== categoryBaseUrl &&
       !(catalogKey === "sim-cards" && /sim\s*卡服务/i.test(activeCategoryName))
   );
   const localizedChildName =
@@ -248,7 +279,7 @@ export function buildCategoryCollectionJsonLd(input: {
       "@type": "ListItem",
       position: 2,
       name: isEn ? copy.breadcrumbNameEn : copy.breadcrumbNameZh,
-      item: `${siteUrl}${categoryBasePath}`,
+      item: categoryBaseUrl,
     },
   ];
 
@@ -304,7 +335,7 @@ export function buildCategoryCollectionJsonLd(input: {
 
   const collectionDescription = isEn ? copy.descriptionEn : copy.descriptionZh;
 
-  const collectionPage = {
+  const collectionPage: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: collectionName,
@@ -316,11 +347,15 @@ export function buildCategoryCollectionJsonLd(input: {
       name: siteName,
       url: siteUrl,
     },
-    mainEntity: {
-      "@type": "ItemList",
-      numberOfItems: products.length,
-      itemListElement: itemListElements,
-    },
+    ...(itemListElements.length > 0
+      ? {
+          mainEntity: {
+            "@type": "ItemList",
+            numberOfItems: itemListElements.length,
+            itemListElement: itemListElements,
+          },
+        }
+      : {}),
   };
 
   return [breadcrumbList, collectionPage];

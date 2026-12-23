@@ -52,6 +52,8 @@ test("[SSR-1] Eliminates global & catalog BAILOUT_TO_CLIENT_SIDE_RENDERING trigg
   assert.match(routeLoader, /function RouteSearchParamsSync\(/);
   assert.match(routeLoader, /const \[hydrated, setHydrated\] = useState\(false\)/);
   assert.match(routeLoader, /hydrated\s*\?\s*\(\s*<Suspense fallback=\{null\}>[\s\S]*?<RouteSearchParamsSync/);
+  assert.match(routeLoader, /initialSearchSyncedRef/);
+  assert.match(routeLoader, /routeKeyRef\.current = `\$\{pathnameRef\.current\}\?\$\{nextSearch\}`/);
 
   const mall = read("components/products/SupabaseMallContent.tsx");
   assert.match(mall, /const \[clientMounted, setClientMounted\] = useState\(false\)/);
@@ -95,7 +97,7 @@ test("[SSR-2] catalog-ssr.ts fixes legacy categories.metadata query failure, use
     assert.match(src, /export const dynamic = "force-dynamic"/, `${rel} must be force-dynamic SSR`);
     assert.match(src, /export async function generateMetadata\(/, `${rel} must export generateMetadata`);
     assert.match(src, /application\/ld\+json/, `${rel} must emit JSON-LD`);
-    assert.match(src, /initialProducts=\{ssrData\.products\}/, `${rel} must pass SSR initialProducts`);
+    assert.match(src, /initialProducts=\{(?:ssrData\.products|ssrProducts)\}/, `${rel} must pass SSR initialProducts`);
     assert.match(src, /initialCategories=\{ssrData\.categories\}/, `${rel} must pass SSR initialCategories`);
     assert.equal(UPSTREAM_LEAK_RE.test(src), false, `${rel} must contain zero upstream brand tokens`);
   }
@@ -492,4 +494,293 @@ test("[SSR-5] Homepage & catalog pages preserve single H1 discipline and keep Xi
   assert.equal((allProducts.match(/<h1\b/g) ?? []).length, 1, "AllProductsContent must have exactly 1 <h1>");
   assert.match(flagship, /Xilu Hub/);
   assert.match(mobileHero, /Xilu Hub/);
+});
+
+test("[SSR-6] P0 cache-poisoning & metadata whitelist guards: transient errors throw, only 42703/PGRST204 falls back, SKU errors throw, empty snapshots never cache", async () => {
+  const catalogSsrSource = read("lib/seo/catalog-ssr.ts");
+  assert.doesNotMatch(catalogSsrSource, /allPrimaryActiveProducts/, "Dead code allPrimaryActiveProducts must be removed");
+  assert.doesNotMatch(catalogSsrSource, /\.\.\.\(base\.metadata \?\? \{\}\)/, "Must not spread raw base.metadata into client RSC payload");
+
+  const catalogSsr = loadBundledTsModule("lib/seo/catalog-ssr.ts", {
+    "server-only": {},
+    "next/headers": { cookies: async () => ({ getAll: () => [] }) },
+    "@supabase/ssr": { createServerClient: () => null },
+    "@supabase/supabase-js": { createClient: () => null },
+    ws: class FakeWs {},
+  });
+  const cacheMod = loadBundledTsModule("lib/cache/server-memory-cache.ts", {
+    "server-only": {},
+  });
+
+  function createFakeSupabase(handlers) {
+    return {
+      from(table) {
+        const ctx = { table, selectFields: "*" };
+        const builder = {
+          select(fields) {
+            ctx.selectFields = fields;
+            return builder;
+          },
+          in() {
+            return builder;
+          },
+          order() {
+            return builder;
+          },
+          range() {
+            return Promise.resolve(handlers[table](ctx));
+          },
+          then(resolve, reject) {
+            return Promise.resolve(handlers[table](ctx)).then(resolve, reject);
+          },
+        };
+        return builder;
+      },
+    };
+  }
+
+  // 1A: Transient error with preferMetadata=true MUST throw and MUST NOT retry base columns
+  const transientSelects = [];
+  const transientClient = createFakeSupabase({
+    products(ctx) {
+      transientSelects.push(ctx.selectFields);
+      return { data: null, error: { code: "57014", message: "statement timeout" } };
+    },
+  });
+  await assert.rejects(
+    () => catalogSsr.queryAllRawProducts(transientClient, true),
+    (err) => String(err?.code) === "57014"
+  );
+  assert.equal(transientSelects.length, 1, "Transient products error must NOT fall back to base columns without metadata");
+
+  // 1A: Missing column error (42703 / PGRST204) cleanly falls back to PRODUCT_FIELDS_BASE
+  for (const missingCode of ["42703", "PGRST204"]) {
+    const fallbackSelects = [];
+    const missingColClient = createFakeSupabase({
+      products(ctx) {
+        fallbackSelects.push(ctx.selectFields);
+        if (ctx.selectFields.includes("metadata")) {
+          return { data: null, error: { code: missingCode, message: "column products.metadata does not exist" } };
+        }
+        return { data: [{ id: "p-1", slug: "apple-usa", status: "active" }], error: null };
+      },
+    });
+    const rows = await catalogSsr.queryAllRawProducts(missingColClient, true);
+    assert.equal(rows.length, 1);
+    assert.equal(fallbackSelects.length, 2, `Missing column ${missingCode} must trigger exactly one base fallback`);
+    assert.equal(fallbackSelects[1].includes("metadata"), false);
+  }
+
+  // 1B: queryAllRawSkus error MUST throw (never return empty/partial SKU array)
+  const skuErrorClient = createFakeSupabase({
+    product_skus() {
+      return { data: null, error: { code: "57P01", message: "connection terminated" } };
+    },
+  });
+  await assert.rejects(
+    () => catalogSsr.queryAllRawSkus(skuErrorClient),
+    /product_skus query failed/
+  );
+
+  // 1C: Empty categories/products snapshot throws and MUST NOT poison TTL cache
+  const isolatedCache = cacheMod.createSingletonTtlCache({ ttlMs: 60_000, staleWhileRevalidateMs: 300_000 });
+  const emptyClient = createFakeSupabase({
+    categories: () => ({ data: [], error: null }),
+    products: () => ({ data: [], error: null }),
+    product_skus: () => ({ data: [], error: null }),
+  });
+  await assert.rejects(
+    () => isolatedCache.getOrLoad(() => catalogSsr.loadVisibleCatalogBaseWithClient(emptyClient, true)),
+    /empty catalog snapshot/
+  );
+  // Because empty snapshot threw, cache remains clean and next healthy call succeeds immediately
+  const healthyClient = createFakeSupabase({
+    categories: () => ({
+      data: [
+        { id: "c1", parent_id: null, level: 1, name: "礼品卡", slug: "gift-cards", sort_order: 1, is_active: true },
+        { id: "c2", parent_id: "c1", level: 2, name: "Apple", slug: "apple-gift-card", sort_order: 1, is_active: true },
+      ],
+      error: null,
+    }),
+    products: () => ({
+      data: [
+        {
+          id: "p1",
+          category_id: "c2",
+          name: "Apple Gift Card",
+          slug: "bitrefill-apple-usa",
+          price: 75,
+          stock: 10,
+          status: "active",
+          metadata: {
+            delivery_mode: "preorder_email",
+            subcategory: "US",
+            supplier_secret_cost: 42,
+            upstream_api_key: "secret-leak",
+          },
+        },
+      ],
+      error: null,
+    }),
+    product_skus: () => ({ data: [], error: null }),
+  });
+  const loaded = await isolatedCache.getOrLoad(() =>
+    catalogSsr.loadVisibleCatalogBaseWithClient(healthyClient, true)
+  );
+  assert.equal(loaded.products.length, 1);
+  // 1D: Strictly whitelisted metadata keys only
+  assert.deepEqual(loaded.products[0].metadata, {
+    delivery_mode: "preorder_email",
+    subcategory: "US",
+  });
+  assert.equal("supplier_secret_cost" in (loaded.products[0].metadata ?? {}), false);
+  assert.equal("upstream_api_key" in (loaded.products[0].metadata ?? {}), false);
+});
+
+test("[SSR-7] P1-2 & P1-4: /en/products/* preserves /en prefix in links & filter navigation, renders English filtered H1, and keeps fallback secondary category after snapshot hydration", () => {
+  const mall = read("components/products/SupabaseMallContent.tsx");
+  const allProducts = read("components/products/AllProductsContent.tsx");
+
+  // 2A & 2B: localePrefix wiring in SupabaseMallContent and AllProductsContent
+  assert.match(mall, /locale\?:\s*"zh-CN"\s*\|\s*"en"/);
+  assert.match(mall, /const localePrefix = isEnLocale \? "\/en" : ""/);
+  assert.match(mall, /const effectiveRouteBasePath = routeBasePath \|\| `\$\{localePrefix\}\/products\/\$\{productCategory\}`/);
+  assert.match(mall, /const effectiveCountRouteKey = countRouteKey \|\| productCategory/);
+  assert.match(mall, /const productDetailHref = `\$\{localePrefix\}\/products\/\$\{encodeURIComponent\(/);
+  assert.match(allProducts, /locale\?:\s*"zh-CN"\s*\|\s*"en"/);
+  assert.match(allProducts, /const productDetailHref = `\$\{localePrefix\}\/products\/\$\{encodeURIComponent\(slugOrId\)\}`/);
+  assert.match(allProducts, /returnTo=\{`\$\{localePrefix\}\/products\/all`\}/);
+
+  // P1-4: Unfiltered fallback category is preserved when categorySnapshot.rows hydrates
+  assert.match(
+    mall,
+    /!routeCategoryKey && initialSelectedCategorySlug[\s\S]*?matchCategoryByRouteKey\(category,\s*initialSelectedCategorySlug\)/
+  );
+  assert.match(
+    mall,
+    /!routeCategoryKey && activeCategoryRef\.current[\s\S]*?category\.id === activeCategoryRef\.current\?\.id/
+  );
+
+  // 2C & P2-4: All 5 /en/products/* pages pass locale="en"; 4 split pages pass filteredHeadingOverride & avoid double translation
+  for (const rel of [
+    "app/en/products/sim-cards/page.tsx",
+    "app/en/products/gift-cards/page.tsx",
+    "app/en/products/ai-membership/page.tsx",
+    "app/en/products/digital-accounts/page.tsx",
+  ]) {
+    const src = read(rel);
+    assert.match(src, /locale="en"/, `${rel} must pass locale="en"`);
+    assert.match(src, /filteredHeadingOverride=\{filteredHeadingOverride\}/, `${rel} must pass English filteredHeadingOverride`);
+    assert.doesNotMatch(src, /translateText:\s*translateSeoTextToEnglish/, `${rel} must not double-translate item names`);
+  }
+  assert.match(read("app/en/products/all/page.tsx"), /locale="en"/);
+});
+
+test("[SSR-8] P1-3: / homepage Server Component exports bidirectional hreflang and /en homepage renders English SSR H1 + /en storefront links", () => {
+  const zhHome = read("app/page.tsx");
+  const enHome = read("app/en/page.tsx");
+  const homeClient = read("components/home/HomePageClient.tsx");
+  const desktopHero = read("components/home/FlagshipHeroVariants.tsx");
+  const mobileHero = read("components/home/FlagshipMobileHome.tsx");
+
+  assert.doesNotMatch(zhHome, /^"use client"/m, "app/page.tsx must be a Server Component");
+  assert.match(zhHome, /export const metadata:\s*Metadata/);
+  assert.match(zhHome, /alternatePaths:\s*\{\s*zhPath:\s*"\/",\s*enPath:\s*"\/en"\s*\}/);
+  assert.match(zhHome, /<HomePageClient locale="zh-CN" \/>/);
+
+  assert.match(enHome, /alternatePaths:\s*\{\s*zhPath:\s*"\/",\s*enPath:\s*"\/en"\s*\}/);
+  assert.match(enHome, /<HomePageClient locale="en" \/>/);
+  assert.match(homeClient, /locale=\{resolvedLocale\}/);
+  assert.match(desktopHero, /HOME_SEO_SUBTITLE_EN/);
+  assert.match(desktopHero, /Global Digital Goods/);
+  assert.match(mobileHero, /HOME_SEO_SUBTITLE_EN/);
+  assert.match(mobileHero, /Global Digital Goods,/);
+
+  const seoContent = loadBundledTsModule("lib/seo/catalog-seo-content.ts");
+  assert.equal(seoContent.localizeStorefrontHref("/products/gift-cards", "en"), "/en/products/gift-cards");
+  assert.equal(seoContent.localizeStorefrontHref("/products/all?keyword=apple", "en"), "/en/products/all?keyword=apple");
+  assert.equal(seoContent.localizeStorefrontHref("/api-docs", "en"), "/en/api-docs");
+  assert.equal(seoContent.localizeStorefrontHref("/", "en"), "/en");
+  // Routes without /en pages must NOT be prefixed (avoid 404s)
+  assert.equal(seoContent.localizeStorefrontHref("/account/orders", "en"), "/account/orders");
+  assert.equal(seoContent.localizeStorefrontHref("/promotion", "en"), "/promotion");
+  assert.equal(seoContent.localizeStorefrontHref("/products/category/custom", "en"), "/products/category/custom");
+  assert.equal(seoContent.localizeStorefrontHref("/products/gift-cards", "zh-CN"), "/products/gift-cards");
+});
+
+test("[SSR-9] P1-5 & P2: Empty products omit ItemList, invalid/thin filters emit 2-level deduplicated breadcrumbs, titles fit SERP, and /products/all?keyword= avoids unfiltered payload", () => {
+  const seoContent = loadBundledTsModule("lib/seo/catalog-seo-content.ts");
+  const simContent = loadBundledTsModule("lib/seo/sim-cards-content.ts");
+
+  // Concise high-intent titles (avoid SERP truncation)
+  assert.ok(seoContent.HOME_SEO_TITLE_EN.length <= 80, `HOME_SEO_TITLE_EN too long: ${seoContent.HOME_SEO_TITLE_EN.length}`);
+  assert.ok(seoContent.CORE_CATEGORY_SEO_COPY["gift-cards"].titleEn.length <= 80);
+  assert.ok(seoContent.CORE_CATEGORY_SEO_COPY["ai-membership"].titleZh.length <= 75);
+
+  // 5A: Empty products MUST omit mainEntity / ItemList
+  const [emptyBc, emptyCol] = seoContent.buildCategoryCollectionJsonLd({
+    catalogKey: "gift-cards",
+    siteUrl: "https://www.jianlian.shop",
+    siteName: "Jianlian Shop",
+    canonicalPath: "/products/gift-cards",
+    locale: "zh-CN",
+    products: [],
+  });
+  assert.equal(emptyBc.itemListElement.length, 2);
+  assert.equal(emptyCol.mainEntity, undefined, "Empty product list must omit mainEntity ItemList");
+
+  const [emptySimBc, emptySimCol] = simContent.buildSimCardsJsonLd({
+    siteUrl: "https://www.jianlian.shop",
+    siteName: "Jianlian Shop",
+    canonicalPath: "/products/sim-cards",
+    products: [],
+  });
+  assert.equal(emptySimBc.itemListElement.length, 2);
+  assert.equal(emptySimCol.mainEntity, undefined, "Empty SIM cards list must omit mainEntity ItemList");
+
+  // 5B: Thin/invalid filter (canonicalPath equals base path) MUST emit only 2-level BreadcrumbList with unique URLs
+  const [thinBc] = seoContent.buildCategoryCollectionJsonLd({
+    catalogKey: "gift-cards",
+    siteUrl: "https://www.jianlian.shop",
+    siteName: "Jianlian Shop",
+    canonicalPath: "/products/gift-cards",
+    locale: "zh-CN",
+    activeCategoryName: "Apple 礼品卡",
+    filterParamValue: "not-exist",
+    products: [],
+  });
+  assert.equal(thinBc.itemListElement.length, 2, "Thin/invalid filter must not emit duplicate-URL 3rd breadcrumb");
+  const thinUrls = thinBc.itemListElement.map((x) => x.item);
+  assert.equal(new Set(thinUrls).size, thinUrls.length);
+
+  const [thinSimBc] = simContent.buildSimCardsJsonLd({
+    siteUrl: "https://www.jianlian.shop",
+    siteName: "Jianlian Shop",
+    canonicalPath: "/products/sim-cards",
+    activeCategoryName: "英国",
+    countrySlug: "not-exist",
+    products: [],
+  });
+  assert.equal(thinSimBc.itemListElement.length, 2);
+
+  // Page-level guards across all 8 category pages & /products/all keyword guard
+  assert.match(read("app/products/sim-cards/page.tsx"), /countrySlug:\s*!isThinCountryFilter && countryParam \? countryParam : null/);
+  for (const rel of [
+    "app/products/gift-cards/page.tsx",
+    "app/products/ai-membership/page.tsx",
+    "app/products/digital-accounts/page.tsx",
+    "app/en/products/gift-cards/page.tsx",
+    "app/en/products/ai-membership/page.tsx",
+    "app/en/products/digital-accounts/page.tsx",
+  ]) {
+    assert.match(read(rel), /filterParamValue:\s*!isThinFilter && categoryParam \? categoryParam : null/, `${rel} must gate breadcrumb filterParamValue`);
+  }
+  assert.match(read("app/en/products/sim-cards/page.tsx"), /filterParamValue:\s*!isThinFilter && countryParam \? countryParam : null/);
+
+  const zhAll = read("app/products/all/page.tsx");
+  const enAll = read("app/en/products/all/page.tsx");
+  assert.match(zhAll, /buildAllProductsPageMetadata\(/);
+  assert.match(zhAll, /const ssrProducts = keyword \? \[\] : ssrData\.products/);
+  assert.match(enAll, /const ssrProducts = keyword \? \[\] : ssrData\.products/);
+  assert.match(read("lib/seo/catalog-page-helpers.ts"), /alternatePaths:\s*\{\s*zhPath:/);
 });
