@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { clearCatalogRoutePending, isCatalogCategoryPath } from "@/lib/motion/catalog-route-exit";
 import { isAccountDataPage, waitForAccountPageSettled } from "@/lib/motion/account-page-ready";
@@ -36,12 +36,28 @@ async function waitForPageReady() {
   await waitForFrame();
 }
 
+function RouteSearchParamsSync({ onSearchChange }: { onSearchChange: (search: string) => void }) {
+  const searchParams = useSearchParams();
+  const serialized = searchParams.toString();
+  useEffect(() => {
+    onSearchChange(serialized);
+  }, [onSearchChange, serialized]);
+  return null;
+}
+
 export default function RouteLoadingIndicator() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  const [hydrated, setHydrated] = useState(false);
+  const [searchStr, setSearchStr] = useState("");
+  const initialSearchSyncedRef = useRef(false);
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
   const routeKey = useMemo(
-    () => `${pathname}?${searchParams.toString()}`,
-    [pathname, searchParams]
+    () => `${pathname}?${searchStr}`,
+    [pathname, searchStr]
   );
   const [visible, setVisible] = useState(false);
   const startedAtRef = useRef(0);
@@ -54,6 +70,14 @@ export default function RouteLoadingIndicator() {
   const routeKeyRef = useRef(routeKey);
   const accountTargetRef = useRef<string | null>(null);
   const readyAbortRef = useRef<AbortController | null>(null);
+
+  const handleSearchSync = useCallback((nextSearch: string) => {
+    if (!initialSearchSyncedRef.current) {
+      initialSearchSyncedRef.current = true;
+      routeKeyRef.current = `${pathnameRef.current}?${nextSearch}`;
+    }
+    setSearchStr(nextSearch);
+  }, []);
 
   const clearTimers = useCallback(() => {
     readyAbortRef.current?.abort();
@@ -259,13 +283,26 @@ export default function RouteLoadingIndicator() {
     finishLoading(loadIdRef.current);
   }, [routeKey, startLoading, finishLoading]);
 
-  if (!visible) return null;
+  if (!visible) {
+    return hydrated ? (
+      <Suspense fallback={null}>
+        <RouteSearchParamsSync onSearchChange={handleSearchSync} />
+      </Suspense>
+    ) : null;
+  }
 
   return (
-    <div className="route-loading-shell pointer-events-none fixed top-0 left-0 right-0 z-[120]">
-      <div className="h-[3px] w-full overflow-hidden bg-orange-200/35">
-        <div className="route-loading-bar h-full w-2/3 rounded-full bg-gradient-to-r from-orange-400/20 via-[#df7334] to-amber-400/90 shadow-[0_0_10px_rgba(223,115,52,0.55)]" />
+    <>
+      {hydrated ? (
+        <Suspense fallback={null}>
+          <RouteSearchParamsSync onSearchChange={handleSearchSync} />
+        </Suspense>
+      ) : null}
+      <div className="route-loading-shell pointer-events-none fixed top-0 left-0 right-0 z-[120]">
+        <div className="h-[3px] w-full overflow-hidden bg-orange-200/35">
+          <div className="route-loading-bar h-full w-2/3 rounded-full bg-gradient-to-r from-orange-400/20 via-[#df7334] to-amber-400/90 shadow-[0_0_10px_rgba(223,115,52,0.55)]" />
+        </div>
       </div>
-    </div>
+    </>
   );
 }

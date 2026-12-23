@@ -41,7 +41,7 @@ test("Homepage smooth low-latency enter/exit choreography and crisp deck page tr
 
   const globals = read("app/globals.css");
   const layout = read("components/layout/PublicLayout.tsx");
-  const homePage = read("app/page.tsx");
+  const homePage = `${read("app/page.tsx")}\n${read("components/home/HomePageClient.tsx")}`;
   const sidebar = read("components/layout/PublicSidebar.tsx");
   const mobileMenu = read("components/layout/MobileMenu.tsx");
 

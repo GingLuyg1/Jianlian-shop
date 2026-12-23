@@ -35,9 +35,9 @@ test("[P1-2] /products/sim-cards and /products/all product cards use real <a hre
   const supabaseMall = read("components/products/SupabaseMallContent.tsx");
   const allProducts = read("components/products/AllProductsContent.tsx");
 
-  assert.match(supabaseMall, /const productDetailHref = `\/products\/\$\{encodeURIComponent\(/);
+  assert.match(supabaseMall, /const productDetailHref = `(?:\$\{localePrefix\})?\/products\/\$\{encodeURIComponent\(/);
   assert.match(supabaseMall, /<a\s+href=\{productDetailHref\}[\s\S]{0,180}data-catalog-card/);
-  assert.match(allProducts, /const productDetailHref = `\/products\/\$\{encodeURIComponent\(slugOrId\)\}`/);
+  assert.match(allProducts, /const productDetailHref = `(?:\$\{localePrefix\})?\/products\/\$\{encodeURIComponent\(slugOrId\)\}`/);
   assert.match(allProducts, /<a\s+href=\{productDetailHref\}\s+data-testid="mobile-all-product-card"/);
   assert.match(allProducts, /<a\s+href=\{productDetailHref\}\s+onMouseEnter=/);
 });

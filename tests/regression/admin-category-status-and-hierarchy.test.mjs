@@ -68,7 +68,7 @@ test("admin categories page invalidates storefront category snapshot on toggle a
 });
 
 test("home page hides disabled secondary categories and public snapshot propagates invalidation across tabs", () => {
-  const homeSource = fs.readFileSync(path.join(repoRoot, "app/page.tsx"), "utf8");
+  const homeSource = `${fs.readFileSync(path.join(repoRoot, "app/page.tsx"), "utf8")}\n${fs.readFileSync(path.join(repoRoot, "components/home/HomePageClient.tsx"), "utf8")}`;
   const snapshotSource = fs.readFileSync(path.join(repoRoot, "lib/catalog/public-category-snapshot.ts"), "utf8");
 
   assert.match(homeSource, /const activeChildren = getChildCategories\(categoryRows, primary\.id\)/);

@@ -13,6 +13,12 @@ import {
 } from "lucide-react";
 
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
+import {
+  HOME_SEO_SUBTITLE_EN,
+  HOME_SEO_SUBTITLE_ZH,
+  localizeStorefrontHref,
+  type CatalogSeoLocale,
+} from "@/lib/seo/catalog-seo-content";
 import { cn } from "@/lib/utils";
 import styles from "./FlagshipHomeExperience.module.css";
 
@@ -25,6 +31,7 @@ export interface HeroSmsDemo {
 }
 
 interface FlagshipHeroVariantsProps {
+  locale?: CatalogSeoLocale;
   heroDriftRef: RefObject<HTMLDivElement>;
   activeSmsDemo: HeroSmsDemo;
   onNavigateClick: (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => void;
@@ -123,11 +130,63 @@ const COVERFLOW_SPECIMENS: readonly CoverflowSpecimen[] = [
   },
 ];
 
+const COVERFLOW_EN_COPY: Record<
+  string,
+  { tabLabel: string; eyebrow: string; title: string; subtitle: string; cta: string }
+> = {
+  "cf-apple": {
+    tabLabel: "Digital Accounts",
+    eyebrow: "US · JP · HK · TW Regions",
+    title: "Multi-Region Apple IDs",
+    subtitle: "Clean dedicated accounts across App Store, Gmail, Telegram, and 50+ global platforms.",
+    cta: "Browse Accounts",
+  },
+  "cf-sim": {
+    tabLabel: "Global SIMs",
+    eyebrow: "Overseas Native Numbers",
+    title: "Giffgaff / Ultra / One NZ",
+    subtitle: "Official UK, US & NZ top-up PINs and international SIM cards with stable roaming SMS.",
+    cta: "Shop SIM Cards",
+  },
+  "cf-ai": {
+    tabLabel: "AI Plans",
+    eyebrow: "Dedicated · Official Top-Up",
+    title: "ChatGPT / Gemini / Claude",
+    subtitle: "Overseas AI subscriptions and ready-to-use accounts with clear step-by-step guides.",
+    cta: "Explore AI Plans",
+  },
+  "cf-gift": {
+    tabLabel: "Gift Cards",
+    eyebrow: "Official Multi-Region PINs",
+    title: "Apple / Steam / PSN Cards",
+    subtitle: "Official multi-region PIN codes for App Store, Steam Wallet, console stores & streaming.",
+    cta: "Shop Gift Cards",
+  },
+  "cf-api": {
+    tabLabel: "API OTP",
+    eyebrow: "REST v1 Open API",
+    title: "Standard JSON OTP API",
+    subtitle: "Concurrent number allocation, real-time webhook delivery & auto-refund on unused numbers.",
+    cta: "Open API OTP",
+  },
+  "cf-sms": {
+    tabLabel: "Global SMS",
+    eyebrow: "180+ Country Cloud Pool",
+    title: "Real-Time Cloud SMS Verify",
+    subtitle: "Instant web-based temporary numbers by app and country with automatic refund if unused.",
+    cta: "Open Global SMS",
+  },
+};
+
 export default function FlagshipHeroVariants({
+  locale = "zh-CN",
   heroDriftRef,
   activeSmsDemo,
   onNavigateClick,
 }: FlagshipHeroVariantsProps) {
+  const isEn = locale === "en";
+  const allProductsHref = localizeStorefrontHref("/products/all", locale);
+  const homePath = isEn ? "/en" : "/";
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [coverIndex, setCoverIndex] = useState(0);
@@ -208,7 +267,7 @@ export default function FlagshipHeroVariants({
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = searchQuery.trim();
-    const targetHref = q ? `/products/all?keyword=${encodeURIComponent(q)}` : "/products/all";
+    const targetHref = q ? `${allProductsHref}?keyword=${encodeURIComponent(q)}` : allProductsHref;
     const synthetic = {
       button: 0,
       altKey: false,
@@ -219,7 +278,7 @@ export default function FlagshipHeroVariants({
     };
     const handled = startStorefrontPageExit(
       synthetic,
-      "/",
+      homePath,
       targetHref,
       () => router.push(targetHref),
       () => router.prefetch(targetHref)
@@ -292,7 +351,7 @@ export default function FlagshipHeroVariants({
                   styles.heroStaggerTopText
                 )}
               >
-                全球数字服务
+                {isEn ? "Global Digital Goods" : "全球数字服务"}
               </span>
               <span
                 aria-hidden="true"
@@ -334,11 +393,19 @@ export default function FlagshipHeroVariants({
                   styles.heroStaggerBottomText
                 )}
               >
-                一站直达。
+                {isEn ? "Instant Access." : "一站直达。"}
               </span>
             </span>
           </h1>
-          <div className={cn("flex flex-wrap items-center justify-center gap-3", isLaptopCompact ? "mt-3.5" : "mt-5")}>
+          <p
+            className={cn(
+              "mx-auto max-w-[780px] font-medium text-[#6B5748]",
+              isLaptopCompact ? "mt-2 text-[11.5px] leading-5" : "mt-2.5 text-xs leading-5 sm:text-[13px]"
+            )}
+          >
+            {isEn ? HOME_SEO_SUBTITLE_EN : HOME_SEO_SUBTITLE_ZH}
+          </p>
+          <div className={cn("flex flex-wrap items-center justify-center gap-3", isLaptopCompact ? "mt-3" : "mt-4")}>
             <form
               onSubmit={submitSearch}
               className={cn(
@@ -354,7 +421,7 @@ export default function FlagshipHeroVariants({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="搜 Apple ID、ChatGPT、Giffgaff..."
+                placeholder={isEn ? "Search Apple ID, ChatGPT, Giffgaff..." : "搜 Apple ID、ChatGPT、Giffgaff..."}
                 className={cn(
                   "w-full bg-transparent font-medium text-[#17120E] placeholder:text-[#9A8472] focus:outline-none",
                   isLaptopCompact ? "text-xs" : "text-sm"
@@ -367,20 +434,20 @@ export default function FlagshipHeroVariants({
                   isLaptopCompact ? "px-4 py-1.5 text-xs" : "px-5 py-2 text-sm"
                 )}
               >
-                搜索
+                {isEn ? "Search" : "搜索"}
               </button>
             </form>
             <Link
-              href="/products/all"
-              onMouseEnter={() => router.prefetch("/products/all")}
-              onClick={(e) => onNavigateClick(e, "/products/all")}
+              href={allProductsHref}
+              onMouseEnter={() => router.prefetch(allProductsHref)}
+              onClick={(e) => onNavigateClick(e, allProductsHref)}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#D96325] to-[#BC4715] font-bold text-white shadow-md transition hover:brightness-105",
                 isLaptopCompact ? "h-10 px-5 text-xs" : "h-12 px-6 text-sm",
                 styles.ctaShimmerBtn
               )}
             >
-              <span>全部商品</span>
+              <span>{isEn ? "All Products" : "全部商品"}</span>
               <ArrowRight className={cn(isLaptopCompact ? "h-3.5 w-3.5" : "h-4 w-4")} />
             </Link>
           </div>
@@ -410,6 +477,14 @@ export default function FlagshipHeroVariants({
             const opacity = abs === 0 ? 1 : abs === 1 ? 0.86 : abs === 2 && showOuterCoverflowPair ? 0.5 : 0;
             const zIndex = 30 - abs * 10;
 
+            const enCopy = isEn ? COVERFLOW_EN_COPY[item.id] : null;
+            const cardTabLabel = enCopy?.tabLabel ?? item.tabLabel;
+            const cardEyebrow = enCopy?.eyebrow ?? item.eyebrow;
+            const cardTitle = enCopy?.title ?? item.title;
+            const cardSubtitle = enCopy?.subtitle ?? item.subtitle;
+            const cardCta = enCopy?.cta ?? item.cta;
+            const cardHref = localizeStorefrontHref(item.href, locale);
+
             const selectSideCard = () => {
               if (diff !== 0) {
                 setCoverUserInteracted(true);
@@ -424,7 +499,7 @@ export default function FlagshipHeroVariants({
                 data-active={diff === 0 ? "true" : "false"}
                 role={diff !== 0 && visible ? "button" : undefined}
                 tabIndex={diff !== 0 && visible ? 0 : -1}
-                aria-label={diff !== 0 && visible ? `切换到${item.tabLabel}：${item.title}` : undefined}
+                aria-label={diff !== 0 && visible ? (isEn ? `Switch to ${cardTabLabel}: ${cardTitle}` : `切换到${cardTabLabel}：${cardTitle}`) : undefined}
                 onClick={selectSideCard}
                 onKeyDown={(event) => {
                   if (diff !== 0 && (event.key === "Enter" || event.key === " ")) {
@@ -449,7 +524,7 @@ export default function FlagshipHeroVariants({
                 <div className="flex items-center justify-between gap-3">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FAF0E4] px-3 py-1 text-[11px] font-bold text-[#9A4B24]">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#D96325]" />
-                    <span>{item.eyebrow}</span>
+                    <span>{cardEyebrow}</span>
                   </span>
                   <span className="font-mono text-[11px] font-bold text-[#9A7A62]">
                     {String(idx + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}
@@ -510,8 +585,8 @@ export default function FlagshipHeroVariants({
                     </div>
                   )}
 
-                  <h2 className="mt-3.5 text-xl font-black tracking-tight text-[#17120E]">{item.title}</h2>
-                  <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#645345]">{item.subtitle}</p>
+                  <h2 className="mt-3.5 text-xl font-black tracking-tight text-[#17120E]">{cardTitle}</h2>
+                  <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#645345]">{cardSubtitle}</p>
                 </div>
 
                 <div className="flex items-center justify-between border-t border-[#8A5E3A]/10 pt-3">
@@ -522,12 +597,12 @@ export default function FlagshipHeroVariants({
                   </div>
                   {diff === 0 ? (
                     <Link
-                      href={item.href}
-                      onMouseEnter={() => router.prefetch(item.href)}
-                      onClick={(e) => onNavigateClick(e, item.href)}
+                      href={cardHref}
+                      onMouseEnter={() => router.prefetch(cardHref)}
+                      onClick={(e) => onNavigateClick(e, cardHref)}
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#C24D18]"
                     >
-                      <span>{item.cta}</span>
+                      <span>{cardCta}</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   ) : null}
@@ -565,7 +640,7 @@ export default function FlagshipHeroVariants({
                     : "text-[#6E5C4E] hover:text-[#17120E]"
                 )}
               >
-                {item.tabLabel}
+                {isEn ? COVERFLOW_EN_COPY[item.id]?.tabLabel ?? item.tabLabel : item.tabLabel}
               </button>
             ))}
           </div>

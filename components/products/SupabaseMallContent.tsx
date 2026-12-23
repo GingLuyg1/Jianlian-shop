@@ -97,6 +97,7 @@ const iconMap = {
 };
 
 export type SupabaseMallContentProps = PublicCatalogConfig & {
+  locale?: "zh-CN" | "en";
   queryParam?: string;
   routeBasePath?: string;
   countRouteKey?: string;
@@ -109,6 +110,7 @@ export type SupabaseMallContentProps = PublicCatalogConfig & {
   initialSelectedCategorySlug?: string;
   initialQueryParamValue?: string;
   defaultHeadingOverride?: string;
+  filteredHeadingOverride?: string;
   defaultIntroText?: string;
   bottomSeoNode?: ReactNode;
 };
@@ -239,6 +241,7 @@ export default function SupabaseMallContent(props: SupabaseMallContentProps) {
 }
 
 function SupabaseMallContentInner({
+  locale,
   fallbackCategories,
   fallbackTitle,
   primaryNames,
@@ -254,16 +257,23 @@ function SupabaseMallContentInner({
   initialSelectedCategorySlug,
   initialQueryParamValue,
   defaultHeadingOverride,
+  filteredHeadingOverride,
   defaultIntroText,
   bottomSeoNode,
 }: SupabaseMallContentProps) {
-  const effectiveRouteBasePath = routeBasePath || `/products/${productCategory}`;
-  const effectiveCountRouteKey = countRouteKey || productCategory;
   const pathname = usePathname();
+  const isEnLocale = locale === "en" || pathname === "/en" || Boolean(pathname?.startsWith("/en/"));
+  const localePrefix = isEnLocale ? "/en" : "";
+  const effectiveRouteBasePath = routeBasePath || `${localePrefix}/products/${productCategory}`;
+  const effectiveCountRouteKey = countRouteKey || productCategory;
   const router = useRouter();
   const pendingRoute = useSyncExternalStore(subscribeCatalogRoutePending, getCatalogRoutePending, getServerCatalogRoutePending);
   const routeTargetBase = pendingRoute?.target ? pendingRoute.target.split("?")[0] : "";
   const routePending = pendingRoute?.source === pathname && routeTargetBase !== pathname ? pendingRoute : null;
+  const [clientMounted, setClientMounted] = useState(false);
+  useEffect(() => {
+    setClientMounted(true);
+  }, []);
   const [routeSearch, setRouteSearch] = useState(() => {
     if (initialQueryParamValue) {
       const sp = new URLSearchParams();
@@ -395,6 +405,8 @@ function SupabaseMallContentInner({
   const initialHydration = initialHydrationRef.current;
   const hasInitialLoadedProducts = Boolean(initialHydration?.cachedPage || initialHydration?.seededFromSsr);
   const [activeCategory, setActiveCategory] = useState<DisplayCategory | null>(() => initialHydration?.selected ?? null);
+  const activeCategoryRef = useRef<DisplayCategory | null>(activeCategory);
+  activeCategoryRef.current = activeCategory;
   const [selectedCategoryId, setSelectedCategoryId] = useState(() => initialHydration?.selected.id ?? "");
   const [selectedSubcategory, setSelectedSubcategory] = useState(() => initialHydration?.subcategory ?? "");
   const [loadingCategoryId, setLoadingCategoryId] = useState("");
@@ -481,8 +493,9 @@ function SupabaseMallContentInner({
   const pendingSecondaryCategories = useMemo(() => {
     if (!routePending?.target || !effectiveCategoryRows) return null;
     const targetPath = routePending.target.split("?")[0];
-    const primary = findVisibleStorefrontPrimaryCategory(targetPath, effectiveCategoryRows);
-    return primary ? getChildCategories(effectiveCategoryRows, primary.id).map((category) => attachFallbackVisual(category, fallbackCategoriesByPath[targetPath] ?? [])) : null;
+    const normalizedTargetPath = targetPath.replace(/^\/en(?=\/|$)/, "") || "/";
+    const primary = findVisibleStorefrontPrimaryCategory(normalizedTargetPath, effectiveCategoryRows);
+    return primary ? getChildCategories(effectiveCategoryRows, primary.id).map((category) => attachFallbackVisual(category, fallbackCategoriesByPath[normalizedTargetPath] ?? [])) : null;
   }, [attachFallbackVisual, effectiveCategoryRows, routePending?.target]);
   // A verified route's first child is available during render, before any
   // route-commit effect or product request. Never derive this from stale UI.
@@ -492,8 +505,12 @@ function SupabaseMallContentInner({
     if (!primary) return null;
     const routeChoice = activeCategoryPool.find((category) => matchCategoryByRouteKey(category, routeCategoryKey));
     const currentChoice = activeCategoryPool.find((category) => category.id === activeCategory?.id);
-    return routeChoice ?? currentChoice ?? secondaryCategories[0] ?? attachFallbackVisual(primary);
-  }, [activeCategory?.id, activeCategoryPool, attachFallbackVisual, effectiveCategoryRows, config, routeCategoryKey, secondaryCategories]);
+    const initialChoice =
+      !routeCategoryKey && initialSelectedCategorySlug
+        ? activeCategoryPool.find((category) => matchCategoryByRouteKey(category, initialSelectedCategorySlug))
+        : undefined;
+    return routeChoice ?? currentChoice ?? initialChoice ?? secondaryCategories[0] ?? attachFallbackVisual(primary);
+  }, [activeCategory?.id, activeCategoryPool, attachFallbackVisual, effectiveCategoryRows, config, initialSelectedCategorySlug, routeCategoryKey, secondaryCategories]);
 
   const updateUrl = useCallback(
     (patch: Partial<FilterState> & { categorySlug?: string | null }) => {
@@ -558,6 +575,11 @@ function SupabaseMallContentInner({
     const rows = categorySnapshot.rows;
     if (!rows) {
       if (categorySnapshot.status === "error") {
+        // Keep already-rendered SSR categories & products intact on transient
+        // client refresh failure so crawlers and visitors never see a blank list.
+        if (initialCategories && initialCategories.length > 0) {
+          return;
+        }
         clearPublicProductCounts();
         setActiveCategory(null);
         setSelectedCategoryId("");
@@ -586,6 +608,12 @@ function SupabaseMallContentInner({
     const selected =
       activeCategoryPool.find((category) => matchCategoryByRouteKey(category, routeCategoryKey)) ??
       (routeCategoryKey === primary.slug || routeCategoryKey === primary.id ? attachFallbackVisual(primary) : null) ??
+      (!routeCategoryKey && initialSelectedCategorySlug
+        ? activeCategoryPool.find((category) => matchCategoryByRouteKey(category, initialSelectedCategorySlug)) ?? null
+        : null) ??
+      (!routeCategoryKey && activeCategoryRef.current
+        ? activeCategoryPool.find((category) => category.id === activeCategoryRef.current?.id) ?? null
+        : null) ??
       secondaryCategories[0] ??
       attachFallbackVisual(primary);
 
@@ -604,7 +632,7 @@ function SupabaseMallContentInner({
       }
       return selected.id;
     });
-  }, [activeCategoryPool, attachFallbackVisual, categorySnapshot.rows, categorySnapshot.status, config, routeCategoryKey, secondaryCategories]);
+  }, [activeCategoryPool, attachFallbackVisual, categorySnapshot.rows, categorySnapshot.status, config, initialCategories, initialSelectedCategorySlug, routeCategoryKey, secondaryCategories]);
 
   const effectiveSubcategory = useMemo(() => {
     if (selectedCategoryId && resolvedCategory?.id === selectedCategoryId) {
@@ -1104,9 +1132,11 @@ function SupabaseMallContentInner({
 
   return (
     <PublicLayout mobileViewportLocked contentClassName={cn(mallContentClassName, isMobile && "!px-1.5 !pt-2 !pb-1 !overflow-hidden")}>
-      <Suspense fallback={null}>
-        <CatalogSearchParamsSync onRouteSearchChange={setRouteSearch} />
-      </Suspense>
+      {clientMounted ? (
+        <Suspense fallback={null}>
+          <CatalogSearchParamsSync onRouteSearchChange={setRouteSearch} />
+        </Suspense>
+      ) : null}
       <CategoryContentBoundary hideSecondaryRail={hideSecondaryRail}>
         {!hideSecondaryRail ? (
           <CategoryPanel
@@ -1144,15 +1174,26 @@ function SupabaseMallContentInner({
         ) : null}
         <ProductPanel
           pageRoute={effectiveRouteBasePath}
+          localePrefix={localePrefix}
           activeCategory={resolvedCategory}
           fallbackHeading={fallbackTitle}
           headingOverride={
             defaultHeadingOverride &&
-            (!routeCategoryKey || /sim\s*卡服务/i.test(resolvedCategory?.name ?? ""))
+            (!routeCategoryKey ||
+              (productCategory === "sim-cards" && /sim\s*卡服务/i.test(resolvedCategory?.name ?? "")))
               ? defaultHeadingOverride
+              : filteredHeadingOverride &&
+                  routeCategoryKey &&
+                  initialQueryParamValue &&
+                  normalizeText(routeCategoryKey) === normalizeText(initialQueryParamValue)
+                ? filteredHeadingOverride
+                : undefined
+          }
+          introText={
+            defaultIntroText && !routeCategoryKey
+              ? defaultIntroText
               : undefined
           }
-          introText={defaultIntroText}
           bottomSeoNode={bottomSeoNode}
           selectedSubcategory={effectiveSubcategory}
           availableSubcategories={availableSubcategories}
@@ -1830,6 +1871,7 @@ function CategoryButton({
 
 function ProductPanel({
   pageRoute,
+  localePrefix = "",
   activeCategory,
   fallbackHeading = "",
   headingOverride,
@@ -1864,6 +1906,7 @@ function ProductPanel({
   activeModalProductId,
 }: {
   pageRoute: string;
+  localePrefix?: string;
   activeCategory: DisplayCategory | null;
   fallbackHeading?: string;
   headingOverride?: string;
@@ -1966,7 +2009,9 @@ function ProductPanel({
 
   const currentSortOption = sortOptions.find((o) => o.value === sortMode) ?? sortOptions[0];
 
-  const routeMatchesCategory = !routeCategoryKey || activeCategory?.slug === routeCategoryKey || activeCategory?.id === routeCategoryKey;
+  const routeMatchesCategory =
+    !routeCategoryKey ||
+    Boolean(activeCategory && matchCategoryByRouteKey(activeCategory, routeCategoryKey));
   const resultReady = !isLoading && !routePendingTarget && !!activeCategory &&
     selectedCategoryId === activeCategory.id && loadedCategoryId === activeCategory.id &&
     loadedProductKey === currentProductKey && routeMatchesCategory;
@@ -2248,6 +2293,7 @@ function ProductPanel({
                     <ProductRowCompact
                       product={product}
                       category={activeCategory}
+                      localePrefix={localePrefix}
                       currencySymbol={currencySymbol}
                       showStock={showStock}
                       hideSales={hideSales}
@@ -2315,7 +2361,7 @@ function safeNavigate(router: any, href: string, categoryId?: string) {
   }
 }
 
-function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: string; product: Product; showStock: boolean }) {
+function ProductRow({ currencySymbol, product, showStock, localePrefix = "" }: { currencySymbol: string; product: Product; showStock: boolean; localePrefix?: string }) {
   const router = useRouter();
   const stock = product.stock ?? 0;
   const imageSrc = resolveProductImageSrc(product.imageUrl, product);
@@ -2332,7 +2378,7 @@ function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: st
       : `${currencySymbol}${product.price.toFixed(2)}`;
 
   const publicTargetSlugOrId = toPublicProductSlug(product.slug) || product.id;
-  const productDetailHref = `/products/${encodeURIComponent(publicTargetSlugOrId)}`;
+  const productDetailHref = `${localePrefix}/products/${encodeURIComponent(publicTargetSlugOrId)}`;
 
   return (
     <a
@@ -2425,7 +2471,7 @@ function CatalogProductIcon({ product, category, isMobile, priority = false }: {
   );
 }
 
-function ProductRowCompact({ currencySymbol, product, category, showStock, hideSales = false, disabled, selected, isMobile = false, priority = false, onSelect, onOpenProduct }: { currencySymbol: string; product: Product; category: DisplayCategory | null; showStock: boolean; hideSales?: boolean; disabled: boolean; selected: boolean; isMobile?: boolean; priority?: boolean; onSelect: () => void; onOpenProduct?: (slugOrId: string, product?: Product) => void }) {
+function ProductRowCompact({ currencySymbol, product, category, showStock, hideSales = false, disabled, selected, isMobile = false, priority = false, localePrefix = "", onSelect, onOpenProduct }: { currencySymbol: string; product: Product; category: DisplayCategory | null; showStock: boolean; hideSales?: boolean; disabled: boolean; selected: boolean; isMobile?: boolean; priority?: boolean; localePrefix?: string; onSelect: () => void; onOpenProduct?: (slugOrId: string, product?: Product) => void }) {
   const router = useRouter();
   const stock = Number(product.stock ?? 0);
   const rawSales = Number(product.metadata?.salesCount ?? 0);
@@ -2466,7 +2512,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
   };
 
   const targetSlugOrId = toPublicProductSlug(product.slug) || product.id;
-  const productDetailHref = `/products/${encodeURIComponent(targetSlugOrId)}`;
+  const productDetailHref = `${localePrefix}/products/${encodeURIComponent(targetSlugOrId)}`;
 
   const handleCardClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (disabled) {

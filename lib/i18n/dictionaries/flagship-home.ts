@@ -1007,4 +1007,21 @@ export const FLAGSHIP_HOME_EN_MAP: Record<string, string> = {
   "7×24h 极速": "24/7 Instant",
   "人工随时协助": "Live Human Support",
   "全部分类": "All Categories",
+  "Apple / Google Play / Steam 礼品卡 · ChatGPT / Claude / Gemini AI 会员 · 国际 SIM 卡与话费 PIN · 多地区 Apple ID，支持即时自动发货与中文指引":
+    "Apple, Google Play & Steam Gift Cards · ChatGPT, Claude & Gemini AI Plans · Global SIMs & Top-Up PINs · Multi-Region Apple IDs — 24/7 Instant Auto-Delivery",
+  "礼品卡与充值卡：Apple / Google Play / Steam 官方卡密":
+    "Global Gift Cards: Apple, Google Play, Steam & Console PINs",
+  "涵盖美/日/港台 Apple Gift Card、Google Play、Steam、PlayStation、Xbox、Nintendo 与 Roblox 官方礼品卡 PIN 卡密，支付后自动发货并附中文兑换指引。":
+    "Official multi-region PIN codes for Apple Gift Card, Google Play, Steam, PlayStation, Xbox, Nintendo eShop, and Roblox with instant automated delivery.",
+  "AI 会员充值：ChatGPT / Claude / Gemini 代充与账号":
+    "AI Memberships: ChatGPT Plus, Claude Pro, Gemini & Cursor",
+  "覆盖 ChatGPT Plus、Claude Pro、Gemini Advanced、Midjourney 与 Cursor 等海外 AI 会员代充及独享账号，无需海外银行卡，附中文使用指引。":
+    "Private AI accounts and official subscription top-ups for ChatGPT Plus, Claude Pro, Gemini Advanced, Midjourney, and Cursor with guided onboarding.",
+  "数字与社媒账号：美区 Apple ID 与海外合规账号":
+    "Digital Accounts: US Apple ID, Overseas Email & Social Accounts",
+  "精选美区/日区/港区 Apple ID 及海外社媒、邮箱、开发与跨境电商合规数字账号，独立纯净，支付后自动发货并附中文指引。":
+    "Clean, dedicated US/JP/HK Apple IDs plus overseas email, social, developer, and cross-border digital accounts with instant automated delivery.",
+  "全部在售海外数字商品目录": "All Overseas Digital Products Catalog",
+  "一站式自动发货目录 · 覆盖官方礼品卡、AI 会员、国际 SIM 卡与话费 PIN、海外数字账号，有库存与预约发货置顶":
+    "One-stop automated delivery catalog covering official gift cards, AI memberships, international SIM & top-up PINs, and verified digital accounts.",
 };

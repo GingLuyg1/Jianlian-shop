@@ -29,6 +29,11 @@ import {
 import { HOME_PARTNER_PROMO_SLOTS } from "@/lib/home-showcase-projects";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
+import {
+  HOME_SEO_SUBTITLE_EN,
+  localizeStorefrontHref,
+  type CatalogSeoLocale,
+} from "@/lib/seo/catalog-seo-content";
 import { cn } from "@/lib/utils";
 import RegionFlagBadge from "@/components/ui/RegionFlagBadge";
 import styles from "./FlagshipHomeExperience.module.css";
@@ -53,6 +58,7 @@ export interface MobileHomeProductCard {
 }
 
 interface FlagshipMobileHomeProps {
+  locale?: CatalogSeoLocale;
   animatedTotalProducts: number;
   hasLiveCounts: boolean;
   counts: {
@@ -81,6 +87,7 @@ interface FlagshipMobileHomeProps {
 type MobileShelfTab = "sim" | "digital" | "ai" | "gift";
 
 export default function FlagshipMobileHome({
+  locale = "zh-CN",
   animatedTotalProducts,
   hasLiveCounts,
   counts,
@@ -94,6 +101,9 @@ export default function FlagshipMobileHome({
   mobileSecondaryItems,
   onNavigateClick,
 }: FlagshipMobileHomeProps) {
+  const isEn = locale === "en";
+  const allProductsHref = localizeStorefrontHref("/products/all", locale);
+  const homePath = isEn ? "/en" : "/";
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [shelfTab, setShelfTab] = useState<MobileShelfTab>("sim");
@@ -102,7 +112,7 @@ export default function FlagshipMobileHome({
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = searchQuery.trim();
-    const targetHref = q ? `/products/all?keyword=${encodeURIComponent(q)}` : "/products/all";
+    const targetHref = q ? `${allProductsHref}?keyword=${encodeURIComponent(q)}` : allProductsHref;
     const synthetic = {
       button: 0,
       altKey: false,
@@ -113,7 +123,7 @@ export default function FlagshipMobileHome({
     };
     const handled = startStorefrontPageExit(
       synthetic,
-      "/",
+      homePath,
       targetHref,
       () => router.push(targetHref),
       () => router.prefetch(targetHref)
@@ -129,35 +139,35 @@ export default function FlagshipMobileHome({
         title: "数字 / 社媒账号",
         spec: "美 · 日 · 港 · 台多区",
         metric: counts.digital ? `${counts.digital} 款` : "50+ 专区",
-        href: "/products/digital-accounts",
+        href: localizeStorefrontHref("/products/digital-accounts", locale),
         icons: ["/assets/apple-id-icon.jpg", "/assets/digital-gmail.svg", "/assets/digital-telegram.svg"],
       },
       {
         title: "国际 SIM 卡",
         spec: "海外原生实体号段",
         metric: counts.sim ? `${counts.sim} 款` : "多国原号",
-        href: "/products/sim-cards",
+        href: localizeStorefrontHref("/products/sim-cards", locale),
         icons: ["/assets/giffgaff-icon.svg", "/assets/ultra-mobile-icon.svg", "/assets/one-nz-card.png"],
       },
       {
         title: "AI 会员充值",
         spec: "独享成品 · 官方直充",
         metric: counts.ai ? `${counts.ai} 款` : "主流 AI",
-        href: "/products/ai-membership",
+        href: localizeStorefrontHref("/products/ai-membership", locale),
         icons: ["/assets/ai-chatgpt-icon.jpg", "/assets/ai-gemini-icon.jpg", "/assets/ai-claude-icon.jpg"],
       },
       {
         title: "礼品卡 / 充值卡",
         spec: "多区官方储值卡密",
         metric: counts.gift ? `${counts.gift} 款` : "多面额",
-        href: "/products/gift-cards",
+        href: localizeStorefrontHref("/products/gift-cards", locale),
         icons: ["/assets/apple-gift-card-icon.jpg", "/assets/digital-steam.png", "/assets/giftcard-playstation.svg"],
       },
       {
         title: "API 接码",
         spec: "标准 JSON 开放接口",
         metric: "REST v1",
-        href: "/api-otp",
+        href: localizeStorefrontHref("/api-otp", locale),
         icons: [],
         badgeIcon: Zap,
       },
@@ -165,12 +175,12 @@ export default function FlagshipMobileHome({
         title: "全球接码",
         spec: "云端多国临时号码",
         metric: "180+ 国",
-        href: "/temp-phone",
+        href: localizeStorefrontHref("/temp-phone", locale),
         icons: [],
         badgeIcon: Radio,
       },
     ],
-    [counts.ai, counts.digital, counts.gift, counts.sim]
+    [counts.ai, counts.digital, counts.gift, counts.sim, locale]
   );
 
   const activeShelfItems = useMemo(() => {
@@ -180,14 +190,16 @@ export default function FlagshipMobileHome({
     return giftItems;
   }, [aiItems, digitalItems, giftItems, shelfTab, simItems]);
 
-  const activeShelfHref =
+  const activeShelfHref = localizeStorefrontHref(
     shelfTab === "sim"
       ? "/products/sim-cards"
       : shelfTab === "digital"
         ? "/products/digital-accounts"
         : shelfTab === "ai"
           ? "/products/ai-membership"
-          : "/products/gift-cards";
+          : "/products/gift-cards",
+    locale
+  );
 
   return (
     <div
@@ -207,11 +219,15 @@ export default function FlagshipMobileHome({
 
         <div>
           <h1 className="text-[30px] font-black leading-[1.1] tracking-[-0.04em] text-[#17120E]">
-            全球数字商品，
-            <span className={cn("mt-0.5 block", styles.heroGradientText)}>一搜即得。</span>
+            {isEn ? "Global Digital Goods," : "全球数字商品，"}
+            <span className={cn("mt-0.5 block", styles.heroGradientText)}>
+              {isEn ? "Instant Delivery." : "一搜即得。"}
+            </span>
           </h1>
           <p className="mt-2 text-[13px] leading-6 text-[#645345]">
-            多地区 Apple ID、主流 AI 会员、海外原生实体 SIM 与官方礼品卡，支持支付宝、微信与 USDT。
+            {isEn
+              ? HOME_SEO_SUBTITLE_EN
+              : "多地区 Apple ID、主流 AI 会员、海外原生实体 SIM 与官方礼品卡，支持支付宝、微信与 USDT。"}
           </p>
         </div>
 
@@ -226,25 +242,25 @@ export default function FlagshipMobileHome({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜 Apple ID、ChatGPT、Giffgaff..."
+            placeholder={isEn ? "Search Apple ID, ChatGPT, Giffgaff..." : "搜 Apple ID、ChatGPT、Giffgaff..."}
             className="min-w-0 flex-1 bg-transparent text-[13px] font-medium text-[#17120E] placeholder:text-[#9A8472] focus:outline-none"
           />
           <button
             type="submit"
             className="shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#D96325] to-[#BC4715] px-3.5 py-2 text-xs font-bold text-white shadow-sm active:scale-95"
           >
-            搜索
+            {isEn ? "Search" : "搜索"}
           </button>
         </form>
 
         {/* 横向滑动热门直达词 */}
         <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {[
-            { label: "美区 Apple ID", href: "/products/digital-accounts?category=apple-id" },
-            { label: "ChatGPT Plus", href: "/products/ai-membership" },
-            { label: "Giffgaff 英国", href: "/products/sim-cards?country=uk" },
-            { label: "Apple 礼品卡", href: "/products/gift-cards" },
-            { label: "全球接码", href: "/temp-phone" },
+            { label: isEn ? "US Apple ID" : "美区 Apple ID", href: localizeStorefrontHref("/products/digital-accounts?category=apple-id", locale) },
+            { label: "ChatGPT Plus", href: localizeStorefrontHref("/products/ai-membership", locale) },
+            { label: isEn ? "UK Giffgaff" : "Giffgaff 英国", href: localizeStorefrontHref("/products/sim-cards?country=uk", locale) },
+            { label: isEn ? "Apple Gift Card" : "Apple 礼品卡", href: localizeStorefrontHref("/products/gift-cards", locale) },
+            { label: isEn ? "Global SMS" : "全球接码", href: localizeStorefrontHref("/temp-phone", locale) },
           ].map((chip) => (
             <Link
               key={chip.label}
@@ -260,11 +276,11 @@ export default function FlagshipMobileHome({
         {/* 主次转化按钮 */}
         <div className="flex items-center gap-2.5 pt-0.5">
           <Link
-            href="/products/all"
-            onClick={(e) => onNavigateClick(e, "/products/all")}
+            href={allProductsHref}
+            onClick={(e) => onNavigateClick(e, allProductsHref)}
             className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#D96325] to-[#BC4715] px-4 text-[13px] font-bold text-white shadow-[0_14px_28px_-14px_rgba(188,71,21,0.7)] active:scale-[0.98]"
           >
-            <span>浏览全部商品</span>
+            <span>{isEn ? "Browse All Products" : "浏览全部商品"}</span>
             <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
@@ -286,8 +302,8 @@ export default function FlagshipMobileHome({
         <div className="flex items-center justify-between px-1">
           <h2 className="text-base font-black tracking-tight text-[#17120E]">全站 6 大专区</h2>
           <Link
-            href="/products/all"
-            onClick={(e) => onNavigateClick(e, "/products/all")}
+            href={allProductsHref}
+            onClick={(e) => onNavigateClick(e, allProductsHref)}
             className="inline-flex items-center gap-0.5 text-xs font-bold text-[#C24D18]"
           >
             <span>全部目录</span>
@@ -383,11 +399,13 @@ export default function FlagshipMobileHome({
             styles.syncDetailEnter
           )}
         >
-          {activeShelfItems.slice(0, 6).map((item) => (
+          {activeShelfItems.slice(0, 6).map((item) => {
+            const localizedItemHref = localizeStorefrontHref(item.href, locale);
+            return (
             <Link
               key={item.id}
-              href={item.href}
-              onClick={(e) => onNavigateClick(e, item.href)}
+              href={localizedItemHref}
+              onClick={(e) => onNavigateClick(e, localizedItemHref)}
               className={cn(
                 "flex w-[252px] shrink-0 snap-start flex-col justify-between rounded-[24px] p-4 active:scale-[0.98]",
                 styles.porcelainCard
@@ -414,7 +432,8 @@ export default function FlagshipMobileHome({
                 </span>
               </div>
             </Link>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -478,8 +497,8 @@ export default function FlagshipMobileHome({
               </div>
             </div>
             <Link
-              href="/temp-phone"
-              onClick={(e) => onNavigateClick(e, "/temp-phone")}
+              href={localizeStorefrontHref("/temp-phone", locale)}
+              onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/temp-phone", locale))}
               className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#1C1917] text-xs font-bold text-white"
             >
               <span>打开全球网页接码</span>
@@ -498,15 +517,15 @@ export default function FlagshipMobileHome({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Link
-                href="/api-otp"
-                onClick={(e) => onNavigateClick(e, "/api-otp")}
+                href={localizeStorefrontHref("/api-otp", locale)}
+                onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/api-otp", locale))}
                 className="flex h-10 items-center justify-center rounded-xl bg-[#1C1917] text-xs font-bold text-white"
               >
                 进入 API 接码
               </Link>
               <Link
-                href="/api-docs"
-                onClick={(e) => onNavigateClick(e, "/api-docs")}
+                href={localizeStorefrontHref("/api-docs", locale)}
+                onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/api-docs", locale))}
                 className="flex h-10 items-center justify-center rounded-xl border border-[#E6D8C8] bg-white text-xs font-bold text-[#241B15]"
               >
                 接口文档
@@ -577,8 +596,8 @@ export default function FlagshipMobileHome({
           </Link>
 
           <Link
-            href="/products/account-recharge"
-            onClick={(e) => onNavigateClick(e, "/products/account-recharge")}
+            href={localizeStorefrontHref("/products/account-recharge", locale)}
+            onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/products/account-recharge", locale))}
             className={cn("flex w-[240px] shrink-0 snap-start flex-col justify-between rounded-[24px] p-4", styles.porcelainCard)}
           >
             <div>
@@ -593,8 +612,8 @@ export default function FlagshipMobileHome({
           </Link>
 
           <Link
-            href="/api-docs"
-            onClick={(e) => onNavigateClick(e, "/api-docs")}
+            href={localizeStorefrontHref("/api-docs", locale)}
+            onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/api-docs", locale))}
             className={cn("flex w-[240px] shrink-0 snap-start flex-col justify-between rounded-[24px] p-4 text-white", styles.graphiteCleanSurface)}
           >
             <div>
@@ -612,7 +631,7 @@ export default function FlagshipMobileHome({
         {/* 快捷服务双列入口 */}
         <div className="grid grid-cols-2 gap-2">
           {[
-            { label: "使用指南", href: "/tutorials", icon: BookOpen },
+            { label: "使用指南", href: localizeStorefrontHref("/tutorials", locale), icon: BookOpen },
             { label: "订单追踪", href: "/account/orders", icon: ClipboardList },
           ].map((entry) => {
             const Icon = entry.icon;

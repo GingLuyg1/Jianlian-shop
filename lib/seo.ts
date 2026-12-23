@@ -42,9 +42,9 @@ import {
 export const SITE_URL = "https://www.jianlian.shop";
 export const SITE_NAME = "Jianlian Shop";
 export const SITE_DESCRIPTION =
-  "轻松连接全球数字生活。Jianlian Shop 为您提供 AI 会员、精选数字账号与全球礼品卡服务，让每一次数字探索都简单、即时。";
+  "Jianlian Shop 海外数字商品与跨境服务平台，提供 Apple Gift Card、Google Play 礼品卡、Steam 充值卡、ChatGPT/Claude/Gemini AI 会员、国际 SIM 卡与海外话费 PIN、多地区 Apple ID，7×24h 自动发货并附中文指引。";
 export const SITE_DESCRIPTION_EN =
-  "Instant global digital goods store. Buy AI memberships (ChatGPT, Gemini, Claude), verified Apple IDs, global gift cards, and international SIM/eSIM cards with USDT, Alipay, or WeChat Pay.";
+  "Shop Apple, Google Play & Steam gift cards, ChatGPT/Claude/Gemini AI plans, international SIM cards & top-up PINs, and Apple IDs with 24/7 auto-delivery.";
 export const DEFAULT_OG_IMAGE = "/assets/og-cover-v2.png";
 export const DEFAULT_OG_IMAGE_EN = "/assets/og-cover-en-v2.png";
 const LEGACY_DEFAULT_OG_IMAGE = "/assets/og-cover.png";
