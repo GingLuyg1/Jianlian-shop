@@ -3,6 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import {
+  isHiddenCatalogCarrierProduct,
+  isHiddenCatalogCarrierSlug,
+} from "../../lib/seo/hidden-carrier-guard.mjs";
+
 const root = process.cwd();
 const read = (relPath) => fs.readFileSync(path.join(root, relPath), "utf8");
 
@@ -172,4 +177,77 @@ test("[Audit-10] Full-site inspection fixes: api-docs mobile wrap, tickets anon 
   assert.match(seo, /getSupabasePublicAnonClient/);
   assert.doesNotMatch(seo, /getSupabaseServerClient/);
   assert.match(seo, /isMetadataColumnOrPrivilegeError/);
+});
+
+test("[Audit-11] Review fixes: hidden carrier slug/product guard (incl. metadata=undefined), mobile sort ml-auto, /faq query allowlist & length cap, and legacy og:image v2 fallback", () => {
+  // P1-1 Runtime behavior tests: slug blacklist & internal-* prefix
+  for (const blockedSlug of [
+    "temp-phone-5sim-service",
+    "global-sms-verification",
+    "api-otp-gmail-service",
+    "api-otp-service",
+    "account-recharge",
+    "balance-recharge",
+    "internal-test",
+    "  INTERNAL-Billing-Probe  ",
+    "Temp-Phone-5Sim-Service",
+    encodeURIComponent("temp-phone-5sim-service"),
+  ]) {
+    assert.equal(
+      isHiddenCatalogCarrierSlug(blockedSlug),
+      true,
+      `Expected carrier slug "${blockedSlug}" to be blocked`
+    );
+    assert.equal(
+      isHiddenCatalogCarrierProduct({ slug: blockedSlug, metadata: undefined }),
+      true,
+      `Expected degraded product without metadata for "${blockedSlug}" to be blocked`
+    );
+  }
+
+  // Metadata flags still block non-blacklisted slugs when metadata is present
+  assert.equal(
+    isHiddenCatalogCarrierProduct({ slug: "custom-carrier", metadata: { hidden_from_standard_catalog: true } }),
+    true
+  );
+  assert.equal(
+    isHiddenCatalogCarrierProduct({ slug: "custom-temp", metadata: { temp_phone_catalog: true } }),
+    true
+  );
+  assert.equal(
+    isHiddenCatalogCarrierProduct({ slug: "custom-otp", metadata: { api_otp_catalog: true } }),
+    true
+  );
+
+  // Regular storefront products remain allowed even when metadata is undefined
+  for (const regularSlug of ["giffgaff-sim-blank", "chatgpt-plus", "dig-apple-id-us", "sim-002"]) {
+    assert.equal(isHiddenCatalogCarrierSlug(regularSlug), false);
+    assert.equal(isHiddenCatalogCarrierProduct({ slug: regularSlug, metadata: undefined }), false);
+  }
+
+  // P1-1 Source contract wiring across lib/seo.ts, catalog-page-helpers.ts & ProductSeoShell.tsx
+  const seo = read("lib/seo.ts");
+  const helpers = read("lib/seo/catalog-page-helpers.ts");
+  const seoShell = read("components/products/ProductSeoShell.tsx");
+  assert.match(seo, /export \{ isHiddenCatalogCarrierProduct, isHiddenCatalogCarrierSlug \}/);
+  assert.match(helpers, /isHiddenCatalogCarrierSlug\(rawIdentifier\)/);
+  assert.match(helpers, /isHiddenCatalogCarrierSlug\(toPublicProductSlug\(rawIdentifier\)\)/);
+  assert.match(helpers, /if \(isHiddenCatalogCarrierProduct\(product\)\)/);
+  assert.match(seoShell, /isHiddenCatalogCarrierProduct/);
+
+  // P1-2 Mobile sort wrapper keeps ml-auto so right-0 w-52 never clips left on 360px/390px narrow screens
+  const mall = read("components/products/SupabaseMallContent.tsx");
+  assert.match(mall, /className=\{cn\("relative z-30 shrink-0", isMobile && "ml-auto"\)\}/);
+
+  // P2-1 /faq 307 redirect strictly filters LEGACY_TICKET_QUERY_KEYS allowlist and caps value length at 200
+  const faqPage = read("app/faq/page.tsx");
+  assert.match(faqPage, /const MAX_LEGACY_QUERY_VALUE_LENGTH = 200;/);
+  assert.match(faqPage, /for \(const key of LEGACY_TICKET_QUERY_KEYS\)/);
+  assert.match(faqPage, /\.slice\(0, MAX_LEGACY_QUERY_VALUE_LENGTH\)/);
+  assert.doesNotMatch(faqPage, /Object\.entries\(params/);
+
+  // P2-2 Legacy logo path mapped to v2 in og:image helpers
+  assert.match(helpers, /product\.image_url\?\.trim\(\) === "\/assets\/jianlian-brand-logo\.png"/);
+  assert.match(helpers, /"\/assets\/jianlian-brand-logo-v2\.png"/);
+  assert.match(seo, /trimmedImage === "\/assets\/jianlian-brand-logo\.png"/);
 });

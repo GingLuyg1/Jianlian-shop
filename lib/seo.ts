@@ -38,6 +38,12 @@ import {
   toPublicMerchantSku,
   toPublicProductSlug,
 } from "@/lib/products/public-slug.mjs";
+import {
+  isHiddenCatalogCarrierProduct,
+  isHiddenCatalogCarrierSlug,
+} from "@/lib/seo/hidden-carrier-guard.mjs";
+
+export { isHiddenCatalogCarrierProduct, isHiddenCatalogCarrierSlug };
 
 export const SITE_URL = "https://www.jianlian.shop";
 export const SITE_NAME = "Jianlian Shop";
@@ -150,11 +156,13 @@ export function buildPageMetadata(input: {
     trimmedImage === DEFAULT_OG_IMAGE_EN ||
     trimmedImage === LEGACY_DEFAULT_OG_IMAGE
       ? defaultOgForLocale
-      : isSvgImageUrl(trimmedImage)
-        ? resolveSeoRasterImageForSvg(trimmedImage) ?? defaultOgForLocale
-        : /^data:/i.test(trimmedImage)
-          ? defaultOgForLocale
-          : trimmedImage;
+      : trimmedImage === "/assets/jianlian-brand-logo.png"
+        ? "/assets/jianlian-brand-logo-v2.png"
+        : isSvgImageUrl(trimmedImage)
+          ? resolveSeoRasterImageForSvg(trimmedImage) ?? defaultOgForLocale
+          : /^data:/i.test(trimmedImage)
+            ? defaultOgForLocale
+            : trimmedImage;
   const isDefaultOg =
     resolvedImagePath === DEFAULT_OG_IMAGE || resolvedImagePath === DEFAULT_OG_IMAGE_EN;
   const image = absoluteUrl(resolvedImagePath);
@@ -403,14 +411,6 @@ export type SeoProductSitemapEntry = {
 /**
  * 分页拉取全部在售商品用于 sitemap.xml（突破 Supabase PostgREST 单次 1000 行上限）。
  */
-function isHiddenCatalogCarrierProduct(row: {
-  slug?: string | null;
-  metadata?: Record<string, unknown> | null;
-}): boolean {
-  if (row.slug === "api-otp-gmail-service") return true;
-  return Boolean(row.metadata && typeof row.metadata === "object" && row.metadata.hidden_from_standard_catalog === true);
-}
-
 function isPreorderProductMetadata(metadata: Record<string, unknown> | null | undefined): boolean {
   if (!metadata || typeof metadata !== "object") return false;
   return Boolean(
@@ -573,7 +573,9 @@ export const findCanonicalActiveReplacementProduct = cache(
         }
       }
 
-      const visibleCandidates = filterEffectivelyVisibleProducts(candidates, categories, ["active"]);
+      const visibleCandidates = filterEffectivelyVisibleProducts(candidates, categories, ["active"]).filter(
+        (candidate) => !isHiddenCatalogCarrierProduct(candidate)
+      );
 
       return pickCanonicalActiveReplacement(
         {

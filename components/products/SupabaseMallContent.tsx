@@ -2147,7 +2147,7 @@ function ProductPanel({
               <span>仅看有货</span>
             </label>
 
-            <div ref={sortDropdownRef} className="relative z-30 shrink-0">
+            <div ref={sortDropdownRef} className={cn("relative z-30 shrink-0", isMobile && "ml-auto")}>
               <button
                 type="button"
                 aria-haspopup="listbox"

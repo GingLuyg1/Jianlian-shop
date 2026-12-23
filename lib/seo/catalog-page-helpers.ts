@@ -5,6 +5,8 @@ import type { Metadata } from "next";
 import {
   buildPageMetadata,
   getSeoProduct,
+  isHiddenCatalogCarrierProduct,
+  isHiddenCatalogCarrierSlug,
   listSeoCategories,
   SITE_NAME,
 } from "@/lib/seo";
@@ -43,6 +45,12 @@ export async function buildModalProductOverrideMetadata(
 ): Promise<Metadata | null> {
   const rawIdentifier = String(modalProductParam ?? "").trim();
   if (!rawIdentifier) return null;
+  if (
+    isHiddenCatalogCarrierSlug(rawIdentifier) ||
+    isHiddenCatalogCarrierSlug(toPublicProductSlug(rawIdentifier))
+  ) {
+    return null;
+  }
 
   const [product, categories, rateInfo] = await Promise.all([
     getSeoProduct(rawIdentifier).catch(() => null),
@@ -52,10 +60,7 @@ export async function buildModalProductOverrideMetadata(
 
   if (!product) return null;
   if (product.status !== "active" && product.status !== "sold_out") return null;
-  if (
-    product.slug === "api-otp-gmail-service" ||
-    (product.metadata && product.metadata.hidden_from_standard_catalog === true)
-  ) {
+  if (isHiddenCatalogCarrierProduct(product)) {
     return null;
   }
 
@@ -81,6 +86,11 @@ export async function buildModalProductOverrideMetadata(
     categoryPath = chain.join(" / ");
   }
 
+  const ogImage =
+    product.image_url?.trim() === "/assets/jianlian-brand-logo.png"
+      ? "/assets/jianlian-brand-logo-v2.png"
+      : product.image_url;
+
   if (locale === "en") {
     return buildPageMetadata({
       title: buildEnglishProductSeoTitle(product.name, isSoldOut, product.delivery_type, product.metadata),
@@ -95,7 +105,7 @@ export async function buildModalProductOverrideMetadata(
         usdtRate,
       }),
       path: enPath,
-      image: product.image_url,
+      image: ogImage,
       locale: "en",
       alternatePaths: { zhPath, enPath },
       noIndex: isSoldOut,
@@ -118,7 +128,7 @@ export async function buildModalProductOverrideMetadata(
     title,
     description: enrichedDesc,
     path: zhPath,
-    image: product.image_url,
+    image: ogImage,
     locale: "zh-CN",
     alternatePaths: { zhPath, enPath },
     noIndex: isSoldOut,

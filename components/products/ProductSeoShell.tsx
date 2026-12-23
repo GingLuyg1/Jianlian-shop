@@ -6,6 +6,7 @@ import {
   buildPageMetadata,
   findCanonicalActiveReplacementProduct,
   getSeoProduct,
+  isHiddenCatalogCarrierProduct,
   listSeoCategories,
   productBreadcrumbJsonLd,
   productJsonLd,
@@ -120,20 +121,25 @@ export function isIndexableProduct(status: string) {
   return status === "active" || status === "sold_out";
 }
 
-function isHiddenCatalogCarrierProduct(product: SeoProduct | null | undefined): boolean {
-  if (!product) return false;
-  if (product.slug === "api-otp-gmail-service") return true;
-  return Boolean(product.metadata && product.metadata.hidden_from_standard_catalog === true);
-}
-
 function resolveHiddenCatalogProductRedirect(product: SeoProduct, locale: SeoLocale): string | null {
   const prefix = locale === "en" ? "/en" : "";
-  const slug = String(product.slug ?? "").toLowerCase();
-  if (product.metadata?.api_otp_catalog === true || slug === "api-otp-gmail-service") {
+  const slug = String(product.slug ?? "").trim().toLowerCase();
+  if (
+    product.metadata?.api_otp_catalog === true ||
+    slug === "api-otp-gmail-service" ||
+    slug === "api-otp-service"
+  ) {
     return `${prefix}/api-otp`;
   }
-  if (product.metadata?.temp_phone_catalog === true || slug.includes("temp-phone")) {
+  if (
+    product.metadata?.temp_phone_catalog === true ||
+    slug.includes("temp-phone") ||
+    slug === "global-sms-verification"
+  ) {
     return `${prefix}/temp-phone`;
+  }
+  if (slug === "account-recharge" || slug === "balance-recharge") {
+    return `${prefix}/products/account-recharge`;
   }
   return null;
 }
