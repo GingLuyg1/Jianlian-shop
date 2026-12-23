@@ -15,6 +15,7 @@ import {
   buildEffectiveCategoryVisibility,
   isProductEffectivelyVisible,
 } from "@/lib/catalog/effective-category-visibility.mjs";
+import { isHiddenCatalogCarrierProduct } from "@/lib/seo/catalog-ssr";
 import {
   BITREFILL_MAX_ORDER_QUANTITY,
   isBitrefillMetadata,
@@ -38,27 +39,70 @@ const VISIBLE_PRODUCT_STATUSES = ["active", "sold_out"];
 
 // Short-TTL in-memory caches ONLY for non-transactional display metadata (sales count & category visibility).
 // Product price, stock, status, and SKUs are ALWAYS read fresh from Postgres.
-const SALES_COUNT_TTL_MS = 60_000;
-const SALES_COUNT_CACHE = new Map<string, { paidQty: number; savedAt: number }>();
+const SALES_COUNT_TTL_MS = 300_000;
+const SALES_COUNT_PAGE_SIZE = 1000;
+const SALES_COUNT_MAX_ROWS = 20_000;
+const SALES_COUNT_CACHE = new Map<string, { paidQty: number; truncated: boolean; savedAt: number }>();
 const CATEGORY_VISIBILITY_TTL_MS = 30_000;
 let cachedCategoryVisibility: { map: Map<string, boolean>; savedAt: number } | null = null;
 
-function getCachedPaidQty(productId: string, now = Date.now()): number | null {
+function getCachedPaidQty(productId: string, now = Date.now()): { paidQty: number; truncated: boolean } | null {
   const hit = SALES_COUNT_CACHE.get(productId);
   if (!hit) return null;
   if (now - hit.savedAt > SALES_COUNT_TTL_MS) {
     SALES_COUNT_CACHE.delete(productId);
     return null;
   }
-  return hit.paidQty;
+  return { paidQty: hit.paidQty, truncated: hit.truncated };
 }
 
-function setCachedPaidQty(productId: string, paidQty: number, now = Date.now()) {
+function setCachedPaidQty(productId: string, paidQty: number, truncated = false, now = Date.now()) {
   if (SALES_COUNT_CACHE.size >= 500) {
     const oldest = SALES_COUNT_CACHE.keys().next().value;
     if (oldest) SALES_COUNT_CACHE.delete(oldest);
   }
-  SALES_COUNT_CACHE.set(productId, { paidQty, savedAt: now });
+  SALES_COUNT_CACHE.set(productId, { paidQty, truncated, savedAt: now });
+}
+
+async function computePaidProductSalesQty(
+  service: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>,
+  productId: string
+): Promise<{ paidQty: number; truncated: boolean }> {
+  let totalQty = 0;
+  let fetchedRows = 0;
+  let truncated = false;
+
+  for (let offset = 0; offset < SALES_COUNT_MAX_ROWS; offset += SALES_COUNT_PAGE_SIZE) {
+    const { data, count, error } = await service
+      .from("order_items")
+      .select("quantity,orders!inner(payment_status,refund_status)", {
+        count: offset === 0 ? "exact" : undefined,
+      })
+      .eq("product_id", productId)
+      .eq("orders.payment_status", "paid")
+      .eq("orders.refund_status", "none")
+      .order("id", { ascending: true })
+      .range(offset, offset + SALES_COUNT_PAGE_SIZE - 1);
+
+    if (error || !Array.isArray(data)) break;
+    for (const r of data) {
+      const q = Number((r as { quantity?: unknown }).quantity ?? 0);
+      if (Number.isSafeInteger(q) && q > 0) totalQty += q;
+    }
+    fetchedRows += data.length;
+    if (typeof count === "number" && count > SALES_COUNT_MAX_ROWS) {
+      truncated = true;
+    }
+    if (data.length < SALES_COUNT_PAGE_SIZE) {
+      break;
+    }
+    if (fetchedRows >= SALES_COUNT_MAX_ROWS) {
+      truncated = true;
+      break;
+    }
+  }
+
+  return { paidQty: totalQty, truncated };
 }
 
 type ProductDetailRow = Record<string, unknown>;
@@ -217,9 +261,33 @@ export async function GET(
     }
 
     const rawDbProductSlug = String((productData as Record<string, unknown>).slug ?? "");
+    // Filter internal carrier slugs (e.g. api-otp-gmail-service, temp-phone-5sim-service) before exposing product data.
+    if (isHiddenCatalogCarrierProduct({ slug: rawDbProductSlug })) {
+      return jsonError(404, "PRODUCT_NOT_FOUND", "商品不存在", requestId);
+    }
+
     const product = normalizePublicProduct(productData as Record<string, unknown>);
     product.slug = toPublicProductSlug(rawDbProductSlug) || product.id;
     const service = getSupabaseServiceRoleClient();
+
+    // Load product metadata early so hidden_from_standard_catalog carriers return 404 before SKU/enrichment exposure.
+    let productMetaRow: { metadata?: unknown } | null = null;
+    if (service) {
+      const metaRes = await service
+        .from("products")
+        .select("metadata")
+        .eq("id", product.id)
+        .maybeSingle()
+        .then(
+          (res) => res.data,
+          () => null
+        );
+      productMetaRow = (metaRes as { metadata?: unknown } | null) ?? null;
+      if (isHiddenCatalogCarrierProduct({ slug: rawDbProductSlug, metadata: productMetaRow?.metadata })) {
+        return jsonError(404, "PRODUCT_NOT_FOUND", "商品不存在", requestId);
+      }
+    }
+
     const skuReadPromise = supabase
       .from("product_skus")
       .select(SKU_SELECT)
@@ -228,24 +296,16 @@ export async function GET(
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });
 
-    const cachedPaidQty = getCachedPaidQty(product.id);
+    const cachedSales = getCachedPaidQty(product.id);
     const enrichmentPromise = service
       ? Promise.all([
-          cachedPaidQty !== null
-            ? Promise.resolve({ data: null, cachedPaidQty })
-            : service
-                .from("order_items")
-                .select("quantity,orders!inner(payment_status,refund_status)")
-                .eq("product_id", product.id)
-                .eq("orders.payment_status", "paid")
-                .eq("orders.refund_status", "none")
-                .limit(5000)
-                .then((res) => ({ data: res.data, cachedPaidQty: null as number | null })),
-          service
-            .from("products")
-            .select("metadata")
-            .eq("id", product.id)
-            .maybeSingle(),
+          cachedSales !== null
+            ? Promise.resolve(cachedSales)
+            : computePaidProductSalesQty(service, product.id).then((computed) => {
+                setCachedPaidQty(product.id, computed.paidQty, computed.truncated);
+                return computed;
+              }),
+          Promise.resolve({ data: productMetaRow }),
           service
             .from("product_skus")
             .select("id,metadata")
@@ -338,17 +398,7 @@ export async function GET(
           : null;
         const boost = Math.max(0, Math.trunc(Number(meta?.sales_boost ?? meta?.salesCount ?? 0) || 0));
         const deliveryMode = typeof meta?.delivery_mode === "string" ? meta.delivery_mode : null;
-        const paidQty =
-          salesRes.cachedPaidQty !== null
-            ? salesRes.cachedPaidQty
-            : (() => {
-                const computed = (salesRes.data ?? []).reduce((sum, r) => {
-                  const q = Number((r as { quantity?: unknown }).quantity ?? 0);
-                  return Number.isSafeInteger(q) && q > 0 ? sum + q : sum;
-                }, 0);
-                setCachedPaidQty(product.id, computed);
-                return computed;
-              })();
+        const paidQty = salesRes.paidQty;
         product.sales_count = boost + paidQty;
         const productIsBitrefill = isBitrefillMetadata(meta, rawDbProductSlug);
         const bitrefillSkuIds = new Set<string>();

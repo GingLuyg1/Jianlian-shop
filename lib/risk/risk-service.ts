@@ -311,8 +311,12 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
 
   if (input.userId) {
     const profile = await loadProfile(reader, input.userId);
-    if (profile?.created_at && !profileCreatedAt) {
-      profileCreatedAt = profile.created_at;
+    if (profile?.created_at) {
+      const profileMs = Date.parse(profile.created_at);
+      const currentMs = profileCreatedAt ? Date.parse(profileCreatedAt) : Number.NaN;
+      if (Number.isFinite(profileMs) && (!Number.isFinite(currentMs) || profileMs < currentMs)) {
+        profileCreatedAt = profile.created_at;
+      }
     }
     if (profile?.risk_status && ["high_risk", "blocked"].includes(profile.risk_status)) {
       addHit(hits, "ACCOUNT_RESTRICTED_HIGH_RISK_ACTION", "受限账户继续调用高风险接口");

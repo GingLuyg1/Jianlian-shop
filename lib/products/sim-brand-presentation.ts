@@ -124,7 +124,7 @@ function isSimCardProduct(target: SimBrandTarget): boolean {
   const pathText = `${target.categoryLabel ?? ""} ${target.categoryPath ?? ""} ${target.category_path ?? ""} ${target.categorySlug ?? ""}`.toLowerCase();
   const slug = String(target.slug ?? target.metadata?.slug ?? target.id ?? "").toLowerCase();
   if (/国际\s*sim|sim-cards?|电话卡|流量卡/.test(pathText)) return true;
-  if (/^sch-\d+-(e?sim)$/.test(slug) || slug.startsWith("sim-") || slug.startsWith("giffgaff-")) return true;
+  if (/^(?:sch-)?\d+-(e?sim)$/.test(slug) || slug.startsWith("sim-") || slug.startsWith("giffgaff-")) return true;
   return false;
 }
 
@@ -159,7 +159,7 @@ export function resolveSimCarrierBrandIcon(target: SimBrandTarget): string | nul
   if (token.includes("one nz") || token.includes("one-nz") || token.includes("onenz")) return "/assets/one-nz-card.png";
   if (token.includes("enc mobile") || token.includes("enc-mobile")) return "/assets/products/bd6ecafb-355a-4c9a-9c08-127d1efec902.png";
   if (token.includes("air mobile") || token.includes("air-mobile")) return "/assets/products/358129b4-9dd6-4f52-b6d6-6b858010ec1e.jpg";
-  if (rawName.includes("白T") || rawName.includes("白t") || slug === "sch-181-sim") return "/assets/carriers/t-mobile-white.webp";
+  if (rawName.includes("白T") || rawName.includes("白t") || slug === "sch-181-sim" || slug === "181-sim") return "/assets/carriers/t-mobile-white.webp";
   if (token.includes("t-mobile") || token.includes("tmobile")) return "/assets/products/3663b7a6-6b8b-49db-9f87-2a7372a25be6.png";
   if (token.includes("verizon")) return "/assets/carriers/verizon.webp";
   if (token.includes("at&t") || token.includes("atandt")) return "/assets/carriers/att.svg";
@@ -202,7 +202,7 @@ export function resolveSimCarrierBrandIcon(target: SimBrandTarget): string | nul
   if (token.includes("ortel")) return "/assets/carriers/ortel-mobile.webp";
   if (token.includes("1mobile")) return "/assets/carriers/1mobile.webp";
   if (token.includes("tiscali")) return "/assets/carriers/tiscali.webp";
-  if (rawName.includes("E·MOBILE") || token.includes("e-mobile") || slug === "sch-121-sim") return "/assets/carriers/emobile-it.webp";
+  if (rawName.includes("E·MOBILE") || token.includes("e-mobile") || slug === "sch-121-sim" || slug === "121-sim") return "/assets/carriers/emobile-it.webp";
   if (token.includes("kena")) return "/assets/carriers/kena-mobile.webp";
   if (token.includes("windtre") || token.includes("wind tre")) return "/assets/carriers/windtre.webp";
   if (token.includes("optima")) return "/assets/carriers/optima.webp";
@@ -214,7 +214,7 @@ export function resolveSimCarrierBrandIcon(target: SimBrandTarget): string | nul
   if (token.includes("celcomdigi") || /\bdigi\b/.test(token)) return "/assets/carriers/celcomdigi.webp";
   if (token.includes("globe")) return "/assets/carriers/globe.webp";
   if (/\bsmart\b/.test(token)) return "/assets/carriers/smart-ph.webp";
-  if (/\btm\b/.test(token) && (rawName.includes("菲律宾") || String(target.categoryLabel ?? target.category_path ?? "").includes("菲律宾") || slug === "sch-113-sim")) {
+  if (/\btm\b/.test(token) && (rawName.includes("菲律宾") || String(target.categoryLabel ?? target.category_path ?? "").includes("菲律宾") || slug === "sch-113-sim" || slug === "113-sim")) {
     return "/assets/carriers/tm-ph.webp";
   }
   if (token.includes("truemove") || token.includes("true move")) return "/assets/carriers/truemove-h.webp";
@@ -229,7 +229,7 @@ export function resolveSimCarrierBrandIcon(target: SimBrandTarget): string | nul
   if (token.includes("entel")) return "/assets/carriers/entel.webp";
 
   // Generic Regional SIM Cards (no single branded operator)
-  if (rawName.includes("全球多国") || slug === "sch-89-sim" || slug === "sch-89-esim") {
+  if (rawName.includes("全球多国") || slug === "sch-89-sim" || slug === "sch-89-esim" || slug === "89-sim" || slug === "89-esim") {
     return "/assets/carriers/global-sim.webp";
   }
   if (rawName.includes("新加坡") || String(target.categoryLabel ?? target.category_path ?? "").includes("新加坡")) {

@@ -91,6 +91,7 @@ export async function POST(request: Request) {
       ? await resolveUserPaymentTrustProfile(context.supabase, {
           userId: context.user.id,
           isGuest: isGuestAuthUser(context.user),
+          email: context.user.email ?? null,
           accountCreatedAt: context.user.created_at ?? null,
         })
       : null;
@@ -164,6 +165,9 @@ export async function POST(request: Request) {
       businessNo,
       channelCode: channel,
       userId: context.user.id,
+      isGuest: isGuestAuthUser(context.user),
+      userEmail: context.user.email ?? null,
+      accountCreatedAt: context.user.created_at ?? null,
       clientIp: getPaymentClientIp(request),
       clientDevice: derivePaymentClientDevice(request.headers.get("user-agent")),
       singleLimitCny: trustProfile?.singleLimitCny ?? null,

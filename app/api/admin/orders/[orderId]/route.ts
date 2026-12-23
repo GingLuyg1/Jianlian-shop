@@ -38,6 +38,7 @@ function getOrderLabel(data: unknown) {
 }
 
 const PAYMENT_FLOW_ONLY_ORDER_STATUSES = new Set(["paid", "payment_completed", "completed_payment"]);
+const REFUND_FLOW_ONLY_ORDER_STATUSES = new Set(["refunded"]);
 
 
 function validateOrderStatusTransition(
@@ -48,6 +49,9 @@ function validateOrderStatusTransition(
   const fromStatus = String(fromStatusRaw ?? "").trim().toLowerCase();
   const paymentStatus = String(paymentStatusRaw ?? "unpaid").trim().toLowerCase();
   const toStatus = toStatusRaw.trim().toLowerCase();
+  if (REFUND_FLOW_ONLY_ORDER_STATUSES.has(toStatus)) {
+    return "订单退款状态必须通过退款流程写入，禁止手动修改为已退款";
+  }
   if (!fromStatus || fromStatus === toStatus) return null;
   if (toStatus === "pending_payment") {
     return "不可将订单逆转为待支付状态";
@@ -63,9 +67,6 @@ function validateOrderStatusTransition(
   }
   if (["processing", "delivered", "completed"].includes(toStatus) && paymentStatus !== "paid") {
     return "未支付订单不可跳过支付直接进入处理中、已交付或已完成状态";
-  }
-  if (toStatus === "refunded" && paymentStatus !== "paid") {
-    return "未支付订单不可标记为已退款";
   }
   return null;
 }
@@ -118,8 +119,10 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     const adminNote = (body?.admin_note ?? body?.adminNote ?? null) || null;
     const requestedStatus = String(body?.status ?? "").trim();
+    const requestedStatusLower = requestedStatus.toLowerCase();
     const requestedPaymentStatus = String(body?.payment_status ?? "").trim();
-    if (PAYMENT_FLOW_ONLY_ORDER_STATUSES.has(requestedStatus) || requestedPaymentStatus === "paid") {
+    const requestedPaymentStatusLower = requestedPaymentStatus.toLowerCase();
+    if (PAYMENT_FLOW_ONLY_ORDER_STATUSES.has(requestedStatusLower)) {
       await writeAdminAuditLog({
         request,
         admin: auditAdmin,
@@ -138,6 +141,27 @@ export async function PATCH(request: Request, context: RouteContext) {
           code: "ORDER_PAYMENT_STATUS_REQUIRES_PAYMENT_FLOW",
         },
         { status: 409 }
+      );
+    }
+    if (REFUND_FLOW_ONLY_ORDER_STATUSES.has(requestedStatusLower)) {
+      await writeAdminAuditLog({
+        request,
+        admin: auditAdmin,
+        action: "update_order_status",
+        module: "orders",
+        targetType: "order",
+        targetId: orderId,
+        result: "failed",
+        errorCode: "ORDER_REFUND_STATUS_REQUIRES_REFUND_FLOW",
+        errorMessage: "订单退款状态必须通过退款流程写入，禁止手动修改为已退款",
+        metadata: { requestedStatus: requestedStatus || null, requestedPaymentStatus: requestedPaymentStatus || null },
+      });
+      return NextResponse.json(
+        {
+          error: "订单退款状态必须通过退款流程写入，禁止手动修改为已退款",
+          code: "ORDER_REFUND_STATUS_REQUIRES_REFUND_FLOW",
+        },
+        { status: 400 }
       );
     }
     const toStatus = body?.status;
@@ -179,6 +203,40 @@ export async function PATCH(request: Request, context: RouteContext) {
       .select("id,status,payment_status")
       .eq("id", orderId)
       .maybeSingle();
+
+    if (requestedPaymentStatus) {
+      const currentPaymentStatusLower = String(currentOrder?.payment_status ?? "").trim().toLowerCase();
+      if (!currentOrder || requestedPaymentStatusLower !== currentPaymentStatusLower) {
+        const isPaidAttempt = requestedPaymentStatusLower === "paid";
+        await writeAdminAuditLog({
+          request,
+          admin: auditAdmin,
+          action: "update_order_status",
+          module: "orders",
+          targetType: "order",
+          targetId: orderId,
+          result: "failed",
+          errorCode: isPaidAttempt
+            ? "ORDER_PAYMENT_STATUS_REQUIRES_PAYMENT_FLOW"
+            : "ORDER_PAYMENT_STATUS_MANUAL_UPDATE_FORBIDDEN",
+          errorMessage: "支付状态由支付与退款系统自动维护，禁止通过订单状态接口手动修改",
+          metadata: {
+            currentPaymentStatus: currentOrder?.payment_status ?? null,
+            requestedPaymentStatus,
+          },
+        });
+        return NextResponse.json(
+          {
+            error: "支付状态由支付与退款系统自动维护，禁止通过订单状态接口手动修改",
+            code: isPaidAttempt
+              ? "ORDER_PAYMENT_STATUS_REQUIRES_PAYMENT_FLOW"
+              : "ORDER_PAYMENT_STATUS_MANUAL_UPDATE_FORBIDDEN",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     if (currentOrder) {
       const transitionError = validateOrderStatusTransition(
         currentOrder.status,
@@ -205,10 +263,11 @@ export async function PATCH(request: Request, context: RouteContext) {
       }
     }
 
+    // Never forward client-supplied payment_status to RPC; payment_status is managed solely by payment/refund flows.
     const { data, error } = await admin.supabase.rpc("admin_update_order_status", {
       p_order_id: orderId,
       p_to_status: toStatus,
-      p_payment_status: paymentStatus ?? null,
+      p_payment_status: null,
       p_admin_note: adminNote,
     });
 
@@ -224,12 +283,12 @@ export async function PATCH(request: Request, context: RouteContext) {
         result: "failed",
         errorCode: typeof error.code === "string" ? error.code : null,
         errorMessage: message,
-        metadata: { toStatus, paymentStatus: paymentStatus ?? null },
+        metadata: { toStatus, paymentStatus: null },
       });
       return NextResponse.json({ error: message }, { status: 400 });
     }
 
-    if (toStatus === "cancelled" || toStatus === "refunded") {
+    if (toStatus === "cancelled") {
       const serviceClient = getSupabaseServiceRoleClient();
       if (serviceClient) {
         const nowIso = new Date().toISOString();
@@ -238,7 +297,7 @@ export async function PATCH(request: Request, context: RouteContext) {
           .update({
             status: "FAILED",
             retryable: false,
-            last_error_code: toStatus === "refunded" ? "ORDER_REFUNDED" : "ORDER_CANCELLED",
+            last_error_code: "ORDER_CANCELLED",
             updated_at: nowIso,
           })
           .eq("order_id", orderId)
@@ -274,7 +333,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       result: "success",
       afterSummary: {
         status: toStatus,
-        payment_status: paymentStatus ?? null,
+        payment_status: currentOrder?.payment_status ?? null,
         has_admin_note: Boolean(adminNote),
       },
     });

@@ -1011,7 +1011,7 @@ test("[Batch2-Egress] /api/admin/finance/summary enforces 366d span limit, 60s d
   const financeRoute = loadTs("app/api/admin/finance/summary/route.ts", {
     "next/server": { NextResponse: FakeNextResponse },
     "@/lib/admin/api-auth": {
-      requireApiAdmin: async () => ({ ok: true, supabase: fakeService }),
+      requireApiSuperAdmin: async () => ({ ok: true, supabase: fakeService }),
     },
     "@/lib/supabase/service-role": { getSupabaseServiceRoleClient: () => fakeService },
     "@/lib/payments/storefront-usdt-rate": {

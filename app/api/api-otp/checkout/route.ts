@@ -392,9 +392,11 @@ export async function POST(request: Request) {
     }
 
     // Trust profile & online payment limits
+    const userIsGuest = isGuestAuthUser(user);
     const trustProfile = await resolveUserPaymentTrustProfile(service, {
       userId: user.id,
-      isGuest: isGuestAuthUser(user),
+      isGuest: userIsGuest,
+      email: user.email ?? null,
       accountCreatedAt: user.created_at ?? null,
     });
     if (isLiuhaoyiPaymentMethod(paymentMethod)) {
@@ -428,6 +430,8 @@ export async function POST(request: Request) {
         productId: resolvedLines[0].productId,
         skuId: resolvedLines[0].skuId,
         quantity: totalQuantity,
+        customerEmail,
+        trustProfile,
       });
       if (shouldBlockRisk(riskDecision)) {
         return NextResponse.json(
@@ -728,6 +732,9 @@ export async function POST(request: Request) {
                 ? "alipay_invoice"
                 : "alipay",
           userId: user.id,
+          isGuest: userIsGuest,
+          userEmail: user.email ?? null,
+          accountCreatedAt: user.created_at ?? null,
           clientIp: getPaymentClientIp(request),
           clientDevice: derivePaymentClientDevice(request.headers.get("user-agent")),
           singleLimitCny: trustProfile.singleLimitCny,

@@ -282,7 +282,7 @@ const GIFFGAFF_SIM_SLUGS = new Set([
   "giffgaff-sim-active-15gbp",
 ]);
 
-const ENC_MOBILE_EXACT_SLUGS = new Set(["sim-enc-mobile", "sch-183-sim"]);
+const ENC_MOBILE_EXACT_SLUGS = new Set(["sim-enc-mobile", "sch-183-sim", "183-sim"]);
 
 const NON_PHYSICAL_SIM_CONTENT_RE =
   /outlook|hotmail|gmail|facebook|instagram|twitter|tiktok|telegram|apple\s*id|chatgpt|openai|claude|gemini|grok|muse|xbox|playstation|\bpsn\b|nintendo|eshop|steam|amazon|airbnb|minecraft|blizzard|battle\.?net|twitch|netflix|google\s*play|itunes|app\s*store|邮箱|微软|社媒|账号|成品号|会员|礼品卡|充值卡|点卡|游戏/i;

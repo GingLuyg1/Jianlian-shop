@@ -699,6 +699,9 @@ export async function POST(request: Request) {
                 ? "alipay_invoice"
                 : "alipay",
           userId: user.id,
+          isGuest: false,
+          userEmail: user.email ?? null,
+          accountCreatedAt: user.created_at ?? null,
           clientIp: getPaymentClientIp(request),
           clientDevice: derivePaymentClientDevice(request.headers.get("user-agent")),
           singleLimitCny: trustProfile.singleLimitCny,

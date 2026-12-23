@@ -64,9 +64,9 @@ test("/api/account/assets uses selectAllPaginated for full order/recharge totals
   assert.match(src, /ACCOUNT_AGGREGATE_MAX_ROWS/);
 });
 
-test("/admin/finance delegates aggregation to server-side /api/admin/finance/summary with requireApiAdmin", () => {
+test("/admin/finance delegates aggregation to server-side /api/admin/finance/summary with requireApiSuperAdmin", () => {
   const apiSrc = read("app/api/admin/finance/summary/route.ts");
-  assert.match(apiSrc, /requireApiAdmin/);
+  assert.match(apiSrc, /requireApiSuperAdmin/);
   assert.match(apiSrc, /getShanghaiDayBoundsIso/);
   assert.match(apiSrc, /selectAllPaginated/);
   assert.match(apiSrc, /computeFinanceCostSummary/);

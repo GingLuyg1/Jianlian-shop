@@ -59,6 +59,10 @@ export type CreatePaymentSessionInput = {
   businessNo: string;
   channelCode: string;
   userId: string;
+  /** Optional guest flag and auth email for authoritative trust-limit fallback. */
+  isGuest?: boolean;
+  userEmail?: string | null;
+  accountCreatedAt?: string | null;
   clientIp?: string | null;
   clientDevice?: PaymentClientDevice;
   /** Optional pre-resolved customer fiat single-payment cap (CNY principal). */
@@ -256,7 +260,12 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
   let resolvedTrustIsNewRestricted = false;
   if (business.currency === "CNY" && isOnlineFiatChannel(channel.code) && mode !== "internal_canary") {
     if (!(typeof input.singleLimitCny === "number" && Number.isFinite(input.singleLimitCny) && input.singleLimitCny > 0)) {
-      const trustProfile = await resolveUserPaymentTrustProfile(service, { userId: input.userId }).catch(() => null);
+      const trustProfile = await resolveUserPaymentTrustProfile(service, {
+        userId: input.userId,
+        isGuest: input.isGuest,
+        email: input.userEmail ?? null,
+        accountCreatedAt: input.accountCreatedAt ?? null,
+      }).catch(() => null);
       if (trustProfile) {
         if (businessType === "order" && trustProfile.blockFiatOrder) {
           throw new PaymentSessionError("ACCOUNT_FIAT_ORDER_BLOCKED", "当前账号暂不支持微信/支付宝在线支付，请联系客服处理或切换余额 / USDT 支付");

@@ -93,6 +93,41 @@ export function getDeliveryErrorMessage(error: unknown, fallback = "自动发货
   return message || fallback;
 }
 
+const CUSTOMER_DELIVERY_FALLBACK = "订单已支付成功，自动发货暂未完成，系统已安排客服人工为您处理，请稍候或联系在线客服";
+
+const INTERNAL_DELIVERY_DETAIL_RE =
+  /bitrefill|5sim|fivesim|fivemail|5mail|kuajingzy|didipifa|xingxuan|hanfolk|daju|simcardhome|snpay|liuhaoyi|上游|供应商|进价|成本风控|后台|人工停售|停售该规格|补充余额|账户余额不足|未启用|采购结果|migration|数据库初始化|service\s*role|schema\s*cache|pgrst|42p01|42883/i;
+
+/**
+ * Returns a strict white-label customer-safe delivery notice.
+ * Never exposes upstream supplier names, upstream account balances, cost caps,
+ * or internal admin/database diagnostics to buyer-facing API responses.
+ */
+export function sanitizeDeliveryErrorForCustomer(
+  error: unknown,
+  fallback = CUSTOMER_DELIVERY_FALLBACK
+): string {
+  const internalMsg = getDeliveryErrorMessage(error, fallback);
+  if (!internalMsg) return fallback;
+
+  if (internalMsg === "订单未支付，不能发货" || internalMsg === "订单当前状态不能发货") {
+    return internalMsg;
+  }
+
+  if (
+    /缺货|下架|库存不足|库存状态已变化/.test(internalMsg) &&
+    !/余额不足/.test(internalMsg)
+  ) {
+    return "订单已支付成功，当前商品库存正在补充处理中，客服将尽快为您人工发货，请稍候或联系在线客服";
+  }
+
+  if (INTERNAL_DELIVERY_DETAIL_RE.test(internalMsg)) {
+    return fallback;
+  }
+
+  return fallback;
+}
+
 export async function deliverDigitalOrder(
   supabase: SupabaseClient,
   orderId: string,

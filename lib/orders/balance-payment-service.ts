@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   deliverDigitalOrder,
   getDeliveryErrorMessage,
+  sanitizeDeliveryErrorForCustomer,
   type DeliveryInternalStage,
 } from "@/lib/delivery/delivery-service";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
@@ -73,7 +74,8 @@ export async function payOrderWithBalance(
   });
 
   if (delivery.deliveryError) {
-    const deliveryMessage = getDeliveryErrorMessage(delivery.deliveryError, "自动发货失败，等待人工处理");
+    const internalDeliveryMessage = getDeliveryErrorMessage(delivery.deliveryError, "自动发货失败，等待人工处理");
+    const customerDeliveryMessage = sanitizeDeliveryErrorForCustomer(delivery.deliveryError);
     if (!result.idempotent) {
       void notifyTelegramPaymentSuccessByBusiness(
         {
@@ -82,14 +84,14 @@ export async function payOrderWithBalance(
           businessNo: result.orderNo,
           paymentMethod: "balance",
           source: "balance_payment",
-          deliveryError: deliveryMessage,
+          deliveryError: internalDeliveryMessage,
         },
         service
       ).catch(() => undefined);
     }
     return {
       ...result,
-      deliveryError: deliveryMessage,
+      deliveryError: customerDeliveryMessage,
     };
   }
 

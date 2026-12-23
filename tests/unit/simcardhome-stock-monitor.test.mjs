@@ -236,10 +236,68 @@ test("multi-SKU merged SIM products collect SKU supplier IDs, evaluate per-SKU a
   const byProdId = new Map(plan.productUpdates.map((u) => [u.id, u]));
   assert.equal(byProdId.get("p-ylj")?.stock, 180); // 0 + 80 + 100
   assert.equal(byProdId.get("p-ylj")?.status, "active");
-  assert.equal(byProdId.get("p-draft")?.status, "draft"); // draft status protected
+  assert.equal(byProdId.has("p-draft"), false, "manually draft/inactive products must stay completely frozen without stock mutation");
   assert.equal(resolveSimcardhomeOnlineStatus("inactive", 50), "inactive");
   assert.equal(resolveSimcardhomeOnlineStatus("active", 0), "sold_out");
   assert.equal(resolveSimcardhomeOnlineStatus("sold_out", 10), "active");
+});
+
+test("[P2-3] computeSimcardhomeStockSyncPlan completely freezes manually inactive/draft multi-SKU and plain products", () => {
+  const syncedAt = "2026-12-23T08:00:00.000Z";
+  const products = [
+    {
+      id: "p-inactive-multi",
+      slug: "sch-301-sim",
+      name: "手工下架多规格主商品",
+      stock: 0,
+      status: "inactive",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 301 },
+    },
+    {
+      id: "p-draft-multi",
+      slug: "sch-302-sim",
+      name: "手工草稿多规格主商品",
+      stock: 5,
+      status: "draft",
+      has_skus: true,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 302 },
+    },
+    {
+      id: "p-inactive-plain",
+      slug: "sch-303-sim",
+      name: "手工下架普通商品",
+      stock: 0,
+      status: "inactive",
+      has_skus: false,
+      metadata: { supplier_source: "simcardhome", supplier_product_id: 303 },
+    },
+  ];
+  const skusByProductId = new Map([
+    [
+      "p-inactive-multi",
+      [
+        { id: "sku-301-a", product_id: "p-inactive-multi", sku_code: "sch-301-a", sku_title: "A", stock: 0, status: "sold_out", metadata: { supplier_product_id: 301 } },
+        { id: "sku-301-b", product_id: "p-inactive-multi", sku_code: "sch-301-b", sku_title: "B", stock: 10, status: "active", metadata: { supplier_product_id: 304 } },
+      ],
+    ],
+    [
+      "p-draft-multi",
+      [
+        { id: "sku-302-a", product_id: "p-draft-multi", sku_code: "sch-302-a", sku_title: "A", stock: 5, status: "active", metadata: { supplier_product_id: 302 } },
+      ],
+    ],
+  ]);
+  const upstream = new Map([
+    [301, { id: 301, inStock: 88, hasSpecs: false, name: "301" }],
+    [302, { id: 302, inStock: 0, hasSpecs: false, name: "302" }],
+    [303, { id: 303, inStock: 99, hasSpecs: false, name: "303" }],
+    [304, { id: 304, inStock: 0, hasSpecs: false, name: "304" }],
+  ]);
+
+  const plan = computeSimcardhomeStockSyncPlan(products, upstream, 3, skusByProductId, syncedAt);
+  assert.equal(plan.productUpdates.length, 0);
+  assert.equal(plan.skuUpdates.length, 0);
 });
 
 test("single-SKU direct-bound SIM products restock both parent and sole SKU and clean dirty SKU stock", () => {

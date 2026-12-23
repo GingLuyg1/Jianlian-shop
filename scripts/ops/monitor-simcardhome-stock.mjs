@@ -723,6 +723,10 @@ export function computeSimcardhomeStockSyncPlan(
   const productUpdates = [];
 
   for (const product of scannedProducts) {
+    // Strictly protect manually taken-offline (inactive/draft) products (both multi-SKU and single/no-SKU)
+    // so automated stock sync never mutates their SKUs or parent stock/status.
+    if (product.status === "inactive" || product.status === "draft") continue;
+
     const meta = product.metadata && typeof product.metadata === "object" ? product.metadata : {};
     const allProductSkus = skusByProductId.get(product.id) ?? [];
     const productSkus = allProductSkus.filter(

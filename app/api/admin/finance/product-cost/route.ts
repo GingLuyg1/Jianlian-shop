@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { requireApiAdmin } from "@/lib/admin/api-auth";
+import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import {
   applyVersionedCostToMetadata,
@@ -9,6 +9,7 @@ import {
   type CostEffectiveMode,
 } from "@/lib/admin/metadata-cost.mjs";
 import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
+import { enforceAdminWriteGuard } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +72,7 @@ function applyCostToMetadata(
 }
 
 export async function GET(request: Request) {
-  const admin = await requireApiAdmin();
+  const admin = await requireApiSuperAdmin();
   if (!admin.ok) return admin.response;
 
   const url = new URL(request.url);
@@ -143,8 +144,11 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const admin = await requireApiAdmin();
+  const admin = await requireApiSuperAdmin();
   if (!admin.ok) return admin.response;
+
+  const guardError = enforceAdminWriteGuard(request, admin.user.id, "finance_product_cost", 64 * 1024);
+  if (guardError) return guardError;
 
   const service = getSupabaseServiceRoleClient();
   if (!service) {
