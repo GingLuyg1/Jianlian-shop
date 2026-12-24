@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Copy, Eye, QrCode, RefreshCcw, Search, Sparkles, TicketPercent, X } from "lucide-react";
+import { Copy, Eye, RefreshCcw, Search, Sparkles, TicketPercent, X } from "lucide-react";
 import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -235,14 +235,6 @@ export default function AdminOrdersPage() {
           >
             <Search className="h-3.5 w-3.5 shrink-0" />
             <span>查单工作台</span>
-          </Link>
-          <Link
-            prefetch={false}
-            href="/admin/orders/esim-preview"
-            className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-200 bg-sky-50/90 px-3 text-xs font-medium text-sky-700 transition-colors hover:bg-sky-100 sm:h-9"
-          >
-            <QrCode className="h-3.5 w-3.5 shrink-0" />
-            <span>eSIM 发货/邮件预览</span>
           </Link>
           <Button className="h-10 whitespace-nowrap sm:h-9" variant="outline" size="sm" onClick={() => void loadOrders()} disabled={loading}>
             <RefreshCcw className={cn("mr-1.5 h-3.5 w-3.5", loading && "animate-spin")} />

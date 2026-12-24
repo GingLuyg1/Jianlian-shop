@@ -374,7 +374,7 @@ export default function AdminUserDetailPage() {
                           解除新账号风控
                         </span>
                         <span className="mt-1 block text-xs leading-5 text-slate-500">
-                          客服核验本人后开启：立即跳过 24 小时新号限制与降级观察，按基础/专属额度放行。
+                          客服核验本人后开启：立即跳过 24 小时新号限制与降级观察，并将 30 分钟法币拆单笔数阈值放宽至 10 笔（仍受单笔 / 1 小时 / 7 天额度与防刷保护）。
                         </span>
                       </span>
                     </label>
@@ -460,6 +460,9 @@ export default function AdminUserDetailPage() {
                         placeholder={`自定义金额（¥${TRUST_ADMIN_CUSTOM_MIN_CNY} - ¥${TRUST_ADMIN_CUSTOM_MAX_CNY}，留空自动）`}
                         className="h-9"
                       />
+                      <p className="text-[11px] leading-4 text-slate-500">
+                        开启「解除新账号风控」或上调专属单笔限额（高于 ¥500）后，30 分钟法币笔数阈值自动放宽至 10 笔；调低限额仍保持严格风控，且单笔 / 1 小时 / 7 天额度保护始终生效。
+                      </p>
                     </div>
 
                     <div className="space-y-1.5">

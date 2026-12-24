@@ -291,6 +291,7 @@ test("fiat recharge risk sums principal (excluding fees) and excludes gateway-ti
   assert.equal(res2.matched_rules.some((r) => r.rule_code === "AML_FIAT_STRUCTURING_BURST"), false);
 
   // Case 3: Real active pending ¥500 recharge WITH provider_order_no + ¥500.01 attempt = ¥1000.01 > ¥1000 -> STILL BLOCKED
+  // (Active unpaid sessions reserve 1h/24h/7d cumulative amount caps to stop concurrent multi-QR cap bypass.)
   const mockRealOverLimit = createMockSupabase({
     profileRow: { id: userId, risk_status: "normal", account_status: "active", created_at: "2026-01-01T00:00:00Z" },
     rechargeRows: [
@@ -321,4 +322,36 @@ test("fiat recharge risk sums principal (excluding fees) and excludes gateway-ti
   });
   assert.equal(res3.recommended_action, "temporarily_block");
   assert.equal(res3.matched_rules.some((r) => r.rule_code === "AML_FIAT_STRUCTURING_BURST"), true);
+
+  // Case 4: Once that unpaid pending recharge session expires, its reserved amount is released -> retry ALLOWED
+  const mockExpiredSessionReleased = createMockSupabase({
+    profileRow: { id: userId, risk_status: "normal", account_status: "active", created_at: "2026-01-01T00:00:00Z" },
+    rechargeRows: [
+      { id: "rc-expired-sess", user_id: userId, amount: 500, payable_amount: 500, status: "waiting_payment", channel_code: "alipay", created_at: nowIso },
+    ],
+    sessionRows: [
+      {
+        id: "ps-expired-sess",
+        user_id: userId,
+        business_type: "recharge",
+        business_id: "rc-expired-sess",
+        status: "pending",
+        provider_order_no: "202612190002",
+        payment_url: "https://api.snpay.cn/pay",
+        expires_at: new Date(Date.now() - 60_000).toISOString(),
+        created_at: nowIso,
+      },
+    ],
+  });
+  const risk4 = loadRiskService(mockExpiredSessionReleased.client);
+  const res4 = await risk4.evaluateRechargeRisk({
+    supabase: mockExpiredSessionReleased.client,
+    userId,
+    orderAmount: 500.01,
+    currency: "CNY",
+    paymentChannel: "alipay",
+    trustProfile,
+  });
+  assert.equal(res4.recommended_action, "allow");
+  assert.equal(res4.matched_rules.some((r) => r.rule_code === "AML_FIAT_STRUCTURING_BURST"), false);
 });

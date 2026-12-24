@@ -41,6 +41,9 @@ export const PAYMENT_UNPAID_BURST_BLOCK_MESSAGE =
 export const AML_FIAT_30M_COUNT_THRESHOLD = 3;
 export const AML_FIAT_30M_STRUCTURING_MIN_AMOUNT = 300;
 export const AML_FIAT_30M_SMALL_TX_COUNT_THRESHOLD = 6;
+export const AML_FIAT_30M_WHITELIST_COUNT_THRESHOLD = 10;
+export const AML_FIAT_30M_WHITELIST_SMALL_TX_COUNT_THRESHOLD = 15;
+export const AML_FIAT_WHITELIST_BASE_SINGLE_LIMIT_CNY = 500; // Matches TRUST_L0_REGISTERED_LIMIT_CNY
 export const AML_FIAT_1H_AMOUNT_THRESHOLD = 1000;
 export const AML_FIAT_NEW_ACCOUNT_24H_LIMIT = 1000;
 export const AML_FIAT_7D_CUMULATIVE_LIMIT = 2000;
@@ -134,6 +137,60 @@ export const RISK_RULES: Record<RiskRuleCode, Omit<RiskRuleHit, "summary"> & { e
 
 const ORDER_RISK_WHITELIST_BUSINESS_TYPES = new Set<RiskBusinessType>(["order", "payment"]);
 const ACTIVE_ADMIN_LEVELS = new Set(["admin", "super_admin"]);
+const RESTRICTED_RISK_STATUSES = new Set(["high_risk", "blocked", "restricted"]);
+
+/**
+ * Determine whether an account qualifies for the relaxed 30-minute fiat structuring count
+ * threshold granted to explicitly admin-vetted customers.
+ *
+ * Strictly fail-closed positive allowlist — requires ALL of:
+ * 1. Registered (non-guest) account (`trustProfile.isGuest !== true`).
+ * 2. Explicit positive admin trust grant: `bypassNewAccountRisk === true` OR an elevated
+ *    `customSingleLimitCny > TRUST_L0_REGISTERED_LIMIT_CNY (500)`.
+ * 3. No explicit admin cap reduction (`customSingleLimitCny < 500` is restrictive, never trusted).
+ * 4. No negative flags: `!blockFiatOrder`, `!blockFiatRecharge`.
+ * 5. Positive status allowlist: neither `trustProfile.riskStatus` nor DB `profiles.risk_status`
+ *    may be anything other than `"normal"` (blocks `watch`, `high_risk`, `blocked`, `restricted`, etc.),
+ *    and DB `profiles.account_status` (when present) must be `"active"`.
+ */
+export function isAdminTrustedFiatWhitelist(
+  trustProfile: Partial<CustomerTrustProfile> | null | undefined,
+  profileRiskStatus?: string | null,
+  profileAccountStatus?: string | null
+): boolean {
+  if (!trustProfile) return false;
+  if (trustProfile.isGuest === true) return false;
+  if (trustProfile.blockFiatOrder === true || trustProfile.blockFiatRecharge === true) {
+    return false;
+  }
+
+  const trustRisk = typeof trustProfile.riskStatus === "string"
+    ? trustProfile.riskStatus.trim().toLowerCase()
+    : "";
+  const dbRisk = typeof profileRiskStatus === "string"
+    ? profileRiskStatus.trim().toLowerCase()
+    : "";
+  if ((trustRisk && trustRisk !== "normal") || (dbRisk && dbRisk !== "normal")) {
+    return false;
+  }
+
+  const dbAccountStatus = typeof profileAccountStatus === "string"
+    ? profileAccountStatus.trim().toLowerCase()
+    : "";
+  if (dbAccountStatus && dbAccountStatus !== "active") {
+    return false;
+  }
+
+  const customLimit = trustProfile.customSingleLimitCny;
+  const hasValidCustomLimit = typeof customLimit === "number" && Number.isFinite(customLimit);
+  if (hasValidCustomLimit && customLimit < AML_FIAT_WHITELIST_BASE_SINGLE_LIMIT_CNY) {
+    return false;
+  }
+
+  const hasElevatedCustomLimit =
+    hasValidCustomLimit && customLimit > AML_FIAT_WHITELIST_BASE_SINGLE_LIMIT_CNY;
+  return trustProfile.bypassNewAccountRisk === true || hasElevatedCustomLimit;
+}
 
 export async function isActiveRiskWhitelistedAdmin(
   supabase: SupabaseClient,
@@ -308,6 +365,9 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
   const quantity = finiteNumber(input.quantity);
   const amount = finiteNumber(input.orderAmount);
   let profileCreatedAt = input.accountCreatedAt ?? null;
+  let profileRiskStatus: string | null = null;
+  let profileAccountStatus: string | null = null;
+  let restrictedRiskHitAdded = false;
 
   if (input.userId) {
     const profile = await loadProfile(reader, input.userId);
@@ -318,8 +378,11 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
         profileCreatedAt = profile.created_at;
       }
     }
-    if (profile?.risk_status && ["high_risk", "blocked"].includes(profile.risk_status)) {
+    profileRiskStatus = typeof profile?.risk_status === "string" ? profile.risk_status.trim().toLowerCase() : null;
+    profileAccountStatus = typeof profile?.account_status === "string" ? profile.account_status.trim().toLowerCase() : null;
+    if (profileRiskStatus && RESTRICTED_RISK_STATUSES.has(profileRiskStatus)) {
       addHit(hits, "ACCOUNT_RESTRICTED_HIGH_RISK_ACTION", "受限账户继续调用高风险接口");
+      restrictedRiskHitAdded = true;
     }
   }
 
@@ -341,6 +404,13 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
             accountCreatedAt: profileCreatedAt,
           }).catch(() => null)
         : null;
+  const trustRiskStatus = typeof trustProfile?.riskStatus === "string"
+    ? trustProfile.riskStatus.trim().toLowerCase()
+    : null;
+  if (!restrictedRiskHitAdded && trustRiskStatus && RESTRICTED_RISK_STATUSES.has(trustRiskStatus)) {
+    addHit(hits, "ACCOUNT_RESTRICTED_HIGH_RISK_ACTION", "受限账户继续调用高风险接口");
+    restrictedRiskHitAdded = true;
+  }
   const bypassNewAccountRisk = Boolean(trustProfile?.bypassNewAccountRisk);
 
   if (
@@ -353,7 +423,16 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
   }
 
   if (isFiatCheckoutOrRecharge) {
-    await matchFiatAmlRules(reader, input, amount, accountAgeSeconds, hits, trustProfile);
+    await matchFiatAmlRules(
+      reader,
+      input,
+      amount,
+      accountAgeSeconds,
+      hits,
+      trustProfile,
+      profileRiskStatus,
+      profileAccountStatus
+    );
   }
 
   if (input.businessType === "order") {
@@ -459,8 +538,19 @@ async function matchFiatAmlRules(
   currentAmount: number,
   accountAgeSeconds: number | null,
   hits: RiskRuleHit[],
-  trustProfile: CustomerTrustProfile | null = null
+  trustProfile: CustomerTrustProfile | null = null,
+  profileRiskStatus: string | null = null,
+  profileAccountStatus: string | null = null
 ) {
+  // Defense-in-depth: honor explicit admin fiat-block overrides even if a caller invokes risk checks directly.
+  if (
+    ((input.businessType === "order" || input.businessType === "payment") && trustProfile?.blockFiatOrder === true)
+    || (input.businessType === "recharge" && trustProfile?.blockFiatRecharge === true)
+  ) {
+    if (!hits.some((hit) => hit.rule_code === "ACCOUNT_RESTRICTED_HIGH_RISK_ACTION")) {
+      addHit(hits, "ACCOUNT_RESTRICTED_HIGH_RISK_ACTION", "管理员已禁止该账户发起在线法币交易");
+    }
+  }
   const now = Date.now();
   const since7d = new Date(now - 7 * 86400 * 1000).toISOString();
   const since24h = now - 86400 * 1000;
@@ -522,7 +612,7 @@ async function matchFiatAmlRules(
   const [ordersRes, rechargesRes, unpaidFiatSessionsRes] = await Promise.all([
     supabase
       .from("orders")
-      .select("id,user_id,total_amount,status,payment_status,payment_method,created_at")
+      .select("id,user_id,total_amount,status,payment_status,payment_method,payment_expires_at,created_at")
       .in("user_id", scopedUserIds)
       .in("payment_method", FIAT_ORDER_METHODS)
       .gte("created_at", since7d)
@@ -569,6 +659,10 @@ async function matchFiatAmlRules(
   const checkoutCreatedOrderIds = new Set<string>();
   const gatewayFailedRechargeIds = new Set<string>();
   const checkoutCreatedRechargeIds = new Set<string>();
+  const activeUnpaidOrderIds = new Set<string>();
+  const activeUnpaidRechargeIds = new Set<string>();
+  const expiredSessionOrderIds = new Set<string>();
+  const expiredSessionRechargeIds = new Set<string>();
 
   for (const row of unpaidFiatSessionRows) {
     const uid = String(row.user_id ?? "");
@@ -603,18 +697,32 @@ async function matchFiatAmlRules(
       unpaidFiatSessions15mIp += 1;
       if (isSelf) unpaidFiatSessions15mSelf += 1;
     }
-    if (["pending", "processing"].includes(st) && (!Number.isFinite(exp) || exp > now)) {
+    const isActivePendingSession = ["pending", "processing"].includes(st) && (!Number.isFinite(exp) || exp > now);
+    const isExpiredOrClosedSession =
+      ["expired", "cancelled", "closed", "failed"].includes(st) || (Number.isFinite(exp) && exp <= now);
+    if (isActivePendingSession) {
       activeUnpaidFiatSessionsIp += 1;
       if (isSelf) activeUnpaidFiatSessionsSelf += 1;
+      if (businessId) {
+        if (businessType === "recharge") activeUnpaidRechargeIds.add(businessId);
+        else if (businessType === "order") activeUnpaidOrderIds.add(businessId);
+      }
+    } else if (isExpiredOrClosedSession && businessId) {
+      if (businessType === "recharge") expiredSessionRechargeIds.add(businessId);
+      else if (businessType === "order") expiredSessionOrderIds.add(businessId);
     }
   }
 
   const isCountableOrder = (status: string) =>
     !["cancelled", "expired", "closed", "failed", "refunded"].includes(status);
   const isPaidOrder = (status: string, paymentStatus: string) =>
-    paymentStatus === "paid" || ["paid", "processing", "delivered", "completed"].includes(status);
+    paymentStatus === "paid"
+    || paymentStatus === "partially_refunded"
+    || ["paid", "processing", "delivered", "completed"].includes(status);
   const isUnpaidOrder = (status: string, paymentStatus: string) =>
-    status === "pending_payment" || (paymentStatus === "unpaid" && !["cancelled", "expired", "closed", "failed"].includes(status));
+    status === "pending_payment"
+    || (status === "pending" && (paymentStatus === "pending" || paymentStatus === "unpaid" || !paymentStatus))
+    || (paymentStatus === "unpaid" && !["cancelled", "expired", "closed", "failed", "refunded"].includes(status));
 
   for (const row of orderRows) {
     const rowId = String(row.id ?? "").trim();
@@ -623,9 +731,10 @@ async function matchFiatAmlRules(
     const paymentStatus = String(row.payment_status ?? "").toLowerCase();
     const ts = Date.parse(String(row.created_at ?? ""));
     if (!Number.isFinite(ts)) continue;
+    const isUnpaid = isUnpaidOrder(status, paymentStatus);
     if (
       rowId
-      && isUnpaidOrder(status, paymentStatus)
+      && isUnpaid
       && gatewayFailedOrderIds.has(rowId)
       && !checkoutCreatedOrderIds.has(rowId)
     ) {
@@ -634,33 +743,58 @@ async function matchFiatAmlRules(
     const rowAmount = finiteNumber(row.total_amount);
     const isSelf = Boolean(uid && selfUserIds.has(uid));
 
-    if (ts >= since15m && isUnpaidOrder(status, paymentStatus)) {
+    if (ts >= since15m && isUnpaid) {
       ip15mUnpaid += 1;
       if (isSelf) user15mUnpaid += 1;
     }
 
-    // Active countable fiat orders (excluding cancelled/expired/failed and gateway-timeout dead sessions)
-    // still reserve cumulative 1h/24h/7d amount caps so concurrent multi-QR scans cannot bypass ¥1000/h limits,
-    // while 30m structuring requires >= ¥300 combined volume (or >= 6 tx) so small denomination switches never false-block.
     if (!isCountableOrder(status)) continue;
 
-    if (ts >= since24h && uid && isPaidOrder(status, paymentStatus)) {
-      ip24hPaidAccounts.add(isSelf ? (input.userId ?? uid) : uid);
+    const isPaid = isPaidOrder(status, paymentStatus);
+    if (isPaid) {
+      // Paid orders count toward both 30m structuring burst counters and 1h/24h/7d amount caps.
+      if (ts >= since24h && uid) {
+        ip24hPaidAccounts.add(isSelf ? (input.userId ?? uid) : uid);
+      }
+      if (ts >= since30m) {
+        ip30mPaidCount += 1;
+        ip30mPaidAmount += rowAmount;
+        if (isSelf) {
+          user30mPaidCount += 1;
+          user30mPaidAmount += rowAmount;
+        }
+      }
+      if (ts >= since1h) {
+        ip1hAmount += rowAmount;
+        if (isSelf) user1hAmount += rowAmount;
+      }
+      if (isSelf && ts >= since24h) {
+        user24hAmount += rowAmount;
+      }
+      if (isSelf) {
+        user7dAmount += rowAmount;
+      }
+      continue;
     }
 
-    if (ts >= since30m) {
-      ip30mPaidCount += 1;
-      ip30mPaidAmount += rowAmount;
-      if (isSelf) {
-        user30mPaidCount += 1;
-        user30mPaidAmount += rowAmount;
-      }
-    }
-    if (ts >= since1h) {
+    // Active unpaid orders NEVER inflate 30m paid structuring counts, but DO reserve
+    // 1h/24h/7d cumulative amount caps while their payment session (or 15m checkout window)
+    // is still live so concurrent multi-QR scans cannot breach ¥1000/1h or ¥600/24h caps.
+    if (!isUnpaid) continue;
+    const hasActiveSession = Boolean(rowId && activeUnpaidOrderIds.has(rowId));
+    const hasOnlyExpiredSession = Boolean(rowId && expiredSessionOrderIds.has(rowId)) && !hasActiveSession;
+    const rawOrderExp = (row as Record<string, unknown>).payment_expires_at ?? (row as Record<string, unknown>).expires_at;
+    const orderExpMs = rawOrderExp ? Date.parse(String(rawOrderExp)) : Number.NaN;
+    const isUnexpiredWindow = !Number.isFinite(orderExpMs) || orderExpMs > now;
+    const isActiveUnpaidReservation =
+      hasActiveSession || (!hasOnlyExpiredSession && ts >= since15m && isUnexpiredWindow);
+    if (!isActiveUnpaidReservation) continue;
+
+    if (ts >= since1h || hasActiveSession) {
       ip1hAmount += rowAmount;
       if (isSelf) user1hAmount += rowAmount;
     }
-    if (isSelf && ts >= since24h) {
+    if (isSelf && (ts >= since24h || hasActiveSession)) {
       user24hAmount += rowAmount;
     }
     if (isSelf) {
@@ -679,11 +813,12 @@ async function matchFiatAmlRules(
     const status = String(row.status ?? "").toLowerCase();
     const ts = Date.parse(String(row.created_at ?? ""));
     if (!Number.isFinite(ts)) continue;
+    const isUnpaid = isUnpaidRecharge(status);
     // Do not count unpaid recharges whose only payment session failed at the upstream gateway
     // without generating a checkout link/order no (prevents SNPAY_TIMEOUT from blocking immediate retry).
     if (
       rowId
-      && isUnpaidRecharge(status)
+      && isUnpaid
       && gatewayFailedRechargeIds.has(rowId)
       && !checkoutCreatedRechargeIds.has(rowId)
     ) {
@@ -694,30 +829,56 @@ async function matchFiatAmlRules(
     const rowAmount = finiteNumber(row.amount ?? row.payable_amount);
     const isSelf = Boolean(uid && selfUserIds.has(uid));
 
-    if (ts >= since15m && isUnpaidRecharge(status)) {
+    if (ts >= since15m && isUnpaid) {
       ip15mUnpaid += 1;
       if (isSelf) user15mUnpaid += 1;
     }
 
     if (!isCountableRecharge(status)) continue;
 
-    if (ts >= since24h && uid && isPaidRecharge(status)) {
-      ip24hPaidAccounts.add(isSelf ? (input.userId ?? uid) : uid);
+    if (isPaidRecharge(status)) {
+      // Paid recharges count toward both 30m paid structuring counters and 1h/24h/7d amount caps.
+      if (ts >= since24h && uid) {
+        ip24hPaidAccounts.add(isSelf ? (input.userId ?? uid) : uid);
+      }
+      if (ts >= since30m) {
+        ip30mPaidCount += 1;
+        ip30mPaidAmount += rowAmount;
+        if (isSelf) {
+          user30mPaidCount += 1;
+          user30mPaidAmount += rowAmount;
+        }
+      }
+      if (ts >= since1h) {
+        ip1hAmount += rowAmount;
+        if (isSelf) user1hAmount += rowAmount;
+      }
+      if (isSelf && ts >= since24h) {
+        user24hAmount += rowAmount;
+      }
+      if (isSelf) {
+        user7dAmount += rowAmount;
+      }
+      continue;
     }
 
-    if (ts >= since30m) {
-      ip30mPaidCount += 1;
-      ip30mPaidAmount += rowAmount;
-      if (isSelf) {
-        user30mPaidCount += 1;
-        user30mPaidAmount += rowAmount;
-      }
-    }
-    if (ts >= since1h) {
+    // Active unpaid recharges NEVER inflate 30m paid structuring counts, but DO reserve
+    // 1h/24h/7d cumulative amount caps while their session (or 15m window) is live.
+    if (!isUnpaid) continue;
+    const hasActiveSession = Boolean(rowId && activeUnpaidRechargeIds.has(rowId));
+    const hasOnlyExpiredSession = Boolean(rowId && expiredSessionRechargeIds.has(rowId)) && !hasActiveSession;
+    const rawRechargeExp = (row as Record<string, unknown>).expires_at;
+    const rechargeExpMs = rawRechargeExp ? Date.parse(String(rawRechargeExp)) : Number.NaN;
+    const isUnexpiredWindow = !Number.isFinite(rechargeExpMs) || rechargeExpMs > now;
+    const isActiveUnpaidReservation =
+      hasActiveSession || (!hasOnlyExpiredSession && ts >= since15m && isUnexpiredWindow);
+    if (!isActiveUnpaidReservation) continue;
+
+    if (ts >= since1h || hasActiveSession) {
       ip1hAmount += rowAmount;
       if (isSelf) user1hAmount += rowAmount;
     }
-    if (isSelf && ts >= since24h) {
+    if (isSelf && (ts >= since24h || hasActiveSession)) {
       user24hAmount += rowAmount;
     }
     if (isSelf) {
@@ -730,23 +891,36 @@ async function matchFiatAmlRules(
   const attemptAmount = input.businessType === "payment" ? 0 : currentAmount;
 
   const bypassNewAccountRisk = Boolean(trustProfile?.bypassNewAccountRisk);
+  const trustedFiatWhitelist = isAdminTrustedFiatWhitelist(trustProfile, profileRiskStatus, profileAccountStatus);
+  const effective30mCountThreshold = trustedFiatWhitelist
+    ? AML_FIAT_30M_WHITELIST_COUNT_THRESHOLD
+    : AML_FIAT_30M_COUNT_THRESHOLD;
+  const effective30mSmallTxCountThreshold = trustedFiatWhitelist
+    ? AML_FIAT_30M_WHITELIST_SMALL_TX_COUNT_THRESHOLD
+    : AML_FIAT_30M_SMALL_TX_COUNT_THRESHOLD;
+  const effectiveIp30mCountThreshold = trustedFiatWhitelist
+    ? Math.max(AML_FIAT_30M_SMALL_TX_COUNT_THRESHOLD, AML_FIAT_30M_WHITELIST_COUNT_THRESHOLD)
+    : AML_FIAT_30M_SMALL_TX_COUNT_THRESHOLD;
   const effectiveHourlyLimit = trustProfile?.hourlyLimitCny ?? AML_FIAT_1H_AMOUNT_THRESHOLD;
   const effectiveIpHourlyLimit = Math.max(AML_FIAT_1H_AMOUNT_THRESHOLD * 2, effectiveHourlyLimit * 2);
   const effectiveNewAccount24hLimit = trustProfile?.newAccount24hLimitCny ?? AML_FIAT_NEW_ACCOUNT_24H_LIMIT;
   const effectiveWeeklyLimit = trustProfile?.weeklyLimitCny ?? AML_FIAT_7D_CUMULATIVE_LIMIT;
 
-  // Rule 1: Short-term structuring burst
-  // - Single user/email: >=3 paid fiat tx in 30m with combined amount >= ¥300 (true limit-splitting),
+  // Rule 1: Short-term structuring burst (paid transactions + current attempt only)
+  // - Standard user/email: >=3 paid fiat tx in 30m with combined amount >= ¥300 (true limit-splitting),
   //   OR >=6 paid fiat tx in 30m regardless of amount (card-testing burst),
   //   OR 1h paid cumulative exceeds user's dynamic trust threshold.
-  // - Shared VPN/NAT IP: higher thresholds (>=6 paid tx & >=¥900 in 30m, or 1h > 2x hourly limit)
-  //   so unrelated buyers behind the same overseas proxy exit node do not block one another.
+  // - Admin-trusted whitelist (explicitly granted bypassNewAccountRisk or elevated customSingleLimitCny > ¥500,
+  //   with zero negative risk/block flags): 30m paid tx count thresholds relax to 10 (or 15 for small tx),
+  //   while single-tx, 1h, 7d cumulative caps and unpaid-burst/shared-IP/global-surge protections remain strictly enforced.
+  // - Shared VPN/NAT IP: higher thresholds (>=6 paid tx, or >=10 for whitelisted self-traffic, & >=max(¥900, 1h cap),
+  //   or 1h > 2x hourly limit) so unrelated buyers behind the same overseas proxy exit node do not block one another.
   const user30mStructuring =
-    (user30mPaidCount + attemptIncrement >= AML_FIAT_30M_COUNT_THRESHOLD
+    (user30mPaidCount + attemptIncrement >= effective30mCountThreshold
       && user30mPaidAmount + attemptAmount >= AML_FIAT_30M_STRUCTURING_MIN_AMOUNT)
-    || user30mPaidCount + attemptIncrement >= AML_FIAT_30M_SMALL_TX_COUNT_THRESHOLD;
+    || user30mPaidCount + attemptIncrement >= effective30mSmallTxCountThreshold;
   const ip30mStructuring =
-    ip30mPaidCount + attemptIncrement >= AML_FIAT_30M_SMALL_TX_COUNT_THRESHOLD
+    ip30mPaidCount + attemptIncrement >= effectiveIp30mCountThreshold
     && ip30mPaidAmount + attemptAmount >= Math.max(AML_FIAT_30M_STRUCTURING_MIN_AMOUNT * 3, effectiveHourlyLimit);
   if (
     user30mStructuring

@@ -69,94 +69,22 @@ test("[Task 1] /products/sim-cards (ZH & EN) uses concise consistent H1 and remo
   assert.doesNotMatch(enPage, /SimCardsSeoFooterSection|bottomSeoNode=|FAQPage|buildSimCardsFaqPageJsonLd/);
 });
 
-test("[Task 2] Admin eSIM preview API enforces server admin auth, performs zero DB writes, uses canonical 5-line LPA + buildOrderDeliveryEmailContent, and has zero upstream leaks", () => {
-  const apiSrc = read("app/api/admin/orders/esim-preview/route.ts");
+test("[Task 2] Temporary eSIM preview route & button are cleanly removed while real admin order drawer eSIM view remains intact", () => {
+  // Temporary preview page and API route are physically removed
+  assert.equal(fs.existsSync(path.join(root, "app/admin/orders/esim-preview/page.tsx")), false);
+  assert.equal(fs.existsSync(path.join(root, "app/api/admin/orders/esim-preview/route.ts")), false);
 
-  // Strict server-side admin auth & no-store cache
-  assert.match(apiSrc, /const admin = await getServerAdminContext\(\);/);
-  assert.match(apiSrc, /if \(!admin\.ok\)\s*\{\s*return adminAuthErrorResponse\(admin\);/);
-  assert.match(apiSrc, /"Cache-Control":\s*"no-store"/);
-
-  // Zero DB client imports / writes / real email dispatch
-  assert.doesNotMatch(apiSrc, /getSupabaseServiceRoleClient|sendEmail|sendOrderDeliveryEmail|\.insert\(|\.update\(|\.upsert\(/);
-
-  // Uses real canonical delivery email builder & sanitized demo data
-  assert.match(apiSrc, /buildOrderDeliveryEmailContent\(/);
-  assert.match(apiSrc, /JL-PREVIEW-ESIM-001/);
-  assert.match(apiSrc, /rsp-3104\.idemia\.io/);
-  assert.match(apiSrc, /DEMO-ACT-CODE-2026-PREVIEW/);
-  assert.match(apiSrc, /8900000000000000001/);
-  assert.match(apiSrc, /2027-06-22/);
-  assert.match(apiSrc, /isPreview:\s*true/);
-  assert.match(apiSrc, /Xilu@jianlian\.shop/);
-  assert.doesNotMatch(apiSrc, /bitrefill/i);
-
-  // Runtime check on canonical 5-line format + real email renderer
-  const { hasEsimLpaDelivery, parseEsimDeliveryBlocks } = loadTsModule("lib/orders/esim-delivery.ts");
-  const { buildOrderDeliveryEmailContent, maskDeliverySnippet } = loadTsModule("lib/email/order-delivery-email.ts");
-
-  const sampleContent = [
-    "LPA:1$rsp-3104.idemia.io$DEMO-ACT-CODE-2026-PREVIEW",
-    "SM-DP+ 地址: rsp-3104.idemia.io",
-    "激活码: DEMO-ACT-CODE-2026-PREVIEW",
-    "ICCID: 8900000000000000001",
-    "有效期至: 2027-06-22",
-  ].join("\n");
-
-  assert.equal(hasEsimLpaDelivery(sampleContent), true);
-  const parsed = parseEsimDeliveryBlocks([{ id: "p1", product_name: "美国旅行高速流量 eSIM", content: sampleContent }]);
-  assert.equal(parsed.length, 1);
-  assert.equal(parsed[0].smdpAddress, "rsp-3104.idemia.io");
-  assert.equal(parsed[0].activationCode, "DEMO-ACT-CODE-2026-PREVIEW");
-  assert.equal(parsed[0].iccid, "8900000000000000001");
-  assert.equal(parsed[0].expirationDate, "2027-06-22");
-
-  const renderedEmail = buildOrderDeliveryEmailContent({
-    orderNo: "JL-PREVIEW-ESIM-001",
-    totalAmount: 29.9,
-    currency: "CNY",
-    deliveredAtText: "2026/12/24 12:00:00 (北京时间)",
-    items: [{ productName: "美国旅行高速流量 eSIM", skuTitle: "1GB · 7 天", quantity: 1, lineTotal: 29.9 }],
-    deliveryPreviews: [
-      {
-        productName: "美国旅行高速流量 eSIM",
-        maskedContent: maskDeliverySnippet(sampleContent),
-        fullContent: sampleContent,
-        isEsim: true,
-      },
-    ],
-    queryUrl: "https://www.jianlian.shop/order-query?orderNo=JL-PREVIEW-ESIM-001&token=PREVIEW",
-    queryToken: "PREVIEW",
-    isPreviewSample: true,
-    includeFullContent: false,
-  });
-
-  assert.match(renderedEmail.subject, /eSIM/);
-  assert.match(renderedEmail.html, /eSIM 扫码 \/ 手动安装指引/);
-  assert.match(renderedEmail.text, /eSIM 安装指引/);
-  assert.doesNotMatch(renderedEmail.html, /bitrefill|api\.qrserver\.com|chart\.googleapis\.com/i);
-});
-
-test("[Task 2] Admin preview page, /admin/orders button, and OrderFulfillmentPanel wire EsimDeliveryView & sandboxed iframe safely", () => {
-  const previewPage = read("app/admin/orders/esim-preview/page.tsx");
   const ordersPage = read("app/admin/orders/page.tsx");
   const fulfillmentPanel = read("components/admin/orders/OrderFulfillmentPanel.tsx");
   const drawer = read("components/admin/orders/AdminOrderDetailDrawer.tsx");
   const relations = read("lib/admin/order-relations.ts");
 
-  // Preview page contracts
-  assert.match(previewPage, /\/api\/admin\/orders\/esim-preview/);
-  assert.match(previewPage, /只读演示预览/);
-  assert.match(previewPage, /href="\/admin\/orders"/);
-  assert.match(previewPage, /<EsimDeliveryView\b/);
-  assert.match(previewPage, /<iframe[\s\S]*?srcDoc=\{activeEmail\.html\}[\s\S]*?sandbox=""/);
-  assert.match(previewPage, /切换查看纯文本邮件/);
+  // /admin/orders no longer exposes temporary preview button or unused QrCode icon
+  assert.doesNotMatch(ordersPage, /\/admin\/orders\/esim-preview/);
+  assert.doesNotMatch(ordersPage, /eSIM 发货\/邮件预览/);
+  assert.doesNotMatch(ordersPage, /\bQrCode\b/);
 
-  // /admin/orders entry button
-  assert.match(ordersPage, /href="\/admin\/orders\/esim-preview"/);
-  assert.match(ordersPage, /eSIM 发货\/邮件预览/);
-
-  // Order drawer + fulfillment panel integration (only LPA eSIM secrets exposed on audited detail relations)
+  // Real order drawer + fulfillment panel integration remains fully intact (only LPA eSIM secrets exposed on audited detail relations)
   assert.match(relations, /if \(!safeContent \|\| !hasEsimLpaDelivery\(safeContent\)\) continue;/);
   assert.match(drawer, /esimDeliveries=\{relations\?\.esimDeliveries\}/);
   assert.match(fulfillmentPanel, /hasEsimLpaDelivery/);
