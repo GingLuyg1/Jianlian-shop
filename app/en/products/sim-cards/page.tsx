@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
 
 import SimCardsMallContent from "@/components/products/SimCardsMallContent";
-import SimCardsSeoFooterSection from "@/components/products/SimCardsSeoFooterSection";
 import { SITE_NAME, SITE_URL } from "@/lib/seo";
 import { translateSeoTextToEnglish } from "@/lib/seo-i18n";
 import {
   buildCategoryCollectionJsonLd,
   CORE_CATEGORY_SEO_COPY,
 } from "@/lib/seo/catalog-seo-content";
-import { buildSimCardsFaqPageJsonLd } from "@/lib/seo/sim-cards-content";
 import {
   buildCoreCategoryPageMetadata,
   readSingleSearchParam,
@@ -59,19 +57,16 @@ export default async function EnSimCardsPage({ searchParams }: EnSimCardsPagePro
       ? translatedActiveCategoryName
       : undefined;
 
-  const jsonLd = [
-    ...buildCategoryCollectionJsonLd({
-      catalogKey: "sim-cards",
-      siteUrl: SITE_URL,
-      siteName: SITE_NAME,
-      canonicalPath,
-      locale: "en",
-      activeCategoryName: translatedActiveCategoryName,
-      filterParamValue: !isThinFilter && countryParam ? countryParam : null,
-      products: jsonLdProducts,
-    }),
-    buildSimCardsFaqPageJsonLd("en"),
-  ];
+  const jsonLd = buildCategoryCollectionJsonLd({
+    catalogKey: "sim-cards",
+    siteUrl: SITE_URL,
+    siteName: SITE_NAME,
+    canonicalPath,
+    locale: "en",
+    activeCategoryName: translatedActiveCategoryName,
+    filterParamValue: !isThinFilter && countryParam ? countryParam : null,
+    products: jsonLdProducts,
+  });
 
   const copy = CORE_CATEGORY_SEO_COPY["sim-cards"];
 
@@ -92,7 +87,6 @@ export default async function EnSimCardsPage({ searchParams }: EnSimCardsPagePro
         initialCountryParam={countryParam}
         heroH1={copy.h1En}
         filteredHeadingOverride={filteredHeadingOverride}
-        bottomSeoNode={<SimCardsSeoFooterSection locale="en" />}
       />
     </>
   );

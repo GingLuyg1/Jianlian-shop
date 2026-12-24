@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 
 import SimCardsMallContent from "@/components/products/SimCardsMallContent";
-import SimCardsSeoFooterSection from "@/components/products/SimCardsSeoFooterSection";
 import { isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
 import { buildPageMetadata, SITE_NAME, SITE_URL } from "@/lib/seo";
 import { buildModalProductOverrideMetadata } from "@/lib/seo/catalog-page-helpers";
@@ -135,7 +134,6 @@ export default async function SimCardsPage({ searchParams }: SimCardsPageProps) 
         initialSelectedCategorySlug={ssrData.activeCategory?.slug ?? ""}
         initialCountryParam={countryParam}
         heroH1={SIM_CARDS_SEO_H1}
-        bottomSeoNode={<SimCardsSeoFooterSection locale="zh-CN" />}
       />
     </>
   );

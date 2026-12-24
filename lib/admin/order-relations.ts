@@ -5,6 +5,8 @@ import { businessTypeLabel, detailLabel, directionLabel, statusLabel, supplierEr
 import { getRefundReasonLabel, resolveRefundChannelDisplay } from "@/lib/refunds/refund-breakdown";
 
 import { loadOrderEvidence } from "@/lib/legal/legal-service";
+import { hasEsimLpaDelivery } from "@/lib/orders/esim-delivery";
+import { sanitizeCustomerDeliveryText } from "@/lib/orders/sanitize-customer-delivery";
 
 export type RelationGroupKey =
   | "order"
@@ -125,12 +127,22 @@ export type OrderRelationCouponSummary = {
   manageHref: string | null;
 };
 
+export type OrderRelationEsimDelivery = {
+  id: string;
+  orderItemId: string | null;
+  productName: string;
+  content: string;
+  deliveredAt: string | null;
+  deliveryNote: string | null;
+};
+
 export type OrderRelationsPayload = {
   orderId: string;
   orderNo: string;
   paymentMeta?: OrderRelationsPaymentMeta;
   couponSummary?: OrderRelationCouponSummary;
   refundRecords?: OrderRelationRefundRecord[];
+  esimDeliveries?: OrderRelationEsimDelivery[];
   groups: BusinessRelationGroup[];
   timeline: BusinessTimelineEvent[];
 };
@@ -955,11 +967,60 @@ export async function loadAdminOrderRelations(
     provider: text(primarySession?.provider),
   };
 
+  const deliveredIds = deliveriesResult.rows
+    .filter((d) => text(d.delivery_status) === "delivered")
+    .map((d) => text(d.id))
+    .filter((id): id is string => Boolean(id));
+
+  const itemNameById = new Map<string, string>();
+  for (const item of itemsResult.rows) {
+    const id = text(item.id);
+    const name = text(item.product_name);
+    if (id && name) itemNameById.set(id, name);
+  }
+
+  const esimDeliveries: OrderRelationEsimDelivery[] = [];
+  if (deliveredIds.length > 0) {
+    const secretsResult = await safeQuery<Record<string, unknown>>(
+      () =>
+        supabase
+          .from("digital_delivery_secrets")
+          .select("delivery_id,content")
+          .in("delivery_id", deliveredIds),
+      { ignoreSchemaMissing: true }
+    );
+    const secretByDeliveryId = new Map<string, string>();
+    for (const row of secretsResult.rows) {
+      const deliveryId = text(row.delivery_id);
+      const rawContent = typeof row.content === "string" ? row.content.trim() : "";
+      if (deliveryId && rawContent) {
+        secretByDeliveryId.set(deliveryId, rawContent);
+      }
+    }
+    for (const d of deliveriesResult.rows) {
+      if (text(d.delivery_status) !== "delivered") continue;
+      const deliveryId = text(d.id);
+      if (!deliveryId) continue;
+      const rawSecret = secretByDeliveryId.get(deliveryId);
+      const safeContent = sanitizeCustomerDeliveryText(rawSecret);
+      if (!safeContent || !hasEsimLpaDelivery(safeContent)) continue;
+      const orderItemId = text(d.order_item_id);
+      esimDeliveries.push({
+        id: deliveryId,
+        orderItemId,
+        productName: (orderItemId ? itemNameById.get(orderItemId) : null) ?? "国际旅行流量 eSIM",
+        content: safeContent,
+        deliveredAt: text(d.delivered_at) ?? text(d.created_at),
+        deliveryNote: null,
+      });
+    }
+  }
+
   const timeline = events
     .filter((event) => Boolean(event.occurredAt))
     .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
 
-  return { orderId: String(order.id), orderNo, paymentMeta, couponSummary, refundRecords, groups, timeline };
+  return { orderId: String(order.id), orderNo, paymentMeta, couponSummary, refundRecords, esimDeliveries, groups, timeline };
 }
 
 

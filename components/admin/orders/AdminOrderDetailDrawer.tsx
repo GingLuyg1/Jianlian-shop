@@ -1227,6 +1227,7 @@ export default function AdminOrderDetailDrawer(props: AdminOrderDetailDrawerProp
 
         <OrderFulfillmentPanel
           order={order}
+          esimDeliveries={relations?.esimDeliveries}
           onReload={async () => {
             onClose();
             await onRefresh();

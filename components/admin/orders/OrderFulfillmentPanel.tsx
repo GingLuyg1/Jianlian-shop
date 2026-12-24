@@ -1,9 +1,10 @@
 ﻿"use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Loader2, Mail, Send } from "lucide-react";
+import { Loader2, Mail, QrCode, Send } from "lucide-react";
 import { toast } from "sonner";
 
+import { EsimDeliveryView } from "@/components/orders/EsimDeliveryView";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +16,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import type { OrderRelationEsimDelivery } from "@/lib/admin/order-relations";
+import { hasEsimLpaDelivery, parseEsimDeliveryBlocks } from "@/lib/orders/esim-delivery";
 import type { OrderItemRecord, OrderRecord } from "@/lib/orders/order-types";
 import {
   computeOrderFulfillmentStatus,
@@ -40,9 +43,11 @@ function statusClass(status: string) {
 
 export default function OrderFulfillmentPanel({
   order,
+  esimDeliveries,
   onReload,
 }: {
   order: OrderRecord;
+  esimDeliveries?: OrderRelationEsimDelivery[];
   onReload: () => Promise<void>;
 }) {
   const [manualItem, setManualItem] = useState<OrderItemRecord | null>(null);
@@ -103,6 +108,62 @@ export default function OrderFulfillmentPanel({
       ),
     [isOrderDeliverable, summaries]
   );
+
+  const parsedEsimItems = useMemo(() => {
+    const itemNameById = new Map<string, string>();
+    for (const item of order.order_items ?? []) {
+      if (item.id && item.product_name) {
+        itemNameById.set(item.id, item.product_name);
+      }
+    }
+    const deliveryNoteById = new Map<string, string | null>();
+    const candidateRows: Array<{
+      id: string;
+      product_name: string;
+      content: string;
+      delivered_at: string | null;
+      delivery_note: string | null;
+    }> = [];
+    const seenIds = new Set<string>();
+
+    for (const delivery of order.order_deliveries ?? []) {
+      if (delivery.id) {
+        deliveryNoteById.set(delivery.id, delivery.delivery_note ?? null);
+      }
+      if (!hasEsimLpaDelivery(delivery.delivery_content)) continue;
+      const key = delivery.id || `inline-${candidateRows.length}`;
+      seenIds.add(key);
+      candidateRows.push({
+        id: key,
+        product_name:
+          (delivery.order_item_id ? itemNameById.get(delivery.order_item_id) : null) ??
+          order.order_items?.[0]?.product_name ??
+          "国际旅行流量 eSIM",
+        content: delivery.delivery_content ?? "",
+        delivered_at: delivery.delivered_at ?? delivery.created_at ?? null,
+        delivery_note: delivery.delivery_note ?? null,
+      });
+    }
+
+    for (const rel of esimDeliveries ?? []) {
+      if (!rel?.content || !hasEsimLpaDelivery(rel.content)) continue;
+      if (rel.id && seenIds.has(rel.id)) continue;
+      if (rel.id) seenIds.add(rel.id);
+      candidateRows.push({
+        id: rel.id || `rel-${candidateRows.length}`,
+        product_name:
+          rel.productName ||
+          (rel.orderItemId ? itemNameById.get(rel.orderItemId) : null) ||
+          order.order_items?.[0]?.product_name ||
+          "国际旅行流量 eSIM",
+        content: rel.content,
+        delivered_at: rel.deliveredAt ?? null,
+        delivery_note: rel.deliveryNote ?? (rel.id ? deliveryNoteById.get(rel.id) ?? null : null),
+      });
+    }
+
+    return parseEsimDeliveryBlocks(candidateRows, order.order_items?.[0]?.product_name ?? "国际旅行流量 eSIM");
+  }, [esimDeliveries, order.order_deliveries, order.order_items]);
 
   function openManualDialog(item: OrderItemRecord) {
     setManualItem(item);
@@ -290,6 +351,31 @@ export default function OrderFulfillmentPanel({
           </tbody>
         </table>
       </div>
+
+      {parsedEsimItems.length > 0 ? (
+        <div
+          data-testid="admin-order-esim-delivery-preview"
+          className="border-t border-slate-200/80 bg-sky-50/35 px-4 py-4"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-900">
+              <QrCode className="h-3.5 w-3.5 text-sky-600" />
+              <span>已发货 eSIM 激活二维码与参数卡片</span>
+            </div>
+            <Badge variant="outline" className="border-sky-200 bg-white text-[11px] text-sky-700">
+              共 {parsedEsimItems.length} 张 eSIM
+            </Badge>
+          </div>
+          <EsimDeliveryView
+            summary={{
+              orderNo: order.order_no || order.id,
+              productName: parsedEsimItems[0]?.productName ?? order.order_items?.[0]?.product_name,
+            }}
+            items={parsedEsimItems}
+            compact
+          />
+        </div>
+      ) : null}
 
       <Dialog
         open={Boolean(manualItem)}

@@ -79,12 +79,12 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
     titleZh: "国际 SIM 卡与海外话费充值卡（PIN 卡密）| 英美德澳保号充值 - 简联 Jianlian",
     descriptionZh:
       "提供英、美、德、澳、荷、意等官方话费充值卡 PIN 卡密（Giffgaff、Vodafone、O2、Telekom、EE、AT&T 等）及多国海外实体 SIM 卡，7×24h 自动发码并附中文指引。",
-    h1Zh: "SIM 卡服务：国际 SIM 卡与海外话费充值",
+    h1Zh: "SIM 卡服务",
     titleEn:
       "Global SIM Cards & Top-Up PINs | UK, US, DE, AU & EU - Jianlian Shop",
     descriptionEn:
       "Official UK, US, Germany, Australia, Netherlands & Italy mobile top-up PINs (Giffgaff, Vodafone, O2, Telekom, AT&T) plus global SIM cards.",
-    h1En: "International SIM Cards & Overseas Mobile Top-Up PINs",
+    h1En: "SIM Card Services",
   },
   "gift-cards": {
     path: "/products/gift-cards",

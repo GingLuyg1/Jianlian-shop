@@ -64,21 +64,18 @@ test("[Audit-3] Modal product detail downgrades heading to <h2> while category &
   }
 });
 
-test("[Audit-4] /products/sim-cards & /en/products/sim-cards mount collapsible guide & 5-item FAQ below list with matching FAQPage JSON-LD and zero heroIntro", () => {
+test("[Audit-4] /products/sim-cards & /en/products/sim-cards use concise consistent H1 ('SIM 卡服务' / 'SIM Card Services') and remove bottom guide/FAQ & FAQPage JSON-LD", () => {
   const zhSim = read("app/products/sim-cards/page.tsx");
   const enSim = read("app/en/products/sim-cards/page.tsx");
   const simContent = read("lib/seo/sim-cards-content.ts");
-  const simFooter = read("components/products/SimCardsSeoFooterSection.tsx");
+  const catalogSeo = read("lib/seo/catalog-seo-content.ts");
 
-  assert.doesNotMatch(zhSim, /heroIntro=/);
-  assert.doesNotMatch(enSim, /heroIntro=/);
-  assert.match(zhSim, /bottomSeoNode=\{<SimCardsSeoFooterSection locale="zh-CN" \/>\}/);
-  assert.match(enSim, /bottomSeoNode=\{<SimCardsSeoFooterSection locale="en" \/>\}/);
-  assert.match(enSim, /buildSimCardsFaqPageJsonLd\("en"\)/);
-  assert.match(simContent, /export function buildSimCardsFaqPageJsonLd/);
-  assert.match(simFooter, /SIM_CARDS_FAQ_ITEMS/);
-  assert.match(simFooter, /SIM_CARDS_FAQ_ITEMS_EN/);
-  assert.match(simFooter, /<details\b/);
+  assert.equal(fs.existsSync(path.join(root, "components/products/SimCardsSeoFooterSection.tsx")), false);
+  assert.doesNotMatch(zhSim, /heroIntro=|bottomSeoNode=|SimCardsSeoFooterSection/);
+  assert.doesNotMatch(enSim, /heroIntro=|bottomSeoNode=|SimCardsSeoFooterSection|buildSimCardsFaqPageJsonLd/);
+  assert.match(simContent, /export const SIM_CARDS_SEO_H1 = "SIM 卡服务";/);
+  assert.doesNotMatch(simContent, /"@type": "FAQPage"/);
+  assert.match(catalogSeo, /"sim-cards":[\s\S]*?h1Zh:\s*"SIM 卡服务",[\s\S]*?h1En:\s*"SIM Card Services",/);
 });
 
 test("[Audit-5] /products/ai-membership bilingual metadata only advertises live in-stock brands (ChatGPT, Claude, Gemini, Muse) with zero Grok/Midjourney/Cursor", () => {

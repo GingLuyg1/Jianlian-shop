@@ -438,17 +438,18 @@ test("[Req 4] /products/[id] unifies top summary to modal 3-column white card wh
 // ============================================================================
 // 需求 5：/products/sim-cards 移除顶部两行灰字与底部选型/FAQ区块，保留 H1 / CollectionPage+BreadcrumbList JSON-LD / meta description
 // ============================================================================
-test("[Req 5] /products/sim-cards omits above-the-fold heroIntro while rendering collapsible selection guide & 5-item FAQ below product list with matching FAQPage JSON-LD", () => {
+test("[Req 5] /products/sim-cards omits above-the-fold heroIntro and bottom guide/FAQ while keeping concise H1, meta description, and BreadcrumbList + CollectionPage JSON-LD", () => {
   const simPage = readRepoFile("app/products/sim-cards/page.tsx");
   const simContent = readRepoFile("lib/seo/sim-cards-content.ts");
 
   assert.doesNotMatch(simPage, /heroIntro=/);
   assert.doesNotMatch(simPage, /SIM_CARDS_SEO_INTRO/);
-  assert.match(simPage, /bottomSeoNode=\{<SimCardsSeoFooterSection locale="zh-CN" \/>\}/);
-  assert.match(simContent, /"@type": "FAQPage"/);
+  assert.doesNotMatch(simPage, /bottomSeoNode=|SimCardsSeoFooterSection/);
+  assert.doesNotMatch(simContent, /"@type": "FAQPage"/);
 
   // SEO assets remain intact
   assert.match(simPage, /heroH1=\{SIM_CARDS_SEO_H1\}/);
+  assert.match(simContent, /export const SIM_CARDS_SEO_H1 = "SIM 卡服务";/);
   assert.match(simPage, /description:\s*SIM_CARDS_SEO_DESCRIPTION/);
   assert.match(simPage, /buildSimCardsJsonLd/);
   assert.match(simContent, /"@type": "CollectionPage"/);

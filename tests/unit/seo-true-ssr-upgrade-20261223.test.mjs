@@ -102,12 +102,12 @@ test("[SSR-2] catalog-ssr.ts fixes legacy categories.metadata query failure, use
     assert.equal(UPSTREAM_LEAK_RE.test(src), false, `${rel} must contain zero upstream brand tokens`);
   }
 
-  // Sim cards keeps heroIntro omitted & mounts collapsible selection guide + 5-item FAQ below product list
+  // Sim cards keeps heroIntro omitted & removes bottom selection guide / FAQ footer while preserving clean H1 + BreadcrumbList/CollectionPage JSON-LD
   const simPage = read("app/products/sim-cards/page.tsx");
-  assert.match(simPage, /bottomSeoNode=\{<SimCardsSeoFooterSection locale="zh-CN" \/>\}/);
+  assert.doesNotMatch(simPage, /SimCardsSeoFooterSection|bottomSeoNode=/);
   assert.doesNotMatch(simPage, /heroIntro=/);
   const enSimPage = read("app/en/products/sim-cards/page.tsx");
-  assert.match(enSimPage, /bottomSeoNode=\{<SimCardsSeoFooterSection locale="en" \/>\}/);
+  assert.doesNotMatch(enSimPage, /SimCardsSeoFooterSection|bottomSeoNode=|buildSimCardsFaqPageJsonLd/);
   assert.doesNotMatch(enSimPage, /heroIntro=/);
 });
 

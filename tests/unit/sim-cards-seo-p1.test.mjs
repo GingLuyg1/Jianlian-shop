@@ -19,7 +19,7 @@ test("[P1-1] /products/sim-cards defines exact Title, Description, single H1, SS
     content,
     /提供英国（Giffgaff、Vodafone、EE、Three、Lebara、Lyca Mobile）与美国（T-Mobile、AT&T、Verizon）等官方话费充值卡 PIN 卡密，以及香港、新西兰、西班牙、日本、新加坡等多国海外实体 SIM 卡服务，支持按国家筛选，支付后自动发放并附中文使用指引。/
   );
-  assert.match(content, /SIM 卡服务：国际 SIM 卡与海外话费充值/);
+  assert.match(content, /export const SIM_CARDS_SEO_H1 = "SIM 卡服务";/);
 
   assert.match(page, /export const dynamic = "force-dynamic"/);
   assert.match(page, /loadSimCardsSsrData/);
@@ -28,7 +28,8 @@ test("[P1-1] /products/sim-cards defines exact Title, Description, single H1, SS
   assert.match(page, /index: false, follow: true/);
   assert.match(page, /path: "\/products\/sim-cards"/);
   assert.doesNotMatch(page, /heroIntro=/);
-  assert.match(page, /bottomSeoNode=\{<SimCardsSeoFooterSection locale="zh-CN" \/>\}/);
+  assert.doesNotMatch(page, /bottomSeoNode=/);
+  assert.doesNotMatch(page, /SimCardsSeoFooterSection/);
   assert.match(mall, /defaultHeadingOverride=\{heroH1\}/);
 });
 
@@ -43,19 +44,17 @@ test("[P1-2] /products/sim-cards and /products/all product cards use real <a hre
   assert.match(allProducts, /<a\s+href=\{productDetailHref\}\s+onMouseEnter=/);
 });
 
-test("[P1-3] /products/sim-cards renders collapsible selection guide & 5-item FAQ below product list with 100% verbatim FAQPage JSON-LD alongside BreadcrumbList + CollectionPage/ItemList", () => {
+test("[P1-3] /products/sim-cards removes bottom selection guide & FAQ footer and FAQPage JSON-LD while keeping BreadcrumbList + CollectionPage/ItemList", () => {
   const content = read("lib/seo/sim-cards-content.ts");
   const page = read("app/products/sim-cards/page.tsx");
-  const footer = read("components/products/SimCardsSeoFooterSection.tsx");
 
-  assert.match(page, /SimCardsSeoFooterSection/);
-  assert.match(page, /bottomSeoNode=/);
-  assert.match(footer, /<details\b/);
-  assert.match(footer, /<summary\b/);
+  assert.equal(fs.existsSync(path.join(root, "components/products/SimCardsSeoFooterSection.tsx")), false);
+  assert.doesNotMatch(page, /SimCardsSeoFooterSection/);
+  assert.doesNotMatch(page, /bottomSeoNode=/);
   assert.match(content, /"@type": "BreadcrumbList"/);
   assert.match(content, /"@type": "CollectionPage"/);
   assert.match(content, /"@type": "ItemList"/);
-  assert.match(content, /"@type": "FAQPage"/);
+  assert.doesNotMatch(content, /"@type": "FAQPage"/);
 });
 
 test("[P1-4] physical SIM meta description uses 48h shipping, duplicate H1 removed, SVG JSON-LD image replaced by PNG, and /products/all SSR avoids error placeholder", () => {
