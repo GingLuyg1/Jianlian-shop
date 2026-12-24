@@ -2,7 +2,9 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendEmail } from "@/lib/email/provider";
+import { hasEsimLpaDelivery } from "@/lib/orders/esim-delivery";
 import { generateOrderQueryToken, hashOrderQueryToken } from "@/lib/orders/order-query-service";
+import { sanitizeCustomerDeliveryText } from "@/lib/orders/sanitize-customer-delivery";
 
 const SITE_BASE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.jianlian.shop").replace(/\/+$/, "");
 const TOKEN_TTL_DAYS = 30;
@@ -20,6 +22,7 @@ export type DeliveryEmailPreviewEntry = {
   maskedContent: string;
   fullContent?: string | null;
   deliveryNote?: string | null;
+  isEsim?: boolean;
 };
 
 export type OrderDeliveryEmailPayload = {
@@ -49,20 +52,32 @@ function formatMoney(value: number, currency: string) {
 }
 
 export function maskDeliverySnippet(raw: string | null | undefined): string {
-  const cleaned = String(raw ?? "").trim();
+  const cleaned = String(sanitizeCustomerDeliveryText(raw) ?? "").trim();
   if (!cleaned) return "已准备就绪，请点击下方安全短链查收";
   const firstLine = cleaned.split(/\r?\n/)[0]?.trim() || cleaned;
+  if (/^LPA:1\$/i.test(firstLine)) {
+    const tail = firstLine.length > 4 ? firstLine.slice(-4) : "****";
+    return `eSIM 激活凭证 (LPA:1$ •••• ${tail})`;
+  }
   if (firstLine.length <= 8) return `${firstLine.slice(0, 2)}****`;
   return `${firstLine.slice(0, 4)} •••• ${firstLine.slice(-4)}`;
 }
 
 export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload) {
   const showFull = Boolean(input.includeFullContent);
+  const containsEsim = input.deliveryPreviews.some(
+    (entry) =>
+      Boolean(entry.isEsim) ||
+      hasEsimLpaDelivery(entry.fullContent) ||
+      hasEsimLpaDelivery(entry.maskedContent)
+  );
   const badgeText = input.isPreviewSample ? "预览样例 · 订单已完成" : "订单已完成 · 已发货";
   const subjectPrefix = input.isPreviewSample ? "【发卡邮件效果预览】" : "【Jianlian】";
-  const subject = showFull
-    ? `${subjectPrefix}您的订单 ${input.orderNo} 已发货，请查收发货内容`
-    : `${subjectPrefix}您的订单 ${input.orderNo} 已发货，点击安全短链查收卡密`;
+  const subject = containsEsim
+    ? `${subjectPrefix}您的 eSIM 订单 ${input.orderNo} 已自动发货，请查收安装二维码与激活码`
+    : showFull
+      ? `${subjectPrefix}您的订单 ${input.orderNo} 已发货，请查收发货内容`
+      : `${subjectPrefix}您的订单 ${input.orderNo} 已发货，点击安全短链查收卡密`;
 
   const itemsHtml = input.items
     .map((item) => {
@@ -83,10 +98,13 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
 
   const previewHtml = input.deliveryPreviews
     .map((entry, idx) => {
-      const noteHtml = entry.deliveryNote
-        ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #e2e8f0;font-size:12px;color:#475569;line-height:1.6;"><strong>使用说明：</strong>${escapeHtml(entry.deliveryNote)}</div>`
+      const safeFull = entry.fullContent ? sanitizeCustomerDeliveryText(entry.fullContent) : null;
+      const safeMasked = sanitizeCustomerDeliveryText(entry.maskedContent) ?? entry.maskedContent;
+      const safeNote = entry.deliveryNote ? sanitizeCustomerDeliveryText(entry.deliveryNote) : null;
+      const noteHtml = safeNote
+        ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #e2e8f0;font-size:12px;color:#475569;line-height:1.6;"><strong>使用说明：</strong>${escapeHtml(safeNote)}</div>`
         : "";
-      const displayText = showFull && entry.fullContent ? entry.fullContent : entry.maskedContent;
+      const displayText = showFull && safeFull ? safeFull : safeMasked;
       return `
         <div style="margin-top:${idx === 0 ? "0" : "10px"};padding:12px 14px;border-radius:10px;background:#ffffff;border:1px solid #f3e3d3;">
           <div style="font-size:11px;font-weight:600;color:#78716c;letter-spacing:0.4px;text-transform:uppercase;">
@@ -165,9 +183,20 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
 
                 ${previewHtml ? `<div style="margin-top:14px;">${previewHtml}</div>` : ""}
 
+                ${
+                  containsEsim
+                    ? `<div style="margin-top:14px;padding:14px 16px;border-radius:12px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e;font-size:12.5px;line-height:1.7;">
+                  <div style="font-weight:700;color:#075985;margin-bottom:4px;">📱 eSIM 扫码 / 手动安装指引（隐私保护：站内本地生成二维码）</div>
+                  <div><strong>iOS (iPhone / iPad)：</strong>打开「设置」→「蜂窝网络」→「添加 eSIM」→「使用二维码」，点击下方安全短链在站内订单页直接扫码安装（或选择「手动输入详细信息」，填写订单页展示的 SM-DP+ 地址与激活码）。</div>
+                  <div style="margin-top:4px;"><strong>Android (Pixel / 三星等支持 eSIM 机型)：</strong>打开「设置」→「网络和互联网 / 连接」→「SIM 卡管理器」→「添加 eSIM」，扫描站内订单页高清二维码或手动输入 LPA 激活串。</div>
+                  <div style="margin-top:4px;color:#0369a1;">提示：请在稳定 Wi-Fi 环境下安装；抵达目的地后开启该 eSIM 的「数据漫游」即可自动联网。为保护激活码安全，邮件不调用第三方二维码接口。</div>
+                </div>`
+                    : ""
+                }
+
                 <div style="margin-top:18px;text-align:center;">
                   <a href="${escapeHtml(input.queryUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;border-radius:12px;background:linear-gradient(135deg,#ea580c 0%,#f97316 100%);color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;box-shadow:0 6px 16px rgba(234,88,12,0.28);">
-                    立即查看并复制完整卡密 →
+                    ${containsEsim ? "立即打开站内 eSIM 二维码与激活码 →" : "立即查看并复制完整卡密 →"}
                   </a>
                 </div>
 
@@ -223,10 +252,23 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
         "发货内容：",
         ...input.deliveryPreviews.map((entry, idx) => {
           const header = `[#${idx + 1}${entry.productName ? ` ${entry.productName}` : ""}]`;
-          const bodyText = entry.fullContent || entry.maskedContent;
-          const noteLine = entry.deliveryNote ? `\n使用说明：${entry.deliveryNote}` : "";
+          const safeFull = entry.fullContent ? sanitizeCustomerDeliveryText(entry.fullContent) : null;
+          const safeMasked = sanitizeCustomerDeliveryText(entry.maskedContent) ?? entry.maskedContent;
+          const safeNote = entry.deliveryNote ? sanitizeCustomerDeliveryText(entry.deliveryNote) : null;
+          const bodyText = safeFull || safeMasked;
+          const noteLine = safeNote ? `\n使用说明：${safeNote}` : "";
           return `${header}\n${bodyText}${noteLine}`;
         }),
+      ]
+    : [];
+
+  const esimGuideTextLines = containsEsim
+    ? [
+        "",
+        "eSIM 安装指引（iOS / Android）：",
+        "- iPhone / iPad：设置 → 蜂窝网络 → 添加 eSIM → 扫描站内订单页二维码，或选择手动输入 SM-DP+ 地址与激活码。",
+        "- Android：设置 → 网络与互联网 / SIM 卡管理器 → 添加 eSIM → 扫描站内订单页二维码或手动输入 LPA 激活串。",
+        "- 请在 Wi-Fi 下安装，抵达目的地后开启该 eSIM 数据漫游即可自动联网。",
       ]
     : [];
 
@@ -242,8 +284,9 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
       (i) => `- ${i.productName}${i.skuTitle ? ` (${i.skuTitle})` : ""} x${i.quantity} ${formatMoney(i.lineTotal, input.currency)}`
     ),
     ...fullContentLines,
+    ...esimGuideTextLines,
     "",
-    `一键查看完整卡密（30 天有效）：${input.queryUrl}`,
+    `${containsEsim ? "一键打开站内 eSIM 二维码与激活码" : "一键查看完整卡密"}（30 天有效）：${input.queryUrl}`,
     `安全查单凭证：${input.queryToken}`,
     "",
     "提示：请勿向他人泄露短链或卡密；如有疑问请携带订单号联系官网在线客服。",
@@ -406,11 +449,14 @@ export async function sendOrderDeliveryEmail(
       })),
       deliveryPreviews: deliveredRows.slice(0, 6).map((d) => {
         const rawSecret = d.id ? secretByDeliveryId.get(String(d.id)) ?? null : null;
+        const sanitizedSecret = sanitizeCustomerDeliveryText(rawSecret);
+        const sanitizedNote = d.delivery_note ? sanitizeCustomerDeliveryText(String(d.delivery_note)) : null;
         return {
           productName: d.order_item_id ? itemNameById.get(String(d.order_item_id)) ?? null : null,
-          maskedContent: maskDeliverySnippet(rawSecret),
-          fullContent: includeFullContent ? rawSecret : null,
-          deliveryNote: d.delivery_note ? String(d.delivery_note) : null,
+          maskedContent: maskDeliverySnippet(sanitizedSecret),
+          fullContent: includeFullContent ? sanitizedSecret : null,
+          deliveryNote: sanitizedNote,
+          isEsim: hasEsimLpaDelivery(sanitizedSecret),
         };
       }),
       queryUrl: url,

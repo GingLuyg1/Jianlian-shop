@@ -45,6 +45,7 @@ const CORE_FLAG_SRCS = [
 const CORE_CATEGORY_ICON_SRCS = [
   "/assets/giffgaff-icon.svg",
   "/assets/ultra-mobile-icon.svg",
+  "/assets/travel-esim-card.svg",
   "/assets/one-nz-card.png",
   "/assets/ai-chatgpt-icon.jpg",
   "/assets/ai-claude-icon.jpg",

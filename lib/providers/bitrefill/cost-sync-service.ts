@@ -38,7 +38,8 @@ export type BitrefillCostAnomalyKind =
   | "OUT_OF_STOCK"
   | "UPSTREAM_FETCH_FAILED"
   | "UNSUPPORTED_RECIPIENT_TYPE"
-  | "LINK_ONLY_REDEMPTION";
+  | "LINK_ONLY_REDEMPTION"
+  | "ESIM_LPA_MISSING";
 
 export type BitrefillCostAnomaly = {
   kind: BitrefillCostAnomalyKind;
@@ -218,6 +219,7 @@ export async function syncBitrefillCostsAndRates(
     simMarkupPercent?: number;
     maxPriceDriftPercent?: number;
     notifyOnAnomaly?: boolean;
+    client?: ReturnType<typeof createBitrefillLiveClient>;
   } = {},
   env: NodeJS.ProcessEnv = process.env
 ): Promise<BitrefillCostSyncReport> {
@@ -353,10 +355,10 @@ export async function syncBitrefillCostsAndRates(
   }
 
   const apiKey = String(env.BITREFILL_API_KEY ?? "").trim();
-  if (!apiKey) {
+  if (!options.client && !apiKey) {
     throw new Error("BITREFILL_API_KEY_NOT_CONFIGURED");
   }
-  const client = createBitrefillLiveClient({ apiKey });
+  const client = options.client ?? createBitrefillLiveClient({ apiKey });
   const detailCache = new Map<string, { detail?: Record<string, unknown>; error?: string }>();
   const items: BitrefillCostSyncItem[] = [];
   const anomalies: BitrefillCostAnomaly[] = [];

@@ -9,6 +9,7 @@ import {
   isAppleGiftCardProduct,
   isAppleIdProduct,
   isSimTopupServiceProduct,
+  isTravelEsimDetailProduct,
   resolveGiftCardBrand,
 } from "@/lib/products/detail-matchers";
 import PublicLayout from "@/components/layout/PublicLayout";
@@ -55,6 +56,7 @@ import {
   SimTopupServiceProductDetails,
   StructuredSimProductDetails,
   TMobileProductDetails,
+  TravelEsimProductDetails,
   UltraMobileProductDetails,
   VodafoneSimProductDetails,
 } from "@/components/checkout/checkout-detail-registry";
@@ -322,6 +324,8 @@ export function ProductDetailCard({
           <GeminiRechargeDetails product={product} />
         ) : family === "muse" ? (
           <MuseProductDetails product={product} />
+        ) : isTravelEsimDetailProduct(product) ? (
+          <TravelEsimProductDetails product={product} skuOptions={skuOptions} />
         ) : product.id === GIFFGAFF_TOPUP_PRODUCT_ID || isSimTopupServiceProduct(product) ? (
           <GiffgaffTopupDetails product={product} skuOptions={skuOptions} />
         ) : isAppleGiftCardProduct(product) ? (

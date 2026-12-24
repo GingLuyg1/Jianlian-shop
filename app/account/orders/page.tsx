@@ -34,9 +34,11 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 
 import { Bep20OrderPaymentSummary } from "@/components/account/orders/Bep20OrderPaymentSummary";
 import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
+import { EsimDeliveryView } from "@/components/orders/EsimDeliveryView";
 import { GiftCardDeliveryView } from "@/components/orders/GiftCardDeliveryView";
 import { WhiteLabelReceiptButton } from "@/components/orders/WhiteLabelReceiptModal";
 import { SecureOrderDelivery } from "@/components/account/orders/SecureOrderDelivery";
+import { parseEsimDeliveryBlocks } from "@/lib/orders/esim-delivery";
 import {
   extractFaceValueParts,
   isGiftCardOrderProduct,
@@ -1357,6 +1359,33 @@ function MyOrdersContent() {
                 {Array.isArray(tokenOrder.deliveries) && tokenOrder.deliveries.length > 0 ? (() => {
                   const firstTokenItem = tokenOrder.items?.[0];
                   const tokenProductName = firstTokenItem?.productName || "数字礼品卡";
+                  const tokenEsimItems = parseEsimDeliveryBlocks(
+                    tokenOrder.deliveries.map((del, idx) => ({
+                      id: del.id || `token-esim-${idx}`,
+                      product_name: tokenProductName,
+                      content: del.content,
+                      delivered_at: del.deliveredAt,
+                      delivery_note: del.deliveryNote,
+                    })),
+                    tokenProductName || "国际旅行流量 eSIM"
+                  );
+
+                  if (tokenEsimItems.length > 0) {
+                    return (
+                      <div className="mb-4">
+                        <span className="sr-only">已解锁数字交付内容</span>
+                        <EsimDeliveryView
+                          compact
+                          summary={{
+                            orderNo: tokenOrder.orderNo,
+                            productName: tokenProductName || "国际旅行流量 eSIM",
+                          }}
+                          items={tokenEsimItems}
+                        />
+                      </div>
+                    );
+                  }
+
                   const tokenGiftCards = isGiftCardOrderProduct({
                     productName: tokenProductName,
                     skuTitle: firstTokenItem?.skuTitle,
@@ -2432,6 +2461,30 @@ function GuestOrderDetailModal({
               {Array.isArray(order.deliveries) && order.deliveries.length > 0 ? (
                 (() => {
                   const firstGuestItem = order.items[0];
+                  const guestEsimItems = parseEsimDeliveryBlocks(
+                    order.deliveries.map((d) => ({
+                      id: d.id,
+                      product_name: firstGuestItem?.productName || "国际旅行流量 eSIM",
+                      content: d.content,
+                      delivery_note: d.deliveryNote,
+                      delivered_at: d.deliveredAt,
+                    })),
+                    firstGuestItem?.productName || "国际旅行流量 eSIM"
+                  );
+
+                  if (guestEsimItems.length > 0) {
+                    return (
+                      <EsimDeliveryView
+                        compact
+                        summary={{
+                          orderNo: order.orderNo,
+                          productName: firstGuestItem?.productName || "国际旅行流量 eSIM",
+                        }}
+                        items={guestEsimItems}
+                      />
+                    );
+                  }
+
                   const guestIsGiftCard = isGiftCardOrderProduct({
                     productName: firstGuestItem?.productName,
                     skuTitle: firstGuestItem?.skuTitle,

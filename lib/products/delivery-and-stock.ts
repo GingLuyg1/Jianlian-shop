@@ -94,7 +94,16 @@ export function getExtendedDeliveryLabel(deliveryType?: string | null, metadata?
   return EXTENDED_DELIVERY_LABELS[mode] ?? "人工发货";
 }
 
+export function isTravelEsimMetadata(metadata: unknown): boolean {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
+  const raw = (metadata as Record<string, unknown>).bitrefill_delivery_kind;
+  return typeof raw === "string" && raw.trim().toLowerCase() === "esim_new";
+}
+
 export function getPublicDeliveryLabel(deliveryType?: string | null, metadata?: unknown): string {
+  if (isTravelEsimMetadata(metadata)) {
+    return "自动秒发 eSIM 二维码";
+  }
   const full = getExtendedDeliveryLabel(deliveryType, metadata);
   const dashIndex = full.indexOf("-");
   return dashIndex >= 0 ? full.slice(0, dashIndex) : full;
@@ -214,6 +223,27 @@ export function resolvePublicDeliveryCopy(input?: {
   }
 
   if (kind === "auto") {
+    if (isTravelEsimMetadata(input?.metadata)) {
+      return {
+        kind,
+        isPreorder: false,
+        badgeZh: "自动秒发 eSIM 二维码",
+        badgeEn: "Instant eSIM QR / LPA",
+        metaSuffixZh: "自动秒发 eSIM 二维码 / LPA 激活码 · 支持 iOS/Android 扫码安装，无需邮寄实体卡",
+        metaDeliveryLabelEn: "Instant eSIM QR code & LPA activation delivery",
+        enTitleSuffix: " — Instant eSIM QR Delivery",
+        ssrSummarySentenceZh:
+          "支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20），支付确认后自动秒发 eSIM 二维码 / LPA 激活码（支持 iOS/Android 扫码安装，无需邮寄实体卡）。",
+        ssrSummarySentenceEn:
+          "Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Instant automated eSIM QR code and LPA activation delivery after payment — no physical SIM shipping required.",
+        purchaseCardNoteZh: "自动秒发 eSIM 二维码 / LPA 激活码（支持 iOS/Android 扫码安装，无需邮寄实体卡）",
+        purchaseCardNoteEn:
+          "Instant eSIM QR code & LPA activation code (iOS/Android scan-to-install, no physical SIM shipping).",
+        fallbackDescriptionEn:
+          "Instant automated eSIM QR code & LPA activation delivery on Jianlian Shop. Scan to install on eSIM-compatible iOS or Android devices — no physical SIM shipping required.",
+        addonStandardLineZh: "标准自动秒发 eSIM 二维码 / LPA 激活码，无需邮寄实体卡",
+      };
+    }
     return {
       kind,
       isPreorder: false,

@@ -101,6 +101,7 @@ const COUNTRY_ZH: Record<string, string> = {
 };
 
 const BRAND_TRANSLATIONS: Array<[RegExp, string]> = [
+  [/\be-?sim\b/i, "国际旅行流量 eSIM"],
   [/\bgiff\s*gaff\b/i, "Giffgaff 英国话费充值卡 (PIN码)"],
   [/\bsteam\b/i, "Steam 游戏钱包充值卡"],
   [/\bapple\b(?!\s*bee)/i, "Apple 苹果礼品卡 / App Store"],
@@ -438,6 +439,8 @@ export async function GET(request: Request) {
           isSku: result.product.packages.length > 1,
           recipientType: resolvedRecipientType,
           supportsAutoPinFulfillment: resolvedRecipientType === "none",
+          supportsAutoEsimNewFulfillment:
+            resolvedRecipientType === "mixed" && /\be-?sim\b/i.test(`${result.product.id} ${result.product.name}`),
           externalLinkWarning,
           externalLinkSignals,
           description: `${mapped.titleZh}${result.product.categories?.length ? ` · 官方分类：${result.product.categories.join(" / ")}` : ""} · 地区：${result.product.country} · 当前汇率：1 USD ≈ ¥${usdtCnyRate.toFixed(2)}`,

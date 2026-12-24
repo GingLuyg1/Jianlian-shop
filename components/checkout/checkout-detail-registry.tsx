@@ -6,6 +6,7 @@ import { resolveRechargeProductFamily } from "@/lib/products/checkout-navigation
 import {
   isAppleGiftCardProduct,
   isSimTopupServiceProduct,
+  isTravelEsimDetailProduct,
   resolveGiftCardBrand,
 } from "@/lib/products/detail-matchers";
 import modalStyles from "@/components/checkout/LiquidGlassCheckoutModal.module.css";
@@ -171,6 +172,13 @@ export const SimTopupServiceProductDetails = wrapPreloadableDetail(
     loading: () => <InlineDetailLoadingCard />,
   })
 );
+export const TravelEsimProductDetails = wrapPreloadableDetail(
+  "travel-esim",
+  () => import("@/components/products/details/TravelEsimProductDetails"),
+  dynamic(() => import("@/components/products/details/TravelEsimProductDetails"), {
+    loading: () => <InlineDetailLoadingCard />,
+  })
+);
 export const GmailAccountProductDetails = wrapPreloadableDetail(
   "gmail-account",
   () => import("@/components/products/details/GmailAccountProductDetails"),
@@ -186,6 +194,9 @@ export function preloadProductDetailChunk(product: Product): Promise<void> {
   }
   if (family === "muse") {
     return MuseProductDetails.preload();
+  }
+  if (isTravelEsimDetailProduct(product)) {
+    return TravelEsimProductDetails.preload();
   }
   if (product.id === GIFFGAFF_TOPUP_PRODUCT_ID || isSimTopupServiceProduct(product)) {
     return SimTopupServiceProductDetails.preload();

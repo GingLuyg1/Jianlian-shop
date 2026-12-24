@@ -13,6 +13,7 @@ import {
   isRakutenMobileDetailProduct,
   isTMobileDetailProduct,
   isTopupOrPinCardDetailProduct,
+  isTravelEsimDetailProduct,
   isUltraMobileDetailProduct,
   isVodafoneSimDetailProduct,
 } from "@/lib/products/detail-matchers";
@@ -261,6 +262,9 @@ export function getProductImage(product: Product) {
   }
   const name = product.name.toLowerCase();
   const slugLower = String(product.slug ?? product.id ?? "").toLowerCase();
+  if (isTravelEsimDetailProduct(product)) {
+    return "/assets/travel-esim-card.svg";
+  }
   const isGiftCardOpenAi =
     (product.category === "gift-cards" || slugLower.startsWith("bitrefill-openai") || slugLower.startsWith("openai-gift")) &&
     (name.includes("openai") || name.includes("chatgpt") || slugLower.includes("openai"));

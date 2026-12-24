@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="esimBg" x1="20" y1="16" x2="236" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="52%" stop-color="#1E3A5F"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="esimChip" x1="58" y1="92" x2="132" y2="152" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="55%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="esimGlow" x1="150" y1="42" x2="220" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#F97316" stop-opacity="0.85"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="14" width="228" height="228" rx="52" fill="url(#esimBg)"/>
+  <circle cx="196" cy="64" r="42" fill="#38BDF8" fill-opacity="0.14"/>
+  <circle cx="62" cy="202" r="36" fill="#F97316" fill-opacity="0.14"/>
+  <!-- Cut-corner eSIM card silhouette -->
+  <path d="M52 58C52 49.163 59.163 42 68 42H154L198 86V190C198 198.837 190.837 206 182 206H68C59.163 206 52 198.837 52 190V58Z" fill="#FFFFFF" fill-opacity="0.09" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="3"/>
+  <!-- Signal arcs (top-right) -->
+  <path d="M138 72C151.255 72 162 82.745 162 96" stroke="url(#esimGlow)" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M138 88C142.418 88 146 91.582 146 96" stroke="#FDBA74" stroke-width="6.5" stroke-linecap="round"/>
+  <circle cx="138" cy="96" r="4" fill="#FDE68A"/>
+  <!-- Gold eSIM chip -->
+  <rect x="68" y="96" width="58" height="44" rx="10" fill="url(#esimChip)"/>
+  <path d="M87 96V140M107 96V140M68 118H126" stroke="#78350F" stroke-opacity="0.45" stroke-width="2.5"/>
+  <!-- Mini QR emblem bottom-right inside card -->
+  <rect x="142" y="114" width="38" height="38" rx="8" fill="#FFFFFF" fill-opacity="0.94"/>
+  <rect x="148" y="120" width="9" height="9" rx="2" fill="#0F172A"/>
+  <rect x="165" y="120" width="9" height="9" rx="2" fill="#0F172A"/>
+  <rect x="148" y="137" width="9" height="9" rx="2" fill="#0F172A"/>
+  <rect x="160" y="132" width="5" height="5" rx="1" fill="#EA580C"/>
+  <rect x="168" y="137" width="6" height="9" rx="1.5" fill="#0F172A"/>
+  <!-- Clean bold eSIM label -->
+  <text x="125" y="185" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="30" font-weight="800" letter-spacing="1.5">eSIM</text>
+</svg>

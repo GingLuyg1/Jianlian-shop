@@ -113,7 +113,31 @@ export function isAppleGiftCardProduct(product: AppleGiftCardDetailProduct | nul
   return false;
 }
 
+export function isTravelEsimDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!product) return false;
+  const deliveryKind = String(product.metadata?.bitrefill_delivery_kind ?? "").trim().toLowerCase();
+  if (deliveryKind === "esim_new") return true;
+
+  const { id, slug, name, nameLower, categorySlug, categoryPath } = normalizeDetailTargetFields(product);
+  if (categorySlug === "sim-esim" || categorySlug === "esim" || categorySlug === "travel-esim") return true;
+  if (categoryPath.includes("/esim") || categoryPath.includes("sim-esim")) return true;
+
+  // Physical SIM cards that merely mention "支持转 eSIM" or "实体卡" must NEVER be misclassified as travel eSIMs
+  const mentionsPhysicalSim = /实体卡|三合一|包邮|到付|顺丰|邮寄|寄出|转\s*e-?sim|支持\s*e-?sim|可转\s*e-?sim/i.test(name);
+  if (mentionsPhysicalSim) return false;
+
+  const joined = `${id} ${slug}`;
+  if (/(?:^|[\s_-])(?:bitrefill-)?(?:travel-)?e-?sim(?:-|[\s_]|$)/i.test(joined)) {
+    return true;
+  }
+  if (/(?:旅行|旅游|国际|流量|数据|纯流量)\s*e-?sim|e-?sim\s*(?:流量|数据|套餐|旅行|旅游|卡)/i.test(nameLower)) {
+    return true;
+  }
+  return false;
+}
+
 export function resolveSimTopupCarrier(product: SimTopupDetailProduct): SimTopupCarrierKey | null {
+  if (isTravelEsimDetailProduct(product)) return null;
   const categoryId = String(product.category_id ?? product.metadata?.categoryId ?? "").trim();
   const categorySlug = String(product.metadata?.categorySlug ?? "").trim().toLowerCase();
   const slug = String(product.slug ?? "").trim().toLowerCase();
@@ -413,6 +437,7 @@ function hasSlugToken(slug: string, token: string): boolean {
 
 export function isTopupOrPinCardDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
   if (!product) return false;
+  if (isTravelEsimDetailProduct(product)) return false;
   const { id, slug, name, category, categorySlug, categoryId } = normalizeDetailTargetFields(product);
   return (
     category === "gift-cards" ||
@@ -434,6 +459,7 @@ export function isTopupOrPinCardDetailProduct(product: ProductDetailMatchTarget 
 
 export function isPhysicalSimDetailCandidate(product: ProductDetailMatchTarget | null | undefined): boolean {
   if (!product) return false;
+  if (isTravelEsimDetailProduct(product)) return false;
   if (isTopupOrPinCardDetailProduct(product)) return false;
 
   const giftCandidate: GiftCardDetailProduct = {
@@ -599,6 +625,7 @@ export function isAntigravityVerifyPassProduct(product: ProductDetailMatchTarget
 }
 
 export type ProductPageDetailComponentKey =
+  | "travel-esim"
   | "sim-topup"
   | "antigravity"
   | "apple-gift-card"
@@ -622,6 +649,8 @@ export function resolveProductPageDetailComponentKey(
   product: ProductDetailMatchTarget | null | undefined
 ): ProductPageDetailComponentKey {
   if (!product) return "generic";
+
+  if (isTravelEsimDetailProduct(product)) return "travel-esim";
 
   const simTopupTarget: SimTopupDetailProduct = {
     id: String(product.id ?? ""),

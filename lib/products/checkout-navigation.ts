@@ -61,6 +61,12 @@ export function resolveCheckoutCategory(product: Evidence, source?: string | nul
   if (categories.includes(fromRoute as ProductCategory)) return fromRoute as ProductCategory;
   if (resolveRechargeProductFamily(product) !== "other") return "ai-membership";
   const slug = (product.slug ?? product.id ?? "").toLowerCase();
+  const isTravelEsim =
+    String(metadata.bitrefill_delivery_kind ?? "").trim().toLowerCase() === "esim_new" ||
+    /(?:^|[\s_-])(?:bitrefill-)?(?:travel-)?e-?sim(?:-|[\s_]|$)/i.test(slug) ||
+    (/(?:旅行|旅游|国际|流量|数据|纯流量)\s*e-?sim|e-?sim\s*(?:流量|数据|套餐|旅行|旅游|卡)/i.test(product.name) &&
+      !/实体卡|三合一|转\s*e-?sim|支持\s*e-?sim/i.test(product.name));
+  if (isTravelEsim) return "sim-cards";
   const isAccountSlugOrName =
     slug.startsWith("dig-") ||
     slug.includes("apple-id") ||

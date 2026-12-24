@@ -6,8 +6,10 @@ import { BookOpen, Check, Clipboard, Eye, EyeOff, Headphones, KeyRound, Loader2,
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { EsimDeliveryView } from "@/components/orders/EsimDeliveryView";
 import { GiftCardDeliveryView, type GiftCardOrderSummary } from "@/components/orders/GiftCardDeliveryView";
 import { isMuseBoostOrderProductName, MuseBoostStatusCard } from "@/components/orders/MuseBoostStatusCard";
+import { parseEsimDeliveryBlocks } from "@/lib/orders/esim-delivery";
 import { isGiftCardOrderProduct, parseGiftCardDeliveries } from "@/lib/orders/gift-card-delivery";
 import { getAdminDemoDeliveriesByNo, isAdminDemoOrderNo } from "@/lib/orders/admin-demo-orders";
 import { pollForPaymentDelivery } from "@/lib/orders/delivery-polling.mjs";
@@ -248,6 +250,28 @@ export function SecureOrderDelivery({
     } catch {
       toast.error("复制失败，请手动复制");
     }
+  }
+
+  const parsedEsimItems = delivered
+    ? parseEsimDeliveryBlocks(
+        deliveredRows,
+        deliveredRows[0]?.product_name || fallbackProductName || "国际旅行流量 eSIM"
+      )
+    : [];
+
+  if (parsedEsimItems.length > 0) {
+    return (
+      <div data-testid="card-secret-panel" className={cn("w-full", className)}>
+        <EsimDeliveryView
+          summary={{
+            orderNo,
+            productName: deliveredRows[0]?.product_name || fallbackProductName || "国际旅行流量 eSIM",
+          }}
+          items={parsedEsimItems}
+          compact={compactGiftCardView}
+        />
+      </div>
+    );
   }
 
   const parsedGiftCards =

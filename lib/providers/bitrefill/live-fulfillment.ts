@@ -24,14 +24,33 @@ const AUTO_DELIVERY_TYPES = new Set(["automatic", "auto", "card", "account", "au
 const DEFAULT_POLL_DELAYS_MS = [2000, 2500, 3000, 3000, 3500, 3500, 4000, 4000, 4500];
 const BITREFILL_MAX_CART_ITEMS = BITREFILL_MAX_ORDER_QUANTITY;
 export const BITREFILL_LINK_ONLY_ERROR_CODE = "BITREFILL_LINK_ONLY_REDEMPTION_MANUAL_REVIEW";
+export const BITREFILL_ESIM_LPA_MISSING_ERROR_CODE = "BITREFILL_ESIM_LPA_MISSING_MANUAL_REVIEW";
+
+export type BitrefillDeliveryKind = "esim_new" | null;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function assertBitrefillRecipientTypeAllowed(detail: { recipientType?: unknown } | null | undefined): void {
+export function normalizeBitrefillDeliveryKind(raw: unknown): BitrefillDeliveryKind {
+  return String(raw ?? "").trim().toLowerCase() === "esim_new" ? "esim_new" : null;
+}
+
+export function assertBitrefillRecipientTypeAllowed(
+  detail: { recipientType?: unknown; hasRequiredRecipientFields?: unknown } | null | undefined,
+  options?: { deliveryKind?: string | null }
+): void {
   const normalized = String(detail?.recipientType ?? "").trim().toLowerCase();
-  if (normalized !== "none") {
-    throw new Error(`BITREFILL_UNSUPPORTED_RECIPIENT_TYPE:${normalized || "unknown"}`);
+  if (normalized === "none") return;
+  if (
+    normalizeBitrefillDeliveryKind(options?.deliveryKind) === "esim_new"
+    && normalized === "mixed"
+    && detail?.hasRequiredRecipientFields !== true
+  ) {
+    return;
   }
+  const suffix = detail?.hasRequiredRecipientFields === true && normalized === "mixed"
+    ? "mixed_requires_recipient_fields"
+    : normalized || "unknown";
+  throw new Error(`BITREFILL_UNSUPPORTED_RECIPIENT_TYPE:${suffix}`);
 }
 
 type BitrefillOrderCandidate = {
@@ -44,6 +63,7 @@ type BitrefillOrderCandidate = {
   supplierProductId: string;
   supplierSku: string;
   maxUnitCostUsd: number | null;
+  deliveryKind: BitrefillDeliveryKind;
   bindingRaw: Record<string, unknown>;
 };
 
@@ -152,6 +172,9 @@ export async function freezeBitrefillOrderBinding(
   if (!supplierProductId || !supplierSku) return;
 
   const maxUnitCost = skuMeta?.supplier_max_unit_cost ?? prodMeta?.supplier_max_unit_cost ?? null;
+  const deliveryKind = normalizeBitrefillDeliveryKind(
+    skuMeta?.bitrefill_delivery_kind ?? prodMeta?.bitrefill_delivery_kind
+  );
 
   const { data: items } = await service
     .from("order_items")
@@ -162,7 +185,32 @@ export async function freezeBitrefillOrderBinding(
     const snap = (item.product_snapshot && typeof item.product_snapshot === "object" && !Array.isArray(item.product_snapshot))
       ? (item.product_snapshot as Record<string, unknown>)
       : {};
-    if (snap.supplier_binding && typeof snap.supplier_binding === "object") continue;
+    const existingBinding =
+      snap.supplier_binding && typeof snap.supplier_binding === "object" && !Array.isArray(snap.supplier_binding)
+        ? (snap.supplier_binding as Record<string, unknown>)
+        : null;
+
+    if (existingBinding) {
+      // `create_order_with_item` RPC may pre-populate `supplier_binding` without `bitrefill_delivery_kind`.
+      // Safely merge `bitrefill_delivery_kind: "esim_new"` ONLY when the pre-existing binding belongs to
+      // Bitrefill AND matches this exact `supplierProductId`, preserving all other fields untouched.
+      if (
+        deliveryKind === "esim_new"
+        && existingBinding.supplier === "bitrefill"
+        && existingBinding.bitrefill_delivery_kind !== "esim_new"
+        && String(existingBinding.supplier_product_id ?? "").trim() === supplierProductId
+      ) {
+        const mergedSnap = {
+          ...snap,
+          supplier_binding: {
+            ...existingBinding,
+            bitrefill_delivery_kind: "esim_new",
+          },
+        };
+        await service.from("order_items").update({ product_snapshot: mergedSnap }).eq("id", item.id);
+      }
+      continue;
+    }
 
     const nextSnap = {
       ...snap,
@@ -175,6 +223,7 @@ export async function freezeBitrefillOrderBinding(
         supplier_sku: supplierSku,
         supplier_currency: "USD",
         ...(maxUnitCost != null ? { supplier_max_unit_cost: maxUnitCost } : {}),
+        ...(deliveryKind === "esim_new" ? { bitrefill_delivery_kind: "esim_new" } : {}),
         supplier_auto_purchase_enabled: true,
       },
     };
@@ -224,6 +273,8 @@ async function loadBitrefillCandidates(
       ? Number(maxCostRaw)
       : null;
 
+    const deliveryKind = normalizeBitrefillDeliveryKind(binding.bitrefill_delivery_kind);
+
     candidates.push({
       orderId,
       orderItemId: String(item.id),
@@ -234,6 +285,7 @@ async function loadBitrefillCandidates(
       supplierProductId,
       supplierSku,
       maxUnitCostUsd,
+      deliveryKind,
       bindingRaw: binding,
     });
   }
@@ -443,6 +495,69 @@ async function handleBitrefillLinkOnlyRedemption(input: {
   });
 }
 
+async function handleBitrefillEsimLpaMissing(input: {
+  service: SupabaseClient;
+  candidate: BitrefillOrderCandidate;
+  requestId: string;
+  attemptToken: string;
+  invoiceId: string;
+  triggerSource: string;
+  usdCnyRate: number;
+  liveUsdCost?: number | null;
+  liveCostCny?: number | null;
+}): Promise<void> {
+  void notifyBitrefillCostAnomaly({
+    reason: "eSIM 发码完整性门禁拦截：上游已交付但缺少有效 GSMA LPA 激活串，已中止轮询并转人工复核",
+    usdCnyRate: input.usdCnyRate,
+    orderId: input.candidate.orderId,
+    anomalies: [
+      {
+        kind: "ESIM_LPA_MISSING",
+        skuId: input.candidate.skuId ?? input.candidate.productId,
+        skuTitle: `${input.candidate.supplierProductId} / ${input.candidate.supplierSku}`,
+        supplierProductId: input.candidate.supplierProductId,
+        supplierSku: input.candidate.supplierSku,
+        currentMaxUnitCostUsd: input.candidate.maxUnitCostUsd,
+        liveUsdCost: input.liveUsdCost ?? null,
+        currentRetailCny: input.candidate.lineTotalCny,
+        liveCostCny: input.liveCostCny ?? null,
+        detail: "上游 eSIM 订单缺少有效 LPA:1$<SM-DP+>$<ActivationCode>，已拒绝降级裸码或少发并转人工复核",
+      },
+    ],
+  });
+  try {
+    await input.service.rpc("write_delivery_log", {
+      p_order_id: input.candidate.orderId,
+      p_order_item_id: input.candidate.orderItemId,
+      p_inventory_id: null,
+      p_trigger_source: input.triggerSource,
+      p_event_type: "delivery_failed",
+      p_message: "上游 eSIM 交付内容缺少完整 GSMA LPA 激活串，已拦截自动发货并转人工核查",
+      p_detail: {
+        supplier: "bitrefill",
+        reason: BITREFILL_ESIM_LPA_MISSING_ERROR_CODE,
+        delivery_kind: "esim_new",
+        external_invoice_id: input.invoiceId,
+        manual_review_required: true,
+      },
+    });
+  } catch {
+    // Best-effort delivery log
+  }
+  await recordBitrefillNonFulfilledOutcome({
+    service: input.service,
+    orderId: input.candidate.orderId,
+    orderItemId: input.candidate.orderItemId,
+    requestId: input.requestId,
+    attemptToken: input.attemptToken,
+    status: "UNCERTAIN",
+    retryable: false,
+    errorCode: BITREFILL_ESIM_LPA_MISSING_ERROR_CODE,
+    invoiceId: input.invoiceId,
+    triggerSource: input.triggerSource,
+  });
+}
+
 export async function reconcileBitrefillOrder(
   service: SupabaseClient,
   orderId: string,
@@ -497,7 +612,10 @@ export async function reconcileBitrefillOrder(
     }
 
     try {
-      const result = await client.fetchDeliverables(String(attempt.external_invoice_id));
+      const result = await client.fetchDeliverables(
+        String(attempt.external_invoice_id),
+        candidate.deliveryKind ? { deliveryKind: candidate.deliveryKind } : undefined
+      );
       if (result.delivered && result.content) {
         await commitBitrefillDelivery({
           service,
@@ -528,6 +646,21 @@ export async function reconcileBitrefillOrder(
         });
         summary.uncertain++;
         summary.lastErrorCode = BITREFILL_LINK_ONLY_ERROR_CODE;
+      } else if (result.status === "esim_lpa_missing") {
+        const liveUsdCost = typeof result.actualUsdCost === "number" && result.actualUsdCost > 0 ? result.actualUsdCost : null;
+        await handleBitrefillEsimLpaMissing({
+          service,
+          candidate,
+          requestId: String(root.request_id),
+          attemptToken: String(root.attempt_token),
+          invoiceId: String(attempt.external_invoice_id),
+          triggerSource,
+          usdCnyRate,
+          liveUsdCost,
+          liveCostCny: liveUsdCost !== null ? Number((liveUsdCost * usdCnyRate).toFixed(2)) : null,
+        });
+        summary.uncertain++;
+        summary.lastErrorCode = BITREFILL_ESIM_LPA_MISSING_ERROR_CODE;
       } else {
         summary.uncertain++;
         summary.lastErrorCode = result.failed ? "BITREFILL_INVOICE_FAILED" : "BITREFILL_DELIVERY_PENDING";
@@ -623,14 +756,20 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
 
       const detail = await client.getProductDetail(candidate.supplierProductId);
 
-      // Hard pre-purchase gate: ONLY recipientType === "none" (pure PIN/voucher) is permitted.
-      // Rejects phone_number direct top-ups, account/email refills, and unauthorized mixed/eSIM items
-      // BEFORE any claim or buy-products call so USD balance is never debited on unsupported types.
-      const normalizedRecipientType = String(detail.recipientType ?? "").trim().toLowerCase();
-      if (normalizedRecipientType !== "none") {
-        const reasonCode = `BITREFILL_UNSUPPORTED_RECIPIENT_TYPE:${normalizedRecipientType || "unknown"}`;
+      // Hard pre-purchase gate:
+      // - Default: ONLY recipientType === "none" (pure PIN/voucher) is permitted.
+      // - Exception (server-frozen metadata only): bitrefill_delivery_kind === "esim_new" additionally allows
+      //   recipientType === "mixed" when the product has no mandatory recipient input fields (new eSIM issued without refill_input).
+      // Rejects phone_number direct top-ups, account/email refills, and all non-esim_new mixed items BEFORE any claim or buy-products call.
+      try {
+        assertBitrefillRecipientTypeAllowed(detail, { deliveryKind: candidate.deliveryKind });
+      } catch (gateErr) {
+        const normalizedRecipientType = String(detail.recipientType ?? "").trim().toLowerCase();
+        const reasonCode = gateErr instanceof Error
+          ? gateErr.message
+          : `BITREFILL_UNSUPPORTED_RECIPIENT_TYPE:${normalizedRecipientType || "unknown"}`;
         void notifyBitrefillCostAnomaly({
-          reason: `自动采购门禁拦截：商品 recipient_type=${normalizedRecipientType || "unknown"} 非纯 PIN 类型`,
+          reason: `自动采购门禁拦截：商品 recipient_type=${normalizedRecipientType || "unknown"} 不符合当前发货模式要求`,
           usdCnyRate,
           orderId: candidate.orderId,
           anomalies: [
@@ -644,7 +783,7 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
               liveUsdCost: null,
               currentRetailCny: candidate.lineTotalCny,
               liveCostCny: null,
-              detail: `商品 recipient_type=${normalizedRecipientType || "unknown"} 不允许自动采购（仅放行 none 纯 PIN 卡密）`,
+              detail: `商品 recipient_type=${normalizedRecipientType || "unknown"}（delivery_kind=${candidate.deliveryKind ?? "pin_only"}）不允许自动采购`,
             },
           ],
         });
@@ -655,11 +794,12 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
             p_inventory_id: null,
             p_trigger_source: triggerSource,
             p_event_type: "delivery_failed",
-            p_message: `Bitrefill 门禁拦截：该商品 recipient_type=${normalizedRecipientType || "unknown"} 非纯 PIN 卡密类型，已中止自动采购转人工处理`,
+            p_message: `Bitrefill 门禁拦截：该商品 recipient_type=${normalizedRecipientType || "unknown"} 不符合自动采购安全条件，已中止自动采购转人工处理`,
             p_detail: {
               supplier: "bitrefill",
               reason: reasonCode,
               recipient_type: normalizedRecipientType || "unknown",
+              delivery_kind: candidate.deliveryKind ?? "pin_only",
               supplier_product_id: candidate.supplierProductId,
               manual_fallback: true,
             },
@@ -1058,11 +1198,15 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
       let delivered = false;
       let deliveryFailed = false;
       let linkOnlyRedemption = false;
+      let esimLpaMissing = false;
       let failedErrorCode = "BITREFILL_DELIVERY_FAILED";
       for (let i = 0; i <= pollDelaysMs.length; i++) {
         if (i > 0) await sleep(pollDelaysMs[i - 1]);
         try {
-          const res = await client.fetchDeliverables(purchased.invoiceId);
+          const res = await client.fetchDeliverables(
+            purchased.invoiceId,
+            candidate.deliveryKind ? { deliveryKind: candidate.deliveryKind } : undefined
+          );
           if (res.delivered && res.content) {
             await commitBitrefillDelivery({
               service,
@@ -1083,9 +1227,14 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
             break;
           }
           if (res.status === "link_only_redemption") {
-            // Fast fail-stop: upstream already delivered an external link with no usable code/pin.
+            // Fast fail-stop: upstream already delivered an external link with no usable code/pin or LPA.
             // Abort remaining poll delays immediately and escalate to manual review without leaking any link.
             linkOnlyRedemption = true;
+            break;
+          }
+          if (res.status === "esim_lpa_missing") {
+            // Fast fail-stop: upstream marked eSIM delivered without a valid GSMA LPA URI.
+            esimLpaMissing = true;
             break;
           }
           if (res.failed) {
@@ -1114,6 +1263,21 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
         outcomeRecorded = true;
         summary.uncertain++;
         summary.lastErrorCode = BITREFILL_LINK_ONLY_ERROR_CODE;
+      } else if (esimLpaMissing) {
+        await handleBitrefillEsimLpaMissing({
+          service,
+          candidate,
+          requestId: claimedRoot.requestId,
+          attemptToken: claimedRoot.attemptToken,
+          invoiceId: purchased.invoiceId,
+          triggerSource,
+          usdCnyRate,
+          liveUsdCost: unitUsdCost,
+          liveCostCny: Number((totalUsdCost * usdCnyRate).toFixed(2)),
+        });
+        outcomeRecorded = true;
+        summary.uncertain++;
+        summary.lastErrorCode = BITREFILL_ESIM_LPA_MISSING_ERROR_CODE;
       } else if (deliveryFailed) {
         await recordBitrefillNonFulfilledOutcome({
           service,

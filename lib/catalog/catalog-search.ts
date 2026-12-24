@@ -101,6 +101,7 @@ const SEARCH_ALIAS_GROUPS: string[][] = [
   ["threads", "串文"],
 
   // 国际 SIM 卡 & 运营商 & 话费充值
+  ["esim", "e-sim", "旅行esim", "流量esim", "旅游流量卡", "虚拟sim卡", "扫码上网", "漫游流量", "lpa"],
   ["giffgaff", "gg卡", "蛋卡"],
   ["vodafone", "沃达丰", "callya"],
   ["telekom", "德国电信", "德电"],

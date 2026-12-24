@@ -105,6 +105,7 @@ const simRegionCodes: Record<string, string> = {
   tr: "TR", turkey: "TR", 土耳其: "TR",
   ae: "AE", uae: "AE", 阿联酋: "AE",
   gl: "GL", global: "GL", 全球流量卡: "GL", 全球: "GL",
+  esim: "GL", "sim-esim": "GL", "travel-esim": "GL", 旅行esim: "GL",
 };
 
 const AVAILABLE_SIM_FLAG_FILES: Record<string, string> = {

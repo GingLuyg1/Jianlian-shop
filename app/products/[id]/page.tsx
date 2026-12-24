@@ -34,6 +34,7 @@ const AntigravityVerifyPassDetails = dynamic(() =>
 );
 const BrandGiftCardProductDetails = dynamic(() => import("@/components/products/details/BrandGiftCardProductDetails"));
 const SimTopupServiceProductDetails = dynamic(() => import("@/components/products/details/SimTopupServiceProductDetails"));
+const TravelEsimProductDetails = dynamic(() => import("@/components/products/details/TravelEsimProductDetails"));
 const EncMobileProductDetails = dynamic(() => import("@/components/products/details/EncMobileProductDetails"));
 const GiffgaffSimProductDetails = dynamic(() => import("@/components/products/details/GiffgaffSimProductDetails"));
 const HahaSimProductDetails = dynamic(() => import("@/components/products/details/HahaSimProductDetails"));
@@ -639,7 +640,9 @@ function ProductDetailContent() {
                       data-testid="product-detail-body"
                       className={cn("min-w-0 space-y-5", modalStyles.standaloneDetailSurface)}
                     >
-                      {detailComponentKey === "sim-topup" ? (
+                      {detailComponentKey === "travel-esim" ? (
+                        <TravelEsimProductDetails product={product} skus={skus} />
+                      ) : detailComponentKey === "sim-topup" ? (
                         <SimTopupServiceProductDetails product={product} skus={skus} />
                       ) : detailComponentKey === "antigravity" ? (
                         <AntigravityVerifyPassDetails product={product as unknown as Product} />
