@@ -86,7 +86,7 @@ test("admin categories full-count fetch, two-line modal hint, centered icon, sha
   const titleMgr = file("lib/navigation/document-title.ts");
 
   assert.match(apiRoute, /fetchAllInCategory/);
-  assert.match(categoriesPage, /all:\s*true/);
+  assert.match(categoriesPage, /listCategoriesWithCounts/);
   assert.match(modal, /正在处理订单或存在待支付订单；/);
   assert.match(modal, /如需退出请点击右上角关闭按钮。/);
   assert.match(checkout, /lg:grid-cols-\[220px_minmax\(0,1fr\)\] lg:items-center/);

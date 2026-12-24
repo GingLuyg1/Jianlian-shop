@@ -18,7 +18,7 @@ const groups = [
     key: "system",
     routePrefixes: ["/admin/system"],
     children: [
-      { href: "/admin/system/production-readiness" },
+      { href: "/admin/system" },
       { href: "/admin/system-errors" },
       { href: "/admin/system/request-traces" },
       { href: "/admin/system/database" },
@@ -31,7 +31,7 @@ test("route matching opens only the owning admin navigation group", () => {
   assert.equal(getNavigationGroupForPath("/admin/products", groups), "products");
   assert.equal(getNavigationGroupForPath("/admin/categories", groups), "products");
   assert.equal(getNavigationGroupForPath("/admin/products/product-id", groups), "products");
-  assert.equal(getNavigationGroupForPath("/admin/system/production-readiness", groups), "system");
+  assert.equal(getNavigationGroupForPath("/admin/system", groups), "system");
   assert.equal(getNavigationGroupForPath("/admin/system/request-traces/request-id", groups), "system");
   assert.equal(getNavigationGroupForPath("/admin/system-errors", groups), "system");
   assert.equal(getNavigationGroupForPath("/admin/system/data-consistency", groups), "system");

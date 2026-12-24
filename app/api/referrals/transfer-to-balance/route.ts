@@ -9,12 +9,17 @@ import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase
 
 export const dynamic = "force-dynamic";
 
-function mapTransferError(rawMessage: string): { message: string; status: number } {
+function mapTransferError(rawMessage: string, minAmount: number): { message: string; status: number } {
   const msg = rawMessage || "";
   if (msg.includes("PROMOTION_LOGIN_REQUIRED")) return { message: "请先登录后再操作。", status: 401 };
+  if (msg.includes("PROMOTION_DISABLED")) return { message: "推广返佣功能暂未开放。", status: 403 };
+  if (msg.includes("ACCOUNT_RESTRICTED")) return { message: "当前账号状态受限，暂不支持转入余额。", status: 403 };
+  if (msg.includes("PROMOTION_CLAWBACK_PENDING")) {
+    return { message: "存在退款待核验的已提现返佣记录，暂不支持转入余额，请联系管理员处理。", status: 409 };
+  }
   if (msg.includes("PROMOTION_NO_AVAILABLE_COMMISSION")) return { message: "当前暂无可转入余额的推广佣金。", status: 400 };
   if (msg.includes("PROMOTION_BELOW_MIN_TRANSFER")) {
-    return { message: `可用佣金尚未达到最低转入门槛（¥${PROMOTION_MIN_TRANSFER_AMOUNT.toFixed(2)}）。`, status: 400 };
+    return { message: `可用佣金尚未达到最低转入门槛（¥${minAmount.toFixed(2)}）。`, status: 400 };
   }
   if (msg.includes("transfer_promotion_commission_to_balance") || msg.includes("could not find the function")) {
     return { message: "推广返佣转入余额功能尚未完成数据库初始化，请联系管理员执行迁移。", status: 503 };
@@ -79,7 +84,7 @@ export async function POST(request: Request) {
   });
 
   if (error) {
-    const mapped = mapTransferError(error.message ?? "");
+    const mapped = mapTransferError(error.message ?? "", minAmount);
     return NextResponse.json({ error: mapped.message }, { status: mapped.status });
   }
 

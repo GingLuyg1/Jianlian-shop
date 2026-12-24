@@ -30,22 +30,17 @@ export interface TicketAttachment {
 
 export const TICKET_MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const TICKET_ALLOWED_ATTACHMENT_ACCEPT =
-  "image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.csv,.xlsx,.xls,application/pdf,text/plain,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  "image/png,image/jpeg,image/webp,.pdf,application/pdf";
 
 const TICKET_IMAGE_MIME_BY_EXT: Record<string, string> = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
-  ".gif": "image/gif",
 };
 
 const TICKET_DOC_MIME_BY_EXT: Record<string, string> = {
   ".pdf": "application/pdf",
-  ".txt": "text/plain",
-  ".csv": "text/csv",
-  ".xls": "application/vnd.ms-excel",
-  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
 const ALLOWED_IMAGE_MIMES = new Set([
@@ -53,16 +48,10 @@ const ALLOWED_IMAGE_MIMES = new Set([
   "image/jpeg",
   "image/jpg",
   "image/webp",
-  "image/gif",
 ]);
 
 const ALLOWED_DOC_MIMES = new Set([
   "application/pdf",
-  "text/plain",
-  "text/csv",
-  "application/csv",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ]);
 
 export function classifyTicketFile(

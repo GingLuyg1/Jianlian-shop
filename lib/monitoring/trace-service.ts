@@ -6,7 +6,7 @@ import { sanitizeForLog } from "@/lib/monitoring/logger";
 
 export type TraceEvent = {
   id: string;
-  source: "system_error_events" | "admin_audit_logs" | "payment_events" | "order_events" | "inventory_events";
+  source: "system_error_events" | "admin_audit_logs";
   title: string;
   summary: string;
   status: string | null;
@@ -104,40 +104,6 @@ export async function loadRequestTrace(client: SupabaseClient, requestId: string
       occurredAt: text(row.created_at),
       metadata: sanitizeForLog({ error: row.error_message, metadata: row.metadata }),
     });
-  }
-
-  const optionalTables: Array<{ table: TraceEvent["source"]; label: string }> = [
-    { table: "payment_events", label: "支付事件" },
-    { table: "order_events", label: "订单事件" },
-    { table: "inventory_events", label: "库存事件" },
-  ];
-  for (const { table, label } of optionalTables) {
-    const result = await safeTraceQuery<Record<string, unknown>>(
-      label,
-      () =>
-        client
-          .from(table)
-          .select("id,event_type,status,summary,request_id,metadata,created_at")
-          .eq("request_id", requestId)
-          .order("created_at", { ascending: true }),
-      { optional: true },
-    );
-    if (result.error) moduleErrors[table] = result.error;
-    for (const row of result.rows) {
-      events.push({
-        id: `${table}:${row.id}`,
-        source: table,
-        title: text(row.event_type) ?? "业务事件",
-        summary: text(row.summary) ?? "业务事件记录",
-        status: text(row.status),
-        businessType: table.replace("_events", ""),
-        businessId: null,
-        route: null,
-        errorCode: null,
-        occurredAt: text(row.created_at),
-        metadata: sanitizeForLog(row.metadata ?? {}),
-      });
-    }
   }
 
   events.sort((a, b) => String(a.occurredAt ?? "").localeCompare(String(b.occurredAt ?? "")));

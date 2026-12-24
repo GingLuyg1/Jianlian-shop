@@ -154,6 +154,188 @@ export async function queueBusinessEmailWithClient(supabase: SupabaseClient, inp
   return { ok: true as const, job: created.data as EmailDeliveryJobRecord, deduped: false };
 }
 
+export type QueuePreRenderedEmailInput = {
+  userId?: string | null;
+  recipientEmail: string;
+  templateCode: EmailTemplateCode | string;
+  businessType: EmailBusinessType | string;
+  businessId?: string | null;
+  businessNo?: string | null;
+  idempotencyKey: string;
+  subject: string;
+  html: string;
+  text: string;
+  metadata?: Record<string, unknown> | null;
+};
+
+/**
+ * Persists a pre-rendered business email (e.g. order_delivered / order_logistics_shipped)
+ * into `email_delivery_jobs` so every send is observable and retryable by the 1-minute worker,
+ * then immediately dispatches one attempt synchronously.
+ * Falls back cleanly to direct `sendEmail` when `email_delivery_jobs` cannot be written
+ * (e.g. guest order without `user_id` or missing template/schema).
+ */
+export async function queueAndDispatchPreRenderedEmail(
+  supabase: SupabaseClient | null,
+  input: QueuePreRenderedEmailInput,
+  providerSend: typeof sendEmail = sendEmail
+): Promise<{
+  sent: boolean;
+  queued: boolean;
+  jobId: string | null;
+  providerMessageId: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+}> {
+  const recipientEmail = normalizeEmailAddress(input.recipientEmail);
+  const directFallback = async () => {
+    const res = await providerSend({
+      to: recipientEmail,
+      subject: input.subject,
+      html: input.html,
+      text: input.text,
+      templateCode: input.templateCode,
+      businessType: input.businessType,
+      businessId: input.businessId ?? null,
+      businessNo: input.businessNo ?? null,
+      idempotencyKey: input.idempotencyKey,
+      metadata: sanitizeEmailMetadata(input.metadata ?? {}),
+    });
+    return {
+      sent: res.status === "sent",
+      queued: false,
+      jobId: null,
+      providerMessageId: res.providerMessageId,
+      errorCode: res.errorCode,
+      errorMessage: res.errorMessage,
+    };
+  };
+
+  if (!supabase || typeof supabase.from !== "function" || !recipientEmail || !recipientEmail.includes("@")) {
+    return directFallback();
+  }
+
+  const orderIdRef = input.businessType === "order" && input.businessId ? String(input.businessId).trim() : "";
+  const userIdVal = typeof input.userId === "string" && input.userId.trim() ? input.userId.trim() : null;
+  const recipientRef = orderIdRef ? `order:${orderIdRef}` : userIdVal ? `profile:${userIdVal}` : "";
+  if (!recipientRef) {
+    return directFallback();
+  }
+
+  let jobId: string | null = null;
+  try {
+    const existing = await supabase
+      .from("email_delivery_jobs")
+      .select("id,status,provider_message_id,last_error_code,last_error_message")
+      .eq("idempotency_key", input.idempotencyKey)
+      .maybeSingle();
+
+    if (existing.error) {
+      return directFallback();
+    }
+
+    jobId = existing.data ? String((existing.data as { id?: unknown }).id ?? "") : null;
+    if (existing.data && (existing.data as { status?: unknown }).status === "sent") {
+      return {
+        sent: true,
+        queued: true,
+        jobId,
+        providerMessageId: ((existing.data as { provider_message_id?: string | null }).provider_message_id) ?? null,
+        errorCode: null,
+        errorMessage: null,
+      };
+    }
+
+    if (!jobId) {
+      const insertPayload: Record<string, unknown> = {
+        user_id: userIdVal,
+        template_code: input.templateCode,
+        template_version: 1,
+        recipient_summary: maskEmailAddress(recipientEmail),
+        recipient_hash: hashEmailRecipient(recipientEmail),
+        recipient_encrypted_or_reference: recipientRef,
+        business_type: input.businessType,
+        business_id: input.businessId ?? null,
+        business_no: input.businessNo ?? null,
+        idempotency_key: input.idempotencyKey,
+        subject_rendered: input.subject,
+        html_rendered: input.html,
+        text_rendered: input.text,
+        status: "pending",
+        attempts: 0,
+        max_attempts: DEFAULT_EMAIL_MAX_ATTEMPTS,
+        metadata: sanitizeEmailMetadata(input.metadata ?? {}),
+      };
+
+      const created = await supabase
+        .from("email_delivery_jobs")
+        .insert(insertPayload)
+        .select("id")
+        .single();
+
+      if (created.error) {
+        if (isIdempotencyKeyUniqueConflict(created.error)) {
+          const raced = await supabase
+            .from("email_delivery_jobs")
+            .select("id")
+            .eq("idempotency_key", input.idempotencyKey)
+            .maybeSingle();
+          jobId = raced.data ? String((raced.data as { id?: unknown }).id ?? "") : null;
+        }
+        if (!jobId) {
+          return directFallback();
+        }
+      } else {
+        jobId = created.data ? String((created.data as { id?: unknown }).id ?? "") : null;
+      }
+    }
+
+    if (!jobId) {
+      return directFallback();
+    }
+
+    const dispatched = await processEmailDeliveryJobWithClient(
+      supabase,
+      jobId,
+      "inline_delivery",
+      providerSend
+    );
+    if (dispatched.ok) {
+      const jobRecord = "job" in dispatched ? (dispatched.job as EmailDeliveryJobRecord | undefined) : undefined;
+      return {
+        sent: true,
+        queued: true,
+        jobId,
+        providerMessageId: jobRecord?.provider_message_id ?? null,
+        errorCode: null,
+        errorMessage: null,
+      };
+    }
+
+    return {
+      sent: false,
+      queued: true,
+      jobId,
+      providerMessageId: null,
+      errorCode: "EMAIL_QUEUE_DISPATCH_FAILED",
+      errorMessage: "error" in dispatched ? String(dispatched.error ?? "邮件任务投递失败，已进入自动重试队列") : "邮件任务投递失败，已进入自动重试队列",
+    };
+  } catch {
+    // Never fall back to direct send once a job row is persisted (prevents double-send when worker retries).
+    if (jobId) {
+      return {
+        sent: false,
+        queued: true,
+        jobId,
+        providerMessageId: null,
+        errorCode: "EMAIL_QUEUE_DISPATCH_FAILED",
+        errorMessage: "邮件任务投递异常，已保留在自动重试队列",
+      };
+    }
+    return directFallback();
+  }
+}
+
 export async function processEmailDeliveryJob(jobId: string, triggerSource = "manual") {
   const supabase = getSupabaseServiceRoleClient();
   if (!supabase) return { ok: false as const, error: "邮件任务服务未配置：缺少 SUPABASE_SERVICE_ROLE_KEY。" };
@@ -357,7 +539,32 @@ export async function processDueEmailDeliveryJobs(limit = 20, triggerSource = "w
   return { ok: true as const, summary };
 }
 
-async function resolveTrustedRecipient(supabase: SupabaseClient, job: EmailDeliveryJobRecord) {
+async function resolveTrustedRecipient(
+  supabase: SupabaseClient,
+  job: EmailDeliveryJobRecord & { recipient_encrypted_or_reference?: string | null }
+) {
+  const ref = typeof job.recipient_encrypted_or_reference === "string"
+    ? job.recipient_encrypted_or_reference.trim()
+    : "";
+  if (ref.startsWith("order:")) {
+    const orderId = ref.slice("order:".length).trim();
+    if (orderId) {
+      const orderLoaded = await supabase
+        .from("orders")
+        .select("customer_email")
+        .eq("id", orderId)
+        .maybeSingle();
+      const orderEmail = normalizeEmailAddress(
+        String((orderLoaded.data as { customer_email?: unknown } | null)?.customer_email ?? "")
+      );
+      if (!orderLoaded.error && orderEmail && orderEmail.includes("@")) {
+        if (hashEmailRecipient(orderEmail) !== job.recipient_hash) {
+          return { ok: false as const, error: "订单收件邮箱已变化，请重新创建邮件任务。" };
+        }
+        return { ok: true as const, email: orderEmail };
+      }
+    }
+  }
   if (!job.user_id) return { ok: false as const, error: "邮件任务缺少可信收件人引用，不能发送。" };
   const loaded = await supabase.auth.admin.getUserById(job.user_id);
   const email = normalizeEmailAddress(loaded.data.user?.email ?? "");

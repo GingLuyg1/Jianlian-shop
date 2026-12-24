@@ -44,6 +44,7 @@ export type WhiteLabelReceipt = {
   discount: string | null;
   refunded: string | null;
   totalPaid: string;
+  netPaid: string | null;
   deliveryStatus: "Delivered" | "Processing" | "Shipped";
   deliveredAtUtc: string | null;
   deliveryNotice: string;

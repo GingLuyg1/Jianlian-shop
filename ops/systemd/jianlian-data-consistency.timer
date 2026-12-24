@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Jianlian Shop daily data consistency scan at 03:30
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=120s
+Persistent=true
+Unit=jianlian-data-consistency.service
+
+[Install]
+WantedBy=timers.target

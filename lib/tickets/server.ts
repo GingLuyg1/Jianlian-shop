@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
   isSafeTicketAttachmentFilename,
@@ -36,7 +36,7 @@ const TICKETS_COUNTS_SETTING_KEY = "support_tickets_counts_v1";
 export const TICKET_MEDIA_BUCKET = "payment-proofs";
 const MAX_IMAGES_PER_ENTRY = 6;
 const MAX_ATTACHMENTS_PER_ENTRY = 6;
-const STORAGE_OFFLOAD_MIN_CHARS = 24_000;
+const STORAGE_OFFLOAD_MIN_CHARS = 0;
 // Egress guard: the whole ticket store lives in one site_settings row, so every cache miss
 // downloads the full JSON blob. Production runs a single PM2 fork process and every write
 // refreshes this cache immediately (writeAllServerTickets), while ticketCacheDeadline() still
@@ -88,15 +88,31 @@ const MIME_TO_EXT: Record<string, string> = {
   "application/pdf": "pdf",
 };
 
-async function offloadDataUrlToPrivateStorage(ticketId: string, url: string): Promise<string> {
-  if (!url || url.length < STORAGE_OFFLOAD_MIN_CHARS) return url;
+async function offloadDataUrlToPrivateStorage(
+  ticketId: string,
+  url: string,
+  options?: { failClosed?: boolean }
+): Promise<string> {
+  if (!url) return url;
+  if (!url.startsWith("data:")) return url;
+  const failClosed = Boolean(options?.failClosed);
   const match = url.match(OFFLOADABLE_DATA_URL_RE);
-  if (!match) return url;
+  if (!match) {
+    if (failClosed) {
+      throw new Error("新上传附件仅支持真实的 PNG / JPG / WebP 图片或 PDF 文件");
+    }
+    return url;
+  }
 
   const rawMime = match[1].toLowerCase();
   const contentType = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
   const ext = MIME_TO_EXT[rawMime];
-  if (!ext) return url;
+  if (!ext) {
+    if (failClosed) {
+      throw new Error("不支持的附件类型，仅支持 PNG / JPG / WebP / PDF");
+    }
+    return url;
+  }
 
   // Defense-in-depth: re-verify real file header magic bytes before writing to Storage.
   const verified = rawMime.startsWith("image/")
@@ -104,16 +120,27 @@ async function offloadDataUrlToPrivateStorage(ticketId: string, url: string): Pr
     : validateTicketAttachmentDataUrl(url);
   if (!verified.ok) {
     console.warn("[tickets] storage offload rejected invalid magic bytes:", verified.reason);
+    if (failClosed) {
+      throw new Error("附件文件内容与扩展名不符或已损坏，请重新上传");
+    }
     return url;
   }
 
   const service = getSupabaseServiceRoleClient();
-  if (!service) return url;
+  if (!service) {
+    if (failClosed) {
+      throw new Error("附件存储服务暂不可用，请稍后重试");
+    }
+    return url;
+  }
 
   try {
     const base64 = url.slice(match[0].length);
     const buffer = Buffer.from(base64, "base64");
     if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
+      if (failClosed) {
+        throw new Error("附件大小无效或超过 5MB 限制");
+      }
       return url;
     }
     const safeTicketId = /^GD-[A-Z0-9-]+$/.test(ticketId) ? ticketId : "GD-MISC";
@@ -124,23 +151,198 @@ async function offloadDataUrlToPrivateStorage(ticketId: string, url: string): Pr
     });
     if (error) {
       console.warn("[tickets] storage offload skipped:", error.message);
+      if (failClosed) {
+        throw new Error(`附件上传私有存储失败：${error.message}`);
+      }
       return url;
     }
     return `/api/tickets/media?path=${encodeURIComponent(storagePath)}`;
   } catch (err) {
-    console.warn("[tickets] storage offload error:", err instanceof Error ? err.message : String(err));
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn("[tickets] storage offload error:", msg);
+    if (failClosed) {
+      throw err instanceof Error ? err : new Error("附件上传失败，请稍后重试");
+    }
     return url;
   }
 }
 
-async function offloadTicketMedia(ticket: TicketItem): Promise<{ ticket: TicketItem; changed: boolean }> {
+function extractTicketStoragePath(raw?: string): string | null {
+  if (!raw || !raw.startsWith("/api/tickets/media?path=")) return null;
+  try {
+    const parsed = new URL(raw, "https://jianlian.shop");
+    const storagePath = parsed.searchParams.get("path") ?? "";
+    if (
+      !storagePath.includes("..") &&
+      /^ticket-media\/GD-[A-Z0-9-]+\/[a-zA-Z0-9._-]+$/.test(storagePath)
+    ) {
+      return storagePath;
+    }
+  } catch {
+    // ignore malformed URLs
+  }
+  return null;
+}
+
+function collectTicketStoragePaths(tickets: TicketItem[]): Set<string> {
+  const paths = new Set<string>();
+  const addUrl = (raw?: string) => {
+    const storagePath = extractTicketStoragePath(raw);
+    if (storagePath) paths.add(storagePath);
+  };
+  for (const t of tickets) {
+    t.images?.forEach(addUrl);
+    t.attachments?.forEach((a) => addUrl(a.url));
+    for (const m of t.messages) {
+      m.images?.forEach(addUrl);
+      m.originalImages?.forEach(addUrl);
+      m.attachments?.forEach((a) => addUrl(a.url));
+      m.originalAttachments?.forEach((a) => addUrl(a.url));
+    }
+  }
+  return paths;
+}
+
+function removeTicketStoragePathsBestEffort(paths: string[]) {
+  if (paths.length === 0) return;
+  const service = getSupabaseServiceRoleClient();
+  if (!service) return;
+  void service.storage
+    .from(TICKET_MEDIA_BUCKET)
+    .remove(paths)
+    .then(
+      ({ error }) => {
+        if (error) {
+          console.warn("[tickets] storage media cleanup error:", error.message);
+        }
+      },
+      (err) => {
+        console.warn("[tickets] storage media cleanup failed:", err instanceof Error ? err.message : String(err));
+      }
+    );
+}
+
+function cleanupOrphanTicketStoragePaths(beforePaths: Set<string>, afterTickets: TicketItem[]) {
+  if (beforePaths.size === 0) return;
+  const afterPaths = collectTicketStoragePaths(afterTickets);
+  const orphans = Array.from(beforePaths).filter((p) => !afterPaths.has(p));
+  removeTicketStoragePathsBestEffort(orphans);
+}
+
+function collectUploadedUrlsForRollback(images?: string[], attachments?: TicketAttachment[]): string[] {
+  const out: string[] = [];
+  for (const u of images ?? []) {
+    const p = extractTicketStoragePath(u);
+    if (p) out.push(p);
+  }
+  for (const a of attachments ?? []) {
+    const p = extractTicketStoragePath(a.url);
+    if (p) out.push(p);
+  }
+  return out;
+}
+
+function maskTicketEmailSummary(email: string): string {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized.includes("@")) return "—";
+  const [name, domain] = normalized.split("@");
+  const prefix = name.slice(0, 2) || "*";
+  return `${prefix}${"*".repeat(Math.max(2, name.length - 2))}@${domain}`;
+}
+
+function hashTicketEmailRecipient(email: string): string {
+  return createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+}
+
+function escapeTicketEmailHtml(raw: string): string {
+  return String(raw ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+async function enqueueTicketReplyEmailNotification(
+  ticket: TicketItem,
+  replyMessage: TicketMessage
+): Promise<void> {
+  if (!ticket.userId) return;
+  const service = getSupabaseServiceRoleClient();
+  if (!service) return;
+
+  try {
+    const { data: userRes, error: userErr } = await service.auth.admin.getUserById(ticket.userId);
+    const trustedEmail = String(userRes?.user?.email ?? "").trim().toLowerCase();
+    if (userErr || !trustedEmail || !trustedEmail.includes("@") || trustedEmail.endsWith("@guest.jianlian.shop")) {
+      return;
+    }
+
+    const excerpt = replyMessage.content.replace(/\s+/g, " ").trim().slice(0, 240);
+    const subject = `【Jianlian Shop】工单 ${ticket.id} 有新客服回复`;
+    const ticketUrl = "https://www.jianlian.shop/tickets";
+    const safeTitle = escapeTicketEmailHtml(ticket.title || ticket.id);
+    const safeExcerpt = escapeTicketEmailHtml(excerpt || "官方客服已回复您的工单，请登录查看详情。");
+    const html = [
+      `<div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#0f172a;max-width:560px">`,
+      `<h2 style="margin:0 0 12px;font-size:18px">您的工单收到新回复</h2>`,
+      `<p style="margin:0 0 8px">工单编号：<strong>${escapeTicketEmailHtml(ticket.id)}</strong></p>`,
+      `<p style="margin:0 0 12px">工单主题：${safeTitle}</p>`,
+      `<div style="padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:16px">${safeExcerpt}</div>`,
+      `<p style="margin:0"><a href="${ticketUrl}" style="display:inline-block;padding:10px 16px;background:#f97316;color:#fff;text-decoration:none;border-radius:8px;font-weight:600">登录查看并继续回复</a></p>`,
+      `</div>`,
+    ].join("");
+    const text = `您的工单 ${ticket.id}（${ticket.title || ticket.id}）收到新客服回复：\n${excerpt}\n\n请登录查看：${ticketUrl}`;
+
+    const idempotencyKey = `ticket_reply:${ticket.id}:${replyMessage.id}`;
+    const { data: inserted, error: insertErr } = await service
+      .from("email_delivery_jobs")
+      .insert({
+        user_id: ticket.userId,
+        template_id: null,
+        template_code: "ticket_reply_notification",
+        recipient_summary: maskTicketEmailSummary(trustedEmail),
+        recipient_hash: hashTicketEmailRecipient(trustedEmail),
+        subject_rendered: subject,
+        html_rendered: html,
+        text_rendered: text,
+        business_type: "ticket",
+        business_id: ticket.id,
+        business_no: ticket.id,
+        idempotency_key: idempotencyKey,
+        status: "pending",
+        metadata: { ticket_id: ticket.id, message_id: replyMessage.id },
+      })
+      .select("id")
+      .single();
+
+    if (insertErr) {
+      if (insertErr.code !== "23505") {
+        console.warn("[tickets] failed to enqueue reply email:", insertErr.message);
+      }
+      return;
+    }
+
+    if (inserted?.id) {
+      const { processEmailDeliveryJobWithClient } = await import("@/lib/email/jobs");
+      void processEmailDeliveryJobWithClient(service, String(inserted.id), "ticket_reply").catch(() => undefined);
+    }
+  } catch (err) {
+    console.warn("[tickets] reply email notification skipped:", err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function offloadTicketMedia(
+  ticket: TicketItem,
+  options?: { failClosed?: boolean }
+): Promise<{ ticket: TicketItem; changed: boolean }> {
   let changed = false;
 
   const offloadImages = async (imgs?: string[]) => {
     if (!imgs || imgs.length === 0) return imgs;
     const out = await Promise.all(
       imgs.map(async (u) => {
-        const next = await offloadDataUrlToPrivateStorage(ticket.id, u);
+        const next = await offloadDataUrlToPrivateStorage(ticket.id, u, options);
         if (next !== u) changed = true;
         return next;
       })
@@ -152,7 +354,7 @@ async function offloadTicketMedia(ticket: TicketItem): Promise<{ ticket: TicketI
     if (!atts || atts.length === 0) return atts;
     const out = await Promise.all(
       atts.map(async (a) => {
-        const nextUrl = await offloadDataUrlToPrivateStorage(ticket.id, a.url);
+        const nextUrl = await offloadDataUrlToPrivateStorage(ticket.id, a.url, options);
         if (nextUrl !== a.url) {
           changed = true;
           return { ...a, url: nextUrl };
@@ -241,8 +443,12 @@ function sanitizeSubmittedImages(raw: unknown): string[] | undefined {
   if (raw.length === 0) return undefined;
   const cleaned: string[] = [];
   for (const item of raw.slice(0, MAX_IMAGES_PER_ENTRY)) {
-    if (typeof item !== "string" || !isSafeTicketImageUrl(item, { allowExternalHttps: false })) {
-      throw new Error("图片文件格式无效或已损坏，仅支持真实的 PNG / JPG / WebP / GIF 图片");
+    if (
+      typeof item !== "string" ||
+      !item.trim().startsWith("data:") ||
+      !isSafeTicketImageUrl(item, { allowExternalHttps: false })
+    ) {
+      throw new Error("图片文件格式无效或已损坏，仅支持真实的 PNG / JPG / WebP 图片");
     }
     cleaned.push(item.trim());
   }
@@ -268,8 +474,12 @@ function sanitizeSubmittedAttachments(raw: unknown): TicketAttachment[] | undefi
     if (!name || !isSafeTicketAttachmentFilename(name)) {
       throw new Error("附件文件名包含不支持或受限制的扩展名");
     }
-    if (!url || !isSafeTicketAttachmentUrl(url, { allowExternalHttps: false, filename: name })) {
-      throw new Error("附件内容与文件格式不符，仅支持真实图片、PDF、Excel 或纯文本文件");
+    if (
+      !url ||
+      !url.startsWith("data:") ||
+      !isSafeTicketAttachmentUrl(url, { allowExternalHttps: false, filename: name })
+    ) {
+      throw new Error("附件内容与文件格式不符，新上传仅支持真实的 PNG / JPG / WebP 图片或 PDF 文件");
     }
     cleaned.push({ name, url, mimeType, size });
   }
@@ -493,9 +703,14 @@ export async function readAllServerTickets(options?: { forceFresh?: boolean }): 
   }
 }
 
-async function writeAllServerTickets(tickets: TicketItem[], updatedBy?: string | null): Promise<TicketItem[]> {
+async function writeAllServerTickets(
+  tickets: TicketItem[],
+  updatedBy?: string | null,
+  previousMediaPaths?: Set<string>
+): Promise<TicketItem[]> {
   const service = getServiceClientOrThrow();
   // Age and resolution alone determine retention. Never evict older open tickets by count.
+  const beforePaths = previousMediaPaths ?? collectTicketStoragePaths(tickets);
   const clean = sortTicketsNewestFirst(filterRetainedTickets(tickets));
 
   const row: Record<string, unknown> = {
@@ -521,6 +736,8 @@ async function writeAllServerTickets(tickets: TicketItem[], updatedBy?: string |
   if (error) {
     throw new Error(`WRITE_TICKETS_FAILED: ${error.message}`);
   }
+
+  cleanupOrphanTicketStoragePaths(beforePaths, clean);
 
   // Immediately refresh warm cache and bump revision
   ticketsCache = clean;
@@ -735,7 +952,19 @@ export async function createUserServerTicket(
     ? `您好！已接入在线客服（工单号【${id}】）。您的消息已实时同步至工单系统与客服端，您也可以继续补充订单号或截图，客服回复后会在此窗口自动显示。`
     : `您好！系统已接收到您的工单【${id}】。客服专员已接入排查（类型：${typeLabel}），我们将在 12 小时内通过此工单及邮箱与您同步进展。`;
 
-  const newTicket: TicketItem = {
+  const offloadedImages = images
+    ? await Promise.all(images.map((u) => offloadDataUrlToPrivateStorage(id, u, { failClosed: true })))
+    : undefined;
+  const offloadedAttachments = attachments
+    ? await Promise.all(
+        attachments.map(async (a) => ({
+          ...a,
+          url: await offloadDataUrlToPrivateStorage(id, a.url, { failClosed: true }),
+        }))
+      )
+    : undefined;
+
+  const readyTicket: TicketItem = {
     id,
     userId: user.id,
     channel: isLiveChat ? "live_chat" : "ticket",
@@ -746,8 +975,8 @@ export async function createUserServerTicket(
     orderNo: orderNo || undefined,
     email,
     description,
-    images,
-    attachments,
+    images: offloadedImages,
+    attachments: offloadedAttachments,
     createdAt: now,
     updatedAt: now,
     hasUnreadReply: false,
@@ -758,8 +987,8 @@ export async function createUserServerTicket(
         sender: "user",
         senderName: email || "我",
         content: description,
-        images,
-        attachments,
+        images: offloadedImages,
+        attachments: offloadedAttachments,
         createdAt: now,
       },
       {
@@ -772,19 +1001,21 @@ export async function createUserServerTicket(
     ],
   };
 
-  const offloaded = await offloadTicketMedia(newTicket);
-  const readyTicket = offloaded.ticket;
-
-  return enqueueTicketMutation(async () => {
-    const existing = await readAllServerTickets({ forceFresh: true });
-    const savedAll = await writeAllServerTickets([readyTicket, ...existing]);
-    const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
-    return {
-      ticket: sanitizeTicketForCustomer(readyTicket),
-      tickets: owned,
-      counts: computeTicketCounts(owned),
-    };
-  });
+  try {
+    return await enqueueTicketMutation(async () => {
+      const existing = await readAllServerTickets({ forceFresh: true });
+      const savedAll = await writeAllServerTickets([readyTicket, ...existing]);
+      const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
+      return {
+        ticket: sanitizeTicketForCustomer(readyTicket),
+        tickets: owned,
+        counts: computeTicketCounts(owned),
+      };
+    });
+  } catch (err) {
+    removeTicketStoragePathsBestEffort(collectUploadedUrlsForRollback(offloadedImages, offloadedAttachments));
+    throw err;
+  }
 }
 
 export async function appendUserServerTicketReply(
@@ -805,61 +1036,73 @@ export async function appendUserServerTicketReply(
   if (!ticketId) throw new Error("缺少工单编号");
   if (!content && !rawImages?.length && !rawAttachments?.length) throw new Error("请输入回复内容或添加图片/文件附件");
 
+  // Pre-verify ticket existence & ownership BEFORE uploading anything to Storage
+  const precheckAll = await readAllServerTickets({ forceFresh: true });
+  const precheckTarget = precheckAll.find((t) => t.id === ticketId);
+  if (!precheckTarget || !isTicketOwnedByUser(precheckTarget, user)) {
+    throw new Error("未找到对应工单或无权操作");
+  }
+
   const images = rawImages
-    ? await Promise.all(rawImages.map((u) => offloadDataUrlToPrivateStorage(ticketId, u)))
+    ? await Promise.all(rawImages.map((u) => offloadDataUrlToPrivateStorage(ticketId, u, { failClosed: true })))
     : undefined;
   const attachments = rawAttachments
     ? await Promise.all(
         rawAttachments.map(async (a) => ({
           ...a,
-          url: await offloadDataUrlToPrivateStorage(ticketId, a.url),
+          url: await offloadDataUrlToPrivateStorage(ticketId, a.url, { failClosed: true }),
         }))
       )
     : undefined;
 
-  return enqueueTicketMutation(async () => {
-    const existing = await readAllServerTickets({ forceFresh: true });
-    const target = existing.find((t) => t.id === ticketId);
-    if (!target || !isTicketOwnedByUser(target, user)) {
-      throw new Error("未找到对应工单或无权操作");
-    }
+  try {
+    return await enqueueTicketMutation(async () => {
+      const existing = await readAllServerTickets({ forceFresh: true });
+      const target = existing.find((t) => t.id === ticketId);
+      if (!target || !isTicketOwnedByUser(target, user)) {
+        throw new Error("未找到对应工单或无权操作");
+      }
 
-    const ownedCandidates = [
-      target,
-      ...existing.filter((t) => t.id !== target.id && isTicketOwnedByUser(t, user)),
-    ];
-    const replyTo = resolveAuthoritativeReplyQuote(input.replyToMessageId, ownedCandidates, false);
+      const ownedCandidates = [
+        target,
+        ...existing.filter((t) => t.id !== target.id && isTicketOwnedByUser(t, user)),
+      ];
+      const replyTo = resolveAuthoritativeReplyQuote(input.replyToMessageId, ownedCandidates, false);
 
-    const now = formatTicketTimestamp();
-    const newMsg: TicketMessage = {
-      id: `msg-${Date.now()}-${randomUUID().slice(0, 6)}`,
-      sender: "user",
-      senderName: target.email || user.email || "我",
-      content: content || (images?.length ? "（补充附件截图）" : "（补充文件附件）"),
-      images,
-      attachments,
-      createdAt: now,
-      ...(replyTo ? { replyTo } : {}),
-    };
+      const now = formatTicketTimestamp();
+      const newMsg: TicketMessage = {
+        id: `msg-${Date.now()}-${randomUUID().slice(0, 6)}`,
+        sender: "user",
+        senderName: target.email || user.email || "我",
+        content: content || (images?.length ? "（补充附件截图）" : "（补充文件附件）"),
+        images,
+        attachments,
+        createdAt: now,
+        ...(replyTo ? { replyTo } : {}),
+      };
 
-    const updatedTicket: TicketItem = {
-      ...target,
-      userId: target.userId || user.id,
-      status: "processing",
-      resolvedAt: undefined,
-      updatedAt: now,
-      messages: [...target.messages, newMsg],
-    };
+      const updatedTicket: TicketItem = {
+        ...target,
+        userId: target.userId || user.id,
+        status: "processing",
+        resolvedAt: undefined,
+        updatedAt: now,
+        messages: [...target.messages, newMsg],
+      };
 
-    const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
-    const savedAll = await writeAllServerTickets(nextAll);
-    const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
-    return {
-      ticket: sanitizeTicketForCustomer(updatedTicket),
-      tickets: owned,
-      counts: computeTicketCounts(owned),
-    };
-  });
+      const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
+      const savedAll = await writeAllServerTickets(nextAll);
+      const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
+      return {
+        ticket: sanitizeTicketForCustomer(updatedTicket),
+        tickets: owned,
+        counts: computeTicketCounts(owned),
+      };
+    });
+  } catch (err) {
+    removeTicketStoragePathsBestEffort(collectUploadedUrlsForRollback(images, attachments));
+    throw err;
+  }
 }
 
 export async function markTicketMessagesRead(
@@ -898,6 +1141,7 @@ export async function adminReplyServerTicket(
     images?: unknown;
     attachments?: unknown;
     replyToMessageId?: unknown;
+    markCompleted?: boolean;
   }
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
   const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
@@ -910,61 +1154,83 @@ export async function adminReplyServerTicket(
     throw new Error("请输入官方答复内容或添加图片/文件附件");
   }
 
+  // Pre-verify ticket exists BEFORE uploading attachments to Storage
+  const precheckAll = await readAllServerTickets({ forceFresh: true });
+  if (!precheckAll.some((t) => t.id === ticketId)) {
+    throw new Error("未找到对应工单");
+  }
+
   const images = rawImages
-    ? await Promise.all(rawImages.map((u) => offloadDataUrlToPrivateStorage(ticketId, u)))
+    ? await Promise.all(rawImages.map((u) => offloadDataUrlToPrivateStorage(ticketId, u, { failClosed: true })))
     : undefined;
   const attachments = rawAttachments
     ? await Promise.all(
         rawAttachments.map(async (a) => ({
           ...a,
-          url: await offloadDataUrlToPrivateStorage(ticketId, a.url),
+          url: await offloadDataUrlToPrivateStorage(ticketId, a.url, { failClosed: true }),
         }))
       )
     : undefined;
 
-  return enqueueTicketMutation(async () => {
-    const existing = await readAllServerTickets({ forceFresh: true });
-    const target = existing.find((t) => t.id === ticketId);
-    if (!target) {
-      throw new Error("未找到对应工单");
-    }
+  let result: { ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts; newMsg: TicketMessage };
+  try {
+    result = await enqueueTicketMutation(async () => {
+      const existing = await readAllServerTickets({ forceFresh: true });
+      const target = existing.find((t) => t.id === ticketId);
+      if (!target) {
+        throw new Error("未找到对应工单");
+      }
 
-    const targetConvKey = conversationKey(target);
-    const sameConvCandidates = [
-      target,
-      ...existing.filter((t) => t.id !== target.id && conversationKey(t) === targetConvKey),
-    ];
-    const replyTo = resolveAuthoritativeReplyQuote(input.replyToMessageId, sameConvCandidates, true);
+      const targetConvKey = conversationKey(target);
+      const sameConvCandidates = [
+        target,
+        ...existing.filter((t) => t.id !== target.id && conversationKey(t) === targetConvKey),
+      ];
+      const replyTo = resolveAuthoritativeReplyQuote(input.replyToMessageId, sameConvCandidates, true);
 
-    const now = formatTicketTimestamp();
-    const newMsg: TicketMessage = {
-      id: `admin-reply-${Date.now()}-${randomUUID().slice(0, 6)}`,
-      sender: "support",
-      senderName: "Jianlian 官方客服",
-      content: content || (images?.length ? "（已发送图片附件）" : "（已发送文件附件）"),
-      images,
-      attachments,
-      createdAt: now,
-      ...(replyTo ? { replyTo } : {}),
-    };
+      const now = formatTicketTimestamp();
+      const newMsg: TicketMessage = {
+        id: `admin-reply-${Date.now()}-${randomUUID().slice(0, 6)}`,
+        sender: "support",
+        senderName: "Jianlian 官方客服",
+        content: content || (images?.length ? "（已发送图片附件）" : "（已发送文件附件）"),
+        images,
+        attachments,
+        createdAt: now,
+        ...(replyTo ? { replyTo } : {}),
+      };
 
-    const updatedTicket: TicketItem = {
-      ...target,
-      status: "completed",
-      resolvedAt: target.resolvedAt ?? now,
-      updatedAt: now,
-      hasUnreadReply: true,
-      messages: [...target.messages, newMsg],
-    };
+      const shouldComplete = input.markCompleted === true;
+      const updatedTicket: TicketItem = {
+        ...target,
+        status: shouldComplete ? "completed" : target.status,
+        resolvedAt: shouldComplete ? target.resolvedAt ?? now : target.resolvedAt,
+        updatedAt: now,
+        hasUnreadReply: true,
+        messages: [...target.messages, newMsg],
+      };
 
-    const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
-    const savedAll = await writeAllServerTickets(nextAll, adminUserId);
-    return {
-      ticket: updatedTicket,
-      tickets: savedAll,
-      counts: computeTicketCounts(savedAll),
-    };
-  });
+      const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
+      const savedAll = await writeAllServerTickets(nextAll, adminUserId);
+      return {
+        ticket: updatedTicket,
+        tickets: savedAll,
+        counts: computeTicketCounts(savedAll),
+        newMsg,
+      };
+    });
+  } catch (err) {
+    removeTicketStoragePathsBestEffort(collectUploadedUrlsForRollback(images, attachments));
+    throw err;
+  }
+
+  void enqueueTicketReplyEmailNotification(result.ticket, result.newMsg).catch(() => undefined);
+
+  return {
+    ticket: result.ticket,
+    tickets: result.tickets,
+    counts: result.counts,
+  };
 }
 
 export async function adminUpdateServerTicket(
@@ -1124,6 +1390,7 @@ export async function adminModifyServerTicketMessage(
           )
         : target.messages.filter((m) => m.id !== messageId);
 
+    const previousMediaPaths = collectTicketStoragePaths(existing);
     const updatedTicket: TicketItem = {
       ...target,
       updatedAt: now,
@@ -1132,7 +1399,7 @@ export async function adminModifyServerTicketMessage(
     };
 
     const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
-    const savedAll = await writeAllServerTickets(nextAll, adminUserId);
+    const savedAll = await writeAllServerTickets(nextAll, adminUserId, previousMediaPaths);
     return {
       ticket: updatedTicket,
       tickets: savedAll,

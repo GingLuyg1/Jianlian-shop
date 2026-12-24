@@ -385,7 +385,7 @@ export function PaymentMethodIcon({ method }: { method: PaymentMethodCode }) {
           <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7.85 4.2h-1.7v1.7H7.3v1.35h3.85v1.3H7.8v1.3h6.35c-.5 1.15-1.26 2.15-2.16 2.94-1.36-.56-2.76-.88-3.83-.68-1.15.22-1.91 1.02-1.83 1.97.08.97.97 1.69 2.28 1.69 1.62 0 3.16-.83 4.39-2.09 1.72.77 3.85 1.64 5.7 2.09V16.6c-1.48-.36-3.18-.97-4.5-1.52.89-1.08 1.62-2.36 2.1-3.53h-1.62v-1.3h2.97V8.9h-3.8V7.2Zm-3.85 9.1c.73-.1 1.56.11 2.34.43-.84.71-1.78 1.14-2.67 1.14-.7 0-1.13-.29-1.15-.69-.02-.43.47-.75 1.48-.88Z" />
         </svg>
         {method === "alipay_invoice" ? (
-          <span className="absolute -bottom-1 -right-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-orange-500 text-[7px] font-bold leading-none text-white ring-1 ring-white">
+          <span className="absolute -bottom-1.5 -right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-orange-500 text-[9px] font-bold leading-none text-white shadow-2xs ring-1 ring-white">
             票
           </span>
         ) : null}

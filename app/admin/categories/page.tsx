@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { type FormEvent, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Edit, GripVertical, Layers, Loader2, PackagePlus, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Edit, ExternalLink, GripVertical, Layers, Loader2, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 
@@ -16,58 +17,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { invalidatePublicCategories } from "@/lib/catalog/public-category-snapshot";
 import {
   createCategory,
-  createProduct,
   deleteCategory,
   isCategoryEnabled,
   listCategoriesWithCounts,
-  listProducts,
   reorderCategories,
-  reorderProducts,
   setCategoryStatus,
-  setProductStatus,
   updateCategory,
-  updateProduct,
   type AdminCategory,
-  type AdminProduct,
-  type AdminProductSku,
   type CategoryPayload,
-  type DeliveryType,
-  type ProductPayload,
-  type ProductStatus,
 } from "@/lib/supabase/admin-catalog";
-import AdminProductSkuManager, { type ProductSkuManagerHandle } from "@/components/admin/products/AdminProductSkuManager";
-import AdminSupplierBindingSheet from "@/components/admin/suppliers/AdminSupplierBindingSheet";
 import { cn } from "@/lib/utils";
-
-const PRODUCT_FALLBACK_IMAGE = "/assets/jianlian-brand-logo-v2.png";
-
-const productStatusLabel: Record<ProductStatus, string> = {
-  draft: "草稿",
-  active: "已上架",
-  inactive: "已下架",
-  sold_out: "已售罄",
-};
-
-const productStatusClass: Record<ProductStatus, string> = {
-  draft: "border-slate-200 bg-slate-50 text-slate-600",
-  active: "border-green-200 bg-green-50 text-green-700",
-  inactive: "border-slate-200 bg-slate-50 text-slate-500",
-  sold_out: "border-orange-200 bg-orange-50 text-orange-700",
-};
-
-import {
-  EXTENDED_DELIVERY_OPTIONS,
-  resolveExtendedDeliveryMode,
-  toBaseDeliveryType,
-  withDeliveryModeMetadata,
-  type ExtendedDeliveryMode,
-} from "@/lib/products/delivery-and-stock";
-
-const deliveryLabel: Record<DeliveryType, string> = {
-  manual: "人工处理",
-  automatic: "自动发货",
-  shipping: "物流发货",
-};
 
 type CategoryForm = {
   id?: string;
@@ -81,26 +40,6 @@ type CategoryForm = {
   is_active: boolean;
   subcategories: string[];
   rawMetadata?: Record<string, unknown> | null;
-};
-
-type ProductForm = {
-  id?: string;
-  primaryCategoryId: string;
-  category_id: string;
-  subcategory: string;
-  name: string;
-  slug: string;
-  short_description: string;
-  description: string;
-  image_url: string;
-  price: string;
-  original_price: string;
-  stock: string;
-  delivery_type: DeliveryType;
-  delivery_mode: ExtendedDeliveryMode;
-  status: ProductStatus;
-  sort_order: string;
-  metadata_note: string;
 };
 
 type FieldErrors = Record<string, string>;
@@ -125,15 +64,6 @@ function extractSubcategoriesFromCategory(category?: AdminCategory | null): stri
   return Array.from(new Set(names));
 }
 
-function extractSubcategoryFromShortDescription(shortDesc?: string | null): { subcategory: string; cleanShortDescription: string } {
-  const raw = String(shortDesc ?? "").trim();
-  const match = raw.match(/^【([^】]{1,40})】\s*(.*)$/);
-  if (match) {
-    return { subcategory: match[1].trim(), cleanShortDescription: match[2].trim() };
-  }
-  return { subcategory: "", cleanShortDescription: raw };
-}
-
 function emptyCategoryForm(parentId = ""): CategoryForm {
   return {
     parent_id: parentId,
@@ -146,27 +76,6 @@ function emptyCategoryForm(parentId = ""): CategoryForm {
     is_active: true,
     subcategories: [],
     rawMetadata: null,
-  };
-}
-
-function emptyProductForm(rootId = "", categoryId = "", subcategory = ""): ProductForm {
-  return {
-    primaryCategoryId: rootId,
-    category_id: categoryId,
-    subcategory,
-    name: "",
-    slug: "",
-    short_description: "",
-    description: "",
-    image_url: "",
-    price: "",
-    original_price: "",
-    stock: "0",
-    delivery_type: "manual",
-    delivery_mode: "manual",
-    status: "draft",
-    sort_order: "0",
-    metadata_note: "",
   };
 }
 
@@ -207,72 +116,6 @@ function getCategoryPath(categoryId: string | null, categoryMap: Map<string, Adm
   return names.join(" / ");
 }
 
-function normalizeProductForm(form: ProductForm | null) {
-  if (!form) return null;
-  return {
-    id: form.id ?? "",
-    primaryCategoryId: form.primaryCategoryId,
-    category_id: form.category_id,
-    subcategory: form.subcategory.trim(),
-    name: form.name.trim(),
-    slug: form.slug.trim().toLowerCase(),
-    short_description: form.short_description.trim(),
-    description: form.description.trim(),
-    image_url: form.image_url.trim(),
-    price: Number(form.price || 0),
-    original_price: form.original_price.trim() ? Number(form.original_price) : null,
-    stock: Number(form.stock || 0),
-    delivery_type: toBaseDeliveryType(form.delivery_mode || form.delivery_type),
-    delivery_mode: form.delivery_mode || form.delivery_type,
-    status: form.status,
-    sort_order: Number(form.sort_order || 0),
-    metadata_note: form.metadata_note.trim(),
-  };
-}
-
-function isProductDirty(form: ProductForm, initialForm: ProductForm | null) {
-  return JSON.stringify(normalizeProductForm(form)) !== JSON.stringify(normalizeProductForm(initialForm));
-}
-
-function toProductForm(product: AdminProduct, categoryMap: Map<string, AdminCategory>): ProductForm {
-  const category = product.category_id ? categoryMap.get(product.category_id) : null;
-  const rootId = category?.level === 1 ? category.id : category?.parent_id ?? "";
-  const parsedShort = extractSubcategoryFromShortDescription(product.short_description);
-  const metaSub = product.metadata && typeof product.metadata.subcategory === "string" ? product.metadata.subcategory.trim() : "";
-  return {
-    id: product.id,
-    primaryCategoryId: rootId,
-    category_id: category?.level === 2 ? category.id : "",
-    subcategory: parsedShort.subcategory || metaSub,
-    name: product.name,
-    slug: product.slug,
-    short_description: parsedShort.cleanShortDescription,
-    description: product.description ?? "",
-    image_url: product.image_url ?? "",
-    price: String(product.price ?? ""),
-    original_price: product.original_price === null || product.original_price === undefined ? "" : String(product.original_price),
-    stock: String(product.stock ?? 0),
-    delivery_type: product.delivery_type,
-    delivery_mode: resolveExtendedDeliveryMode(product.delivery_type, product.metadata),
-    status: product.status,
-    sort_order: String(product.sort_order ?? 0),
-    metadata_note: product.metadata && typeof product.metadata.note === "string" ? product.metadata.note : "",
-  };
-}
-
-function isValidImagePath(value: string) {
-  const text = value.trim();
-  if (!text) return true;
-  if (text.startsWith("blob:")) return false;
-  if (text.startsWith("/")) return true;
-  try {
-    const url = new URL(text);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 export default function AdminCategoriesPage() {
   return (
     <Suspense fallback={<AdminTableSkeleton rows={8} />}>
@@ -289,40 +132,20 @@ function AdminCategoriesPageInner() {
   });
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [categoryProductCounts, setCategoryProductCounts] = useState<Record<string, number>>({});
-  const [products, setProducts] = useState<AdminProduct[]>([]);
-  const [productCount, setProductCount] = useState(0);
   const [selectedRootId, setSelectedRootId] = useState("");
   const [selectedChildId, setSelectedChildId] = useState("");
-  const [selectedSubcategoryFilter, setSelectedSubcategoryFilter] = useState("");
-  const [productSearch, setProductSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [productStatus, setProductStatusFilter] = useState<ProductStatus | "all">("all");
-  const [visibleProductLimit, setVisibleProductLimit] = useState(100);
   const [loadingCategories, setLoadingCategories] = useState(true);
-  const [loadingProducts, setLoadingProducts] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [reordering, setReordering] = useState(false);
-  const [draggedProductId, setDraggedProductId] = useState<string | null>(null);
-  const [dragOverProductId, setDragOverProductId] = useState<string | null>(null);
   const [reorderingCategories, setReorderingCategories] = useState(false);
   const [draggedCategoryId, setDraggedCategoryId] = useState<string | null>(null);
   const [dragOverCategoryId, setDragOverCategoryId] = useState<string | null>(null);
   const [categoryForm, setCategoryForm] = useState<CategoryForm | null>(null);
-  const [productForm, setProductForm] = useState<ProductForm | null>(null);
-  const [productInitialForm, setProductInitialForm] = useState<ProductForm | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [skuRefreshKey, setSkuRefreshKey] = useState(0);
-  const productsCacheRef = useRef<Map<string, { products: AdminProduct[]; count: number }>>(new Map());
-  const productReqSeqRef = useRef(0);
   const selectedRootIdRef = useRef(selectedRootId);
   const selectedChildIdRef = useRef(selectedChildId);
   selectedRootIdRef.current = selectedRootId;
   selectedChildIdRef.current = selectedChildId;
-  const editingProduct = useMemo(
-    () => products.find((p) => p.id === productForm?.id) ?? null,
-    [products, productForm?.id]
-  );
   const setNotice = (message: string) => {
     if (message) toast.success(message);
   };
@@ -341,8 +164,7 @@ function AdminCategoriesPageInner() {
     () => (selectedChildId ? childCategories.find((category) => category.id === selectedChildId) ?? null : null),
     [childCategories, selectedChildId]
   );
-  const validSelectedChildId = selectedChild?.id ?? "";
-  const selectedProductCategoryId = validSelectedChildId || (childCategories.length === 0 ? selectedRootId : "");
+  const selectedCategory = selectedChild ?? selectedRoot;
 
   const loadCategories = useCallback(async (opts?: { silent?: boolean }): Promise<AdminCategory[]> => {
     if (!opts?.silent) setLoadingCategories(true);
@@ -387,118 +209,9 @@ function AdminCategoriesPageInner() {
     }
   }, []);
 
-  const loadProducts = useCallback(
-    async (opts?: { forceRefresh?: boolean }) => {
-      if (!selectedProductCategoryId) {
-        productReqSeqRef.current += 1;
-        setProducts([]);
-        setProductCount(0);
-        setLoadingProducts(false);
-        return;
-      }
-      const cacheKey = `${selectedProductCategoryId}|${debouncedSearch.trim()}|${productStatus}`;
-      const cached = !opts?.forceRefresh ? productsCacheRef.current.get(cacheKey) : undefined;
-      if (cached) {
-        setProducts(cached.products);
-        setProductCount(cached.count);
-        setLoadingProducts(false);
-        return;
-      }
-
-      const seq = ++productReqSeqRef.current;
-      setProducts([]);
-      setProductCount(0);
-      setLoadingProducts(true);
-      setError("");
-      try {
-        const result = await listProducts({
-          search: debouncedSearch,
-          categoryId: selectedProductCategoryId,
-          status: productStatus,
-          sortBy: "sort_order",
-          page: 1,
-          pageSize: 100,
-          lite: true,
-          all: true,
-        });
-        if (seq !== productReqSeqRef.current) return;
-        productsCacheRef.current.set(cacheKey, { products: result.products, count: result.count });
-        setProducts(result.products);
-        setProductCount(result.count);
-        if (!debouncedSearch.trim() && productStatus === "all") {
-          setCategoryProductCounts((prev) =>
-            prev[selectedProductCategoryId] === result.count
-              ? prev
-              : { ...prev, [selectedProductCategoryId]: result.count }
-          );
-        }
-      } catch (loadError) {
-        if (seq !== productReqSeqRef.current) return;
-        setError(getErrorText(loadError, "商品读取失败，请稍后重试"));
-      } finally {
-        if (seq === productReqSeqRef.current) {
-          setLoadingProducts(false);
-        }
-      }
-    },
-    [debouncedSearch, productStatus, selectedProductCategoryId]
-  );
-
   useEffect(() => {
     void loadCategories();
   }, [loadCategories]);
-
-  useEffect(() => {
-    setVisibleProductLimit(100);
-  }, [selectedProductCategoryId, selectedSubcategoryFilter, debouncedSearch, productStatus]);
-
-  useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
-
-  // Background prefetch sibling secondary categories in idle time so clicking feels instantaneous
-  useEffect(() => {
-    if (!childCategories.length) return;
-    let cancelled = false;
-    const toPrefetch = childCategories
-      .filter((cat) => cat.id !== selectedChildId && !productsCacheRef.current.has(`${cat.id}||all`))
-      .slice(0, 6);
-    if (!toPrefetch.length) return;
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        for (const cat of toPrefetch) {
-          if (cancelled) return;
-          const key = `${cat.id}||all`;
-          if (productsCacheRef.current.has(key)) continue;
-          try {
-            const res = await listProducts({
-              categoryId: cat.id,
-              status: "all",
-              sortBy: "sort_order",
-              page: 1,
-              pageSize: 100,
-              lite: true,
-              all: true,
-            });
-            if (!cancelled) {
-              productsCacheRef.current.set(key, { products: res.products, count: res.count });
-            }
-          } catch {
-            // ignore background prefetch errors
-          }
-        }
-      })();
-    }, 350);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [childCategories, selectedChildId]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(productSearch), 250);
-    return () => window.clearTimeout(timer);
-  }, [productSearch]);
 
   function updateUrl(rootId: string, childId = "") {
     if (typeof window === "undefined") return;
@@ -515,36 +228,11 @@ function AdminCategoriesPageInner() {
     const nextChildren = sourceRows.filter((c) => c.parent_id === categoryId).sort(sortCategories);
     const firstChildId = nextChildren[0]?.id ?? "";
     setSelectedChildId(firstChildId);
-    setSelectedSubcategoryFilter("");
-    const nextProductCatId = firstChildId || categoryId;
-    const nextCacheKey = `${nextProductCatId}|${debouncedSearch.trim()}|${productStatus}`;
-    const cached = productsCacheRef.current.get(nextCacheKey);
-    if (cached) {
-      setProducts(cached.products);
-      setProductCount(cached.count);
-      setLoadingProducts(false);
-    } else {
-      productReqSeqRef.current += 1;
-      setProducts([]);
-      setProductCount(0);
-    }
     updateUrl(categoryId, firstChildId);
   }
 
   function selectChild(categoryId: string) {
     setSelectedChildId(categoryId);
-    setSelectedSubcategoryFilter("");
-    const nextCacheKey = `${categoryId}|${debouncedSearch.trim()}|${productStatus}`;
-    const cached = productsCacheRef.current.get(nextCacheKey);
-    if (cached) {
-      setProducts(cached.products);
-      setProductCount(cached.count);
-      setLoadingProducts(false);
-    } else {
-      productReqSeqRef.current += 1;
-      setProducts([]);
-      setProductCount(0);
-    }
     updateUrl(selectedRootId, categoryId);
   }
 
@@ -689,240 +377,6 @@ function AdminCategoriesPageInner() {
     }
   }
 
-  function openCreateProduct() {
-    if (!selectedProductCategoryId) return;
-    setNotice("");
-    setError("");
-    setFieldErrors({});
-    const form = emptyProductForm(selectedRootId, selectedProductCategoryId === selectedRootId ? "" : selectedProductCategoryId);
-    setProductInitialForm(form);
-    setProductForm(form);
-  }
-
-  function openEditProduct(product: AdminProduct) {
-    setNotice("");
-    setError("");
-    setFieldErrors({});
-    const form = toProductForm(product, categoryMap);
-    setProductInitialForm(form);
-    setProductForm(form);
-  }
-
-  function resolveProductCategoryId(form: ProductForm) {
-    const allChildren = form.primaryCategoryId
-      ? categories.filter((category) => category.parent_id === form.primaryCategoryId)
-      : [];
-    return allChildren.length === 0 ? form.primaryCategoryId : form.category_id;
-  }
-
-  function mergeSavedProductIntoPanel(savedProduct: AdminProduct) {
-    setProducts((current) => {
-      if (savedProduct.category_id !== selectedProductCategoryId) {
-        return current.filter((product) => product.id !== savedProduct.id);
-      }
-      const index = current.findIndex((product) => product.id === savedProduct.id);
-      if (index === -1) return [savedProduct, ...current];
-      const next = [...current];
-      next[index] = savedProduct;
-      return next;
-    });
-  }
-
-  function closeProductEditorAfterSave() {
-    setProductForm(null);
-    setProductInitialForm(null);
-    setFieldErrors({});
-  }
-
-  function requestCloseProductEditor() {
-    if (saving) return;
-    if (productForm && isProductDirty(productForm, productInitialForm)) {
-      const ok = window.confirm("当前商品内容尚未保存，确定关闭吗？");
-      if (!ok) return;
-    }
-    setProductForm(null);
-    setProductInitialForm(null);
-    setFieldErrors({});
-  }
-
-  function validateProduct(form: ProductForm) {
-    const errors: FieldErrors = {};
-    const categoryId = resolveProductCategoryId(form);
-    const category = categoryId ? categoryMap.get(categoryId) : null;
-    const price = Number(form.price);
-    const originalPrice = form.original_price.trim() ? Number(form.original_price) : null;
-    if (!form.name.trim()) errors.name = "商品名称不能为空";
-    if (!form.slug.trim()) errors.slug = "商品标识不能为空";
-    if (!/^[a-z0-9-]+$/.test(form.slug.trim())) errors.slug = "商品标识只能包含小写字母、数字和短横线";
-    if (!form.primaryCategoryId) errors.primaryCategoryId = "请选择一级分类";
-    if (!categoryId || !category) errors.category_id = "请选择有效分类";
-    const parentCategory = category?.parent_id ? categoryMap.get(category.parent_id) : null;
-    if (
-      form.status !== "draft" &&
-      ((category && !isCategoryEnabled(category)) || (parentCategory && !isCategoryEnabled(parentCategory)))
-    ) {
-      errors.category_id = "不能在已停用分类下发布商品（草稿除外）";
-    }
-    if (!form.price.trim() || !Number.isFinite(price) || price < 0) errors.price = "售价必须大于或等于 0";
-    if (!form.id && originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice < price)) errors.original_price = "原价不能小于售价";
-    if (!isIntegerText(form.stock) || Number(form.stock) < 0) errors.stock = "库存必须是大于或等于 0 的整数";
-    if (!isIntegerText(form.sort_order)) errors.sort_order = "排序必须是整数";
-    if (!isValidImagePath(form.image_url)) errors.image_url = "图片地址必须是 /assets/... 或 http(s) URL，不能使用 blob 临时地址";
-    return errors;
-  }
-
-  async function submitProduct(
-    event: FormEvent<HTMLFormElement>,
-    saveSkus?: (product: AdminProduct) => Promise<void>
-  ) {
-    event.preventDefault();
-    if (!productForm || saving) return;
-    const errors = validateProduct(productForm);
-    setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) return;
-    const isDirty = isProductDirty(productForm, productInitialForm);
-    if (!isDirty && !saveSkus) {
-      setNotice("没有需要保存的商品修改");
-      return;
-    }
-
-    const cleanSub = productForm.subcategory.trim();
-    const cleanShort = productForm.short_description.trim();
-    const composedShortDescription = cleanSub
-      ? `【${cleanSub}】${cleanShort ? ` ${cleanShort}` : ""}`
-      : cleanShort || null;
-
-    const existingMeta =
-      editingProduct?.metadata && typeof editingProduct.metadata === "object" && !Array.isArray(editingProduct.metadata)
-        ? { ...editingProduct.metadata }
-        : {};
-    if (productForm.metadata_note.trim()) existingMeta.note = productForm.metadata_note.trim();
-    else delete existingMeta.note;
-    if (cleanSub) existingMeta.subcategory = cleanSub;
-    else delete existingMeta.subcategory;
-
-    const nextMeta = withDeliveryModeMetadata(existingMeta, productForm.delivery_mode || productForm.delivery_type);
-    const payload: ProductPayload = {
-      name: productForm.name.trim(),
-      slug: productForm.slug.trim().toLowerCase(),
-      category_id: resolveProductCategoryId(productForm),
-      short_description: composedShortDescription,
-      description: productForm.description.trim() || null,
-      image_url: productForm.image_url.trim() || null,
-      price: parseNumber(productForm.price),
-      original_price: productForm.original_price.trim() ? parseNumber(productForm.original_price) : null,
-      stock: parseNumber(productForm.stock),
-      delivery_type: toBaseDeliveryType(productForm.delivery_mode || productForm.delivery_type),
-      status: productForm.status,
-      sort_order: parseNumber(productForm.sort_order),
-      metadata: Object.keys(nextMeta).length > 0 ? nextMeta : null,
-    };
-
-    setSaving(true);
-    setNotice("");
-    setError("");
-    try {
-      const { original_price: preservedOriginalPrice, ...updatePayload } = payload;
-      void preservedOriginalPrice;
-      const saved = productForm.id ? await updateProduct(productForm.id, updatePayload) : await createProduct(payload);
-      if (saveSkus) {
-        await saveSkus(saved);
-      }
-      mergeSavedProductIntoPanel(saved);
-      const savedForm = toProductForm(saved, categoryMap);
-      setProductInitialForm(savedForm);
-      setProductForm(savedForm);
-      setNotice(productForm.id ? "商品已保存" : "商品已新增");
-      closeProductEditorAfterSave();
-      productsCacheRef.current.clear();
-      await Promise.all([loadProducts({ forceRefresh: true }), loadCategories({ silent: true })]);
-    } catch (saveError) {
-      toast.error(getErrorText(saveError, "商品保存失败，请检查输入内容"));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function changeProductStatus(product: AdminProduct, status: ProductStatus) {
-    if (saving) return;
-    setSaving(true);
-    setNotice("");
-    setError("");
-    try {
-      await setProductStatus(product.id, status);
-      setNotice("商品状态已更新");
-      productsCacheRef.current.clear();
-      await loadProducts({ forceRefresh: true });
-    } catch (statusError) {
-      toast.error(getErrorText(statusError, "商品状态更新失败"));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const selectedChildSubcategories = useMemo(() => {
-    const configured = extractSubcategoriesFromCategory(selectedChild);
-    const seenLower = new Set(configured.map((name) => name.toLowerCase()));
-    const result = [...configured];
-    for (const prod of products) {
-      const parsed = extractSubcategoryFromShortDescription(prod.short_description);
-      const sub = parsed.subcategory || (typeof prod.metadata?.subcategory === "string" ? prod.metadata.subcategory.trim() : "");
-      if (sub && !seenLower.has(sub.toLowerCase())) {
-        seenLower.add(sub.toLowerCase());
-        result.push(sub);
-      }
-    }
-    return result;
-  }, [selectedChild, products]);
-
-  const displayedProducts = useMemo(() => {
-    if (!selectedSubcategoryFilter) return products;
-    const targetLower = selectedSubcategoryFilter.trim().toLowerCase();
-    return products.filter((prod) => {
-      const parsed = extractSubcategoryFromShortDescription(prod.short_description);
-      const sub = parsed.subcategory || (typeof prod.metadata?.subcategory === "string" ? prod.metadata.subcategory.trim() : "");
-      return sub.toLowerCase() === targetLower;
-    });
-  }, [products, selectedSubcategoryFilter]);
-
-  const canReorderProducts = Boolean(
-    selectedProductCategoryId && productCount === products.length && !productSearch.trim() && productStatus === "all" && !selectedSubcategoryFilter && !loadingProducts && !reordering
-  );
-
-  async function moveProduct(sourceId: string, targetId: string) {
-    if (!canReorderProducts || sourceId === targetId) return;
-    const previous = products;
-    const sourceIndex = previous.findIndex((product) => product.id === sourceId);
-    const targetIndex = previous.findIndex((product) => product.id === targetId);
-    if (sourceIndex < 0 || targetIndex < 0) return;
-    const next = [...previous];
-    const [moved] = next.splice(sourceIndex, 1);
-    next.splice(targetIndex, 0, moved);
-    const optimistic = next.map((product, index) => ({ ...product, sort_order: (index + 1) * 10 }));
-    setProducts(optimistic);
-    setReordering(true);
-    try {
-      const saved = await reorderProducts(selectedProductCategoryId, optimistic);
-      setProducts(saved);
-      productsCacheRef.current.set(`${selectedProductCategoryId}||all`, { products: saved, count: saved.length });
-      toast.success("商品排序已保存");
-    } catch (reorderError) {
-      setProducts(previous);
-      toast.error(getErrorText(reorderError, "商品排序保存失败，已恢复原顺序"));
-    } finally {
-      setDraggedProductId(null);
-      setReordering(false);
-    }
-  }
-
-  function moveProductByKeyboard(productId: string, direction: -1 | 1) {
-    if (!canReorderProducts) return;
-    const index = products.findIndex((product) => product.id === productId);
-    const target = products[index + direction];
-    if (index < 0 || !target) return;
-    void moveProduct(productId, target.id);
-  }
-
   async function moveCategory(parentId: string | null, sourceId: string, targetId: string) {
     if (reorderingCategories || loadingCategories || saving || sourceId === targetId) return;
     const siblings = (parentId === null ? rootCategories : childCategories);
@@ -961,12 +415,6 @@ function AdminCategoriesPageInner() {
     if (index < 0 || !target) return;
     void moveCategory(parentId, categoryId, target.id);
   }
-
-  const activeProductCount = useMemo(
-    () => products.filter((item) => item.status === "active").length,
-    [products]
-  );
-  const hasActiveFilters = Boolean(productSearch.trim() || productStatus !== "all" || selectedSubcategoryFilter);
 
   return (
     <AdminPageShell
@@ -1080,284 +528,77 @@ function AdminCategoriesPageInner() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="truncate text-sm font-semibold text-slate-950">
-                    {selectedChild ? selectedChild.name : selectedRoot ? selectedRoot.name : "当前分类商品"}
+                    {selectedCategory ? selectedCategory.name : "当前分类概览"}
                   </h2>
-                  {selectedProductCategoryId ? (
-                    <div className="flex items-center gap-1.5">
-                      <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                        共 {productCount} 个
-                      </span>
-                      <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200/70">
-                        在售 {activeProductCount}
-                      </span>
-                    </div>
+                  {selectedCategory ? (
+                    <Badge variant="outline" className={cn("text-[11px]", isCategoryEnabled(selectedCategory) ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-100 text-slate-500")}>
+                      {isCategoryEnabled(selectedCategory) ? "已启用" : "已停用"}
+                    </Badge>
                   ) : null}
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 truncate text-xs text-slate-500">
                   <Layers className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                   <span className="truncate">
-                    {selectedProductCategoryId ? getCategoryPath(selectedProductCategoryId, categoryMap) : "请在左侧选择分类"}
+                    {selectedCategory ? getCategoryPath(selectedCategory.id, categoryMap) : "请在左侧选择分类"}
                   </span>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => { productsCacheRef.current.clear(); void loadProducts({ forceRefresh: true }); void loadCategories({ silent: true }); }} disabled={loadingProducts}>
-                  <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", loadingProducts && "animate-spin")} />
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => void loadCategories()} disabled={loadingCategories}>
+                  <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", loadingCategories && "animate-spin")} />
                   刷新
                 </Button>
-                <Button size="sm" onClick={openCreateProduct} disabled={!selectedProductCategoryId || saving}>
-                  <PackagePlus className="mr-1.5 h-3.5 w-3.5" />
-                  新增商品
-                </Button>
-              </div>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[200px] flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <Input
-                  value={productSearch}
-                  onChange={(event) => setProductSearch(event.target.value)}
-                  className="h-9 bg-white pl-9 text-sm"
-                  placeholder="搜索商品名称或标识"
-                />
-              </div>
-              <select
-                value={productStatus}
-                onChange={(event) => setProductStatusFilter(event.target.value as ProductStatus | "all")}
-                className="h-9 w-[136px] rounded-md border border-input bg-white px-2.5 text-sm text-slate-700"
-              >
-                <option value="all">全部状态</option>
-                {Object.entries(productStatusLabel).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              {hasActiveFilters ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-9 px-2.5 text-xs text-slate-600 hover:text-slate-900"
-                  onClick={() => {
-                    setProductSearch("");
-                    setProductStatusFilter("all");
-                    setSelectedSubcategoryFilter("");
-                  }}
-                >
-                  <X className="mr-1 h-3.5 w-3.5" />
-                  清空筛选
-                </Button>
-              ) : null}
-            </div>
-            {selectedChild && selectedChildSubcategories.length > 0 ? (
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-medium text-slate-500">子分类：</span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedSubcategoryFilter("")}
-                  className={cn(
-                    "rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors",
-                    !selectedSubcategoryFilter
-                      ? "bg-blue-600 text-white shadow-sm"
-                      : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-100"
-                  )}
-                >
-                  全部 ({products.length})
-                </button>
-                {selectedChildSubcategories.map((subName) => {
-                  const subLower = subName.trim().toLowerCase();
-                  const subCount = products.filter((p) => {
-                    const parsed = extractSubcategoryFromShortDescription(p.short_description);
-                    const s = parsed.subcategory || (typeof p.metadata?.subcategory === "string" ? p.metadata.subcategory.trim() : "");
-                    return s.toLowerCase() === subLower;
-                  }).length;
-                  const active = selectedSubcategoryFilter === subName;
-                  return (
-                    <button
-                      key={subName}
-                      type="button"
-                      onClick={() => setSelectedSubcategoryFilter(active ? "" : subName)}
-                      className={cn(
-                        "rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors",
-                        active
-                          ? "bg-blue-600 text-white shadow-sm"
-                          : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-100"
-                      )}
-                    >
-                      {subName} ({subCount})
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-            {!canReorderProducts && selectedProductCategoryId && (productSearch.trim() || productStatus !== "all" || selectedSubcategoryFilter) ? (
-              <p className="mt-2 text-xs text-slate-500">清除搜索和状态筛选后可拖拽排序</p>
-            ) : null}
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-auto">
-            {loadingProducts ? (
-              <div className="p-4">
-                <AdminTableSkeleton rows={8} />
-              </div>
-            ) : !selectedProductCategoryId ? (
-              <AdminEmptyState title="请选择分类" description="选择左侧一级或二级分类后查看商品。" />
-            ) : products.length === 0 ? (
-              <AdminEmptyState
-                title="暂无商品"
-                description="当前分类下没有匹配的商品。"
-                action={<Button size="sm" onClick={openCreateProduct}>新增商品</Button>}
-              />
-            ) : (
-              <div className="min-w-[760px] divide-y divide-slate-100">
-                <div className="sticky top-0 z-10 grid grid-cols-[72px_minmax(220px,1fr)_96px_80px_96px_140px_168px] border-b border-slate-200/80 bg-slate-50/95 px-4 py-2.5 text-xs font-semibold text-slate-500 backdrop-blur-sm">
-                  <div className="text-center">图片</div>
-                  <div>商品名称</div>
-                  <div className="text-center">价格</div>
-                  <div className="text-center">库存</div>
-                  <div className="text-center">状态</div>
-                  <div className="text-center">更新时间</div>
-                  <div className="text-center">操作</div>
-                </div>
-                {displayedProducts.slice(0, visibleProductLimit).map((product) => (
-                  <div
-                    key={product.id}
-                    onDragOver={(event) => {
-                      if (canReorderProducts && draggedProductId) {
-                        event.preventDefault();
-                        if (dragOverProductId !== product.id) setDragOverProductId(product.id);
-                      }
-                    }}
-                    onDragLeave={() => {
-                      setDragOverProductId((current) => (current === product.id ? null : current));
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      setDragOverProductId(null);
-                      if (draggedProductId) void moveProduct(draggedProductId, product.id);
-                    }}
-                    className={cn(
-                      "grid grid-cols-[72px_minmax(220px,1fr)_96px_80px_96px_140px_168px] items-center px-4 py-2.5 text-sm transition-colors hover:bg-slate-50/80",
-                      draggedProductId === product.id && "bg-blue-50 opacity-70",
-                      dragOverProductId === product.id && draggedProductId !== product.id && "bg-blue-50/60 ring-1 ring-inset ring-blue-400"
-                    )}
-                  >
-                    <div className="flex items-center justify-center gap-1">
-                      <button
-                        type="button"
-                        draggable={canReorderProducts}
-                        disabled={!canReorderProducts}
-                        aria-label={`拖拽排序 ${product.name}；方向键可上移或下移`}
-                        onDragStart={(event) => {
-                          setDraggedProductId(product.id);
-                          event.dataTransfer.effectAllowed = "move";
-                          event.dataTransfer.setData("text/plain", product.id);
-                        }}
-                        onDragEnd={() => {
-                          setDraggedProductId(null);
-                          setDragOverProductId(null);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-                            event.preventDefault();
-                            moveProductByKeyboard(product.id, event.key === "ArrowUp" ? -1 : 1);
-                          }
-                        }}
-                        className="cursor-grab rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-35"
-                      >
-                        <GripVertical className="h-4 w-4" />
-                      </button>
-                      <img
-                        src={product.image_url || PRODUCT_FALLBACK_IMAGE}
-                        alt=""
-                        className="h-9 w-9 rounded-lg border border-slate-200/80 bg-white object-cover"
-                        onError={(event) => {
-                          event.currentTarget.src = PRODUCT_FALLBACK_IMAGE;
-                        }}
-                      />
-                    </div>
-                    <div className="min-w-0 pr-2">
-                      <div className="flex items-center gap-1.5">
-                        <div className="truncate font-medium text-slate-950" title={product.name}>
-                          {product.name}
-                        </div>
-                        {(() => {
-                          const sub =
-                            extractSubcategoryFromShortDescription(product.short_description).subcategory ||
-                            (typeof product.metadata?.subcategory === "string" ? product.metadata.subcategory.trim() : "");
-                          return sub ? (
-                            <span className="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700 ring-1 ring-inset ring-blue-200/70">
-                              {sub}
-                            </span>
-                          ) : null;
-                        })()}
-                      </div>
-                      <div className="mt-0.5 truncate text-xs text-slate-400" title={product.slug}>
-                        {product.slug}
-                      </div>
-                    </div>
-                    <div className="text-center font-medium tabular-nums text-slate-900">¥{product.price.toFixed(2)}</div>
-                    <div className={cn("text-center font-medium tabular-nums", product.stock <= 0 ? "text-red-600" : "text-slate-700")}>
-                      {product.stock}
-                    </div>
-                    <div className="flex justify-center"><StatusBadge status={product.status} /></div>
-                    <time className="text-center text-xs tabular-nums text-slate-500">{formatDate(product.updated_at)}</time>
-                    <div className="flex justify-center gap-1 whitespace-nowrap">
-                      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-blue-700 hover:bg-blue-50 hover:text-blue-800" onClick={() => openEditProduct(product)}>
-                        编辑
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                        onClick={() => changeProductStatus(product, product.status === "active" ? "inactive" : "active")}
-                      >
-                        {product.status === "active" ? "下架" : "上架"}
-                      </Button>
-                      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-amber-700 hover:bg-amber-50 hover:text-amber-800" onClick={() => changeProductStatus(product, "sold_out")}>
-                        售罄
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-                {displayedProducts.length > visibleProductLimit ? (
-                  <div className="flex items-center justify-center gap-2 bg-slate-50/50 px-4 py-3 text-xs text-slate-600">
-                    <span>
-                      已展示 {visibleProductLimit} / {displayedProducts.length} 个商品
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-7 px-2.5 text-xs"
-                      onClick={() => setVisibleProductLimit((prev) => prev + 100)}
-                    >
-                      再加载 100 个
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-2.5 text-xs text-blue-700 hover:bg-blue-50"
-                      onClick={() => setVisibleProductLimit(displayedProducts.length)}
-                    >
-                      显示全部 ({displayedProducts.length})
-                    </Button>
-                  </div>
+                {selectedCategory ? (
+                  <Button size="sm" asChild>
+                    <Link href={`/admin/products?categoryId=${encodeURIComponent(selectedCategory.id)}`}>
+                      <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                      前往商品管理
+                    </Link>
+                  </Button>
                 ) : null}
               </div>
-            )}
+            </div>
           </div>
-          <div className="flex shrink-0 items-center justify-between border-t border-slate-200/80 bg-slate-50/40 px-4 py-2.5 text-xs text-slate-500">
-            <span>
-              {displayedProducts.length !== productCount
-                ? `显示 ${displayedProducts.length} / 共 ${productCount} 个商品`
-                : `共 ${productCount} 个商品`}
-            </span>
-            {canReorderProducts && displayedProducts.length > 1 ? (
-              <span className="text-slate-400">支持拖拽商品行调整展示顺序</span>
-            ) : null}
+          <div className="flex-1 overflow-y-auto p-4">
+            {selectedCategory ? (
+              <div className="space-y-4 text-sm text-slate-700">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                    <div className="text-xs text-slate-500">Slug 标识</div>
+                    <div className="mt-1 font-mono text-xs font-medium text-slate-900">{selectedCategory.slug}</div>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                    <div className="text-xs text-slate-500">排序值</div>
+                    <div className="mt-1 font-semibold text-slate-900">{selectedCategory.sort_order ?? 0}</div>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                    <div className="text-xs text-slate-500">关联商品数</div>
+                    <div className="mt-1 font-semibold text-slate-900">{categoryProductCounts[selectedCategory.id] ?? 0}</div>
+                  </div>
+                </div>
+                {selectedCategory.description ? (
+                  <div className="rounded-lg border border-slate-200 p-3">
+                    <div className="text-xs font-medium text-slate-500">分类说明</div>
+                    <p className="mt-1 text-sm text-slate-700">{selectedCategory.description}</p>
+                  </div>
+                ) : null}
+                {extractSubcategoriesFromCategory(selectedCategory).length > 0 ? (
+                  <div className="rounded-lg border border-slate-200 p-3">
+                    <div className="text-xs font-medium text-slate-500">三级子标签（metadata.subcategories）</div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {extractSubcategoriesFromCategory(selectedCategory).map((sub) => (
+                        <span key={sub} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700">{sub}</span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                <div className="rounded-lg border border-amber-200/80 bg-amber-50/60 p-3 text-xs text-amber-800">
+                  本页专注于一/二级分类树、排序与启停维护；商品编辑、SKU 与供应商绑定已统一收口至「商品列表」，避免重复编辑器产生配置漂移。
+                </div>
+              </div>
+            ) : (
+              <AdminEmptyState title="请选择分类" description="在左侧点击任意一级或二级分类查看结构概览与关联商品入口。" />
+            )}
           </div>
         </section>
       </div>
@@ -1370,18 +611,6 @@ function AdminCategoriesPageInner() {
         onClose={() => !saving && setCategoryForm(null)}
         onSubmit={submitCategory}
         onUpdate={setCategoryForm}
-      />
-      <ProductDialog
-        categories={categories}
-        form={productForm}
-        errors={fieldErrors}
-        saving={saving}
-        isDirty={productForm ? isProductDirty(productForm, productInitialForm) : false}
-        onClose={requestCloseProductEditor}
-        onSubmit={submitProduct}
-        onUpdate={setProductForm}
-        product={editingProduct}
-        skuRefreshKey={skuRefreshKey}
       />
     </AdminPageShell>
   );
@@ -1648,14 +877,6 @@ function CategoryCard({
   );
 }
 
-function StatusBadge({ status }: { status: ProductStatus }) {
-  return (
-    <Badge variant="outline" className={cn("w-fit", productStatusClass[status])}>
-      {productStatusLabel[status]}
-    </Badge>
-  );
-}
-
 function CategoryDialog({
   categories,
   errors,
@@ -1759,280 +980,6 @@ function CategoryDialog({
   );
 }
 
-function ProductDialog({
-  categories,
-  errors,
-  form,
-  isDirty,
-  onClose,
-  onSubmit,
-  onUpdate,
-  saving,
-  product,
-  skuRefreshKey,
-}: {
-  categories: AdminCategory[];
-  errors: FieldErrors;
-  form: ProductForm | null;
-  isDirty: boolean;
-  onClose: () => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>, saveSkus?: (product: AdminProduct) => Promise<void>) => void;
-  onUpdate: (form: ProductForm) => void;
-  saving: boolean;
-  product: AdminProduct | null;
-  skuRefreshKey: number;
-}) {
-  const rootCategories = categories
-    .filter((category) => category.level === 1 && (isCategoryEnabled(category) || category.id === form?.primaryCategoryId))
-    .sort(sortCategories);
-  const allChildrenForPrimary = form?.primaryCategoryId
-    ? categories.filter((category) => category.parent_id === form.primaryCategoryId).sort(sortCategories)
-    : [];
-  const secondaries = allChildrenForPrimary.filter(
-    (category) => isCategoryEnabled(category) || category.id === form?.category_id
-  );
-  const skuManagerRef = useRef<ProductSkuManagerHandle>(null);
-  const [isSkuDirty, setIsSkuDirty] = useState(false);
-  const [bindingSku, setBindingSku] = useState<AdminProductSku | null>(null);
-  const [bindingSheetOpen, setBindingSheetOpen] = useState(false);
-
-  if (!form) return null;
-  return (
-    <ModalFrame title={form.id ? "编辑商品" : "新增商品"} onClose={onClose} saving={saving} size="max-w-5xl">
-      <form
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (!skuManagerRef.current?.validate()) return;
-          if (!(await skuManagerRef.current.prepareSave())) return;
-          onSubmit(event, (savedProduct) => skuManagerRef.current!.saveAll(savedProduct));
-        }}
-        className="flex min-h-0 flex-col"
-      >
-        <div className="grid min-h-0 gap-4 overflow-y-auto p-5 sm:grid-cols-2">
-          <Field label="商品名称" error={errors.name} required>
-            <Input
-              value={form.name}
-              placeholder="请输入商品名称"
-              onChange={(event) => {
-                const name = event.target.value;
-                onUpdate({ ...form, name, slug: form.slug || slugify(name) });
-              }}
-            />
-          </Field>
-          <Field label="商品标识" error={errors.slug} required>
-            <Input
-              value={form.slug}
-              placeholder="product-slug"
-              onChange={(event) => onUpdate({ ...form, slug: event.target.value.trim().toLowerCase() })}
-            />
-          </Field>
-          <div className="grid gap-3 sm:col-span-2 sm:grid-cols-3">
-            <Field label="一级分类" error={errors.primaryCategoryId} required>
-              <select
-                value={form.primaryCategoryId}
-                onChange={(event) => onUpdate({ ...form, primaryCategoryId: event.target.value, category_id: "", subcategory: "" })}
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-              >
-                <option value="">请选择一级分类</option>
-                {rootCategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                    {!isCategoryEnabled(category) ? "（已停用）" : ""}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="二级分类" error={errors.category_id} required={allChildrenForPrimary.length > 0}>
-              <select
-                value={form.category_id}
-                disabled={!form.primaryCategoryId || allChildrenForPrimary.length === 0}
-                onChange={(event) => onUpdate({ ...form, category_id: event.target.value, subcategory: "" })}
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:bg-slate-50"
-              >
-                <option value="">
-                  {!form.primaryCategoryId
-                    ? "请先选择一级分类"
-                    : allChildrenForPrimary.length === 0
-                      ? "无二级分类，直接绑定一级分类"
-                      : secondaries.length === 0
-                        ? "当前一级分类下的二级分类均已停用"
-                        : "请选择二级分类"}
-                </option>
-                {secondaries.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                    {!isCategoryEnabled(category) ? "（已停用）" : ""}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="所属子分类（选填）">
-              {(() => {
-                const selectedSec = secondaries.find((c) => c.id === form.category_id);
-                const baseOptions = extractSubcategoriesFromCategory(selectedSec);
-                const subOptions =
-                  form.subcategory && !baseOptions.includes(form.subcategory)
-                    ? [form.subcategory, ...baseOptions]
-                    : baseOptions;
-                return (
-                  <select
-                    value={form.subcategory}
-                    disabled={!form.category_id || subOptions.length === 0}
-                    onChange={(event) => onUpdate({ ...form, subcategory: event.target.value })}
-                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:bg-slate-50"
-                  >
-                    <option value="">
-                      {!form.category_id
-                        ? "请先选择二级分类"
-                        : subOptions.length === 0
-                          ? "当前二级分类暂无子分类"
-                          : "不指定子分类"}
-                    </option>
-                    {subOptions.map((subName) => (
-                      <option key={subName} value={subName}>
-                        {subName}
-                      </option>
-                    ))}
-                  </select>
-                );
-              })()}
-            </Field>
-          </div>
-          <Field label="简短说明" className="sm:col-span-2">
-            <Input
-              value={form.short_description}
-              placeholder="一句话介绍商品亮点"
-              onChange={(event) => onUpdate({ ...form, short_description: event.target.value })}
-            />
-          </Field>
-          <Field label="详细说明" className="sm:col-span-2">
-            <Textarea rows={3} value={form.description} onChange={(event) => onUpdate({ ...form, description: event.target.value })} />
-          </Field>
-          <Field label="主图地址" className="sm:col-span-2" error={errors.image_url}>
-            <div className="flex gap-3">
-              <Input
-                value={form.image_url}
-                placeholder="/assets/... 或 https://..."
-                onChange={(event) => onUpdate({ ...form, image_url: event.target.value })}
-              />
-              <img
-                src={form.image_url || PRODUCT_FALLBACK_IMAGE}
-                alt=""
-                className="h-10 w-10 shrink-0 rounded-lg border object-cover"
-                onError={(event) => {
-                  event.currentTarget.src = PRODUCT_FALLBACK_IMAGE;
-                }}
-              />
-            </div>
-          </Field>
-          <Field label="售价 (默认/基础价)" error={errors.price} required>
-            <Input type="number" min="0" step="0.01" value={form.price} onChange={(event) => onUpdate({ ...form, price: event.target.value })} />
-          </Field>
-          <Field label="库存 (默认/基础库存)" error={errors.stock} required>
-            <Input type="number" min="0" step="1" value={form.stock} onChange={(event) => onUpdate({ ...form, stock: event.target.value })} />
-          </Field>
-          <Field label="排序" error={errors.sort_order} required>
-            <Input type="number" step="1" value={form.sort_order} onChange={(event) => onUpdate({ ...form, sort_order: event.target.value })} />
-          </Field>
-          <Field label="交付方式" required>
-            <select
-              value={form.delivery_mode || form.delivery_type}
-              onChange={(event) => {
-                const mode = event.target.value as ExtendedDeliveryMode;
-                onUpdate({ ...form, delivery_mode: mode, delivery_type: toBaseDeliveryType(mode) });
-              }}
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-            >
-              {EXTENDED_DELIVERY_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="商品状态" required>
-            <select
-              value={form.status}
-              onChange={(event) => onUpdate({ ...form, status: event.target.value as ProductStatus })}
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-            >
-              {Object.entries(productStatusLabel).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </Field>
-
-          <Field label="metadata.note" className="sm:col-span-2">
-            <Input value={form.metadata_note} onChange={(event) => onUpdate({ ...form, metadata_note: event.target.value })} />
-          </Field>
-
-          <div className="sm:col-span-2 mt-2 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-800">商品规格与 SKU 管理</h3>
-                <p className="text-xs text-slate-500 mt-0.5">多规格商品可在此处维护规格标题、编码、价格、库存与状态。</p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs text-slate-600 hover:text-slate-900"
-                onClick={() => skuManagerRef.current?.reload?.()}
-              >
-                <RefreshCw className="mr-1 h-3 w-3" />
-                刷新规格
-              </Button>
-            </div>
-            <AdminProductSkuManager
-              ref={skuManagerRef}
-              product={product}
-              refreshKey={skuRefreshKey}
-              defaults={{
-                price: form.price,
-                original_price: form.original_price,
-                stock: form.stock,
-                delivery_type: form.delivery_type,
-                delivery_mode: form.delivery_mode,
-                status: form.status,
-              }}
-              onSummary={(summary) => {
-                setIsSkuDirty(true);
-                const nextMode = summary.delivery_mode ?? form.delivery_mode;
-                onUpdate({
-                  ...form,
-                  price: String(summary.price ?? form.price),
-                  stock: String(summary.stock),
-                  delivery_type: summary.delivery_type ?? toBaseDeliveryType(nextMode),
-                  delivery_mode: nextMode,
-                });
-              }}
-              onSupplierBinding={(_prod, sku) => {
-                setBindingSku(sku ?? null);
-                setBindingSheetOpen(true);
-              }}
-            />
-          </div>
-        </div>
-        <DialogActions saving={saving} onClose={onClose} disableSave={!isDirty && !isSkuDirty} />
-      </form>
-      <AdminSupplierBindingSheet
-        open={bindingSheetOpen}
-        product={product}
-        sku={bindingSku}
-        onOpenChange={(open) => {
-          setBindingSheetOpen(open);
-          if (!open) setBindingSku(null);
-        }}
-        onSaved={() => {
-          skuManagerRef.current?.reload?.();
-        }}
-      />
-    </ModalFrame>
-  );
-}
-
 function ModalFrame({
   children,
   onClose,
@@ -2103,19 +1050,4 @@ function Field({
       {error ? <span className="block text-xs text-red-600">{error}</span> : null}
     </label>
   );
-}
-
-function formatDate(value: string | null | undefined) {
-  if (!value) return "-";
-  try {
-    return new Intl.DateTimeFormat("zh-CN", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(value));
-  } catch {
-    return "-";
-  }
 }

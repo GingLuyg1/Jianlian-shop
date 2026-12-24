@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils";
 import { buildPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "用户服务协议与退款政策",
-  description: "Jianlian Shop 用户服务协议、数字商品自动交付规则、售后质保与退款政策说明。",
+  title: "用户服务协议",
+  description: "Jianlian Shop 用户服务协议、数字商品自动交付规则与售后质保说明。",
   path: "/terms",
 });
 
@@ -36,11 +36,12 @@ const sections = [
   },
   {
     icon: ShieldAlert,
-    title: "三、售后质保与退款政策",
+    title: "三、售后质保与退款说明",
     items: [
       "数字商品特殊性说明：数字账号、一次性激活码、充值卡密（CDK/PIN）等商品具有可复制性与即时兑付属性，一经售出并发货，非商品本身质量问题（如买错规格、个人网络环境不支持、不看说明误操作等）概不支持无理由退换。",
-      "首登质保承诺：凡商品详情页标注有「首登质保 / 24 小时包换 / 30 天质保」的商品，在质保期内如遇初始密码错误、卡密无效或交付前已失效等问题，请保留完整截图并通过「工单中心」或「在线客服」联系我们，核实后将为您免费换新或按规则退赔至账户余额。",
+      "首登质保承诺：凡商品详情页标注有「首登质保 / 24 小时包换 / 30 天质保」的商品，在质保期内如遇初始密码错误、卡密无效或交付前已失效等问题，请保留完整截图并通过「工单中心」或「在线客服」联系我们；核实后将为您免费换新或按规则退赔（默认退回账户余额，未发货或经核实特殊情况支持原路退回）。",
       "物理 SIM 卡售后：实体 SIM 卡发货前均经过严格检验。卡片一经拆封、插卡激活或人为损坏后不支持无理由退货；如遇物流丢件或卡片物理损坏无法读卡，请联系客服免费补发。",
+      "完整的退款范围、手续费与售后流程细则，请参阅本站独立《退款政策》页面。",
     ],
   },
   {
@@ -49,7 +50,7 @@ const sections = [
     items: [
       "收到独享账号（如 Apple ID、ChatGPT、社交账号等）并核验正常后，请按照本站《使用教程》及时修改登录密码、辅助邮箱或 2FA 双重验证密钥，确保账号归属安全。",
       "因买家使用受污染的公共共享网络环境、同浏览器多账号混登触发官方风控、或违反第三方平台服务条款导致的封号，不属于商品质量问题。",
-      "如对订单有任何疑问，您可随时在「工单中心」提交售后工单或联系 24 小时在线客服获取协助。",
+      "客服工作时间为 12:00 - 24:00（GMT+8），售后工单一般 24 小时内回复；如遇紧急订单问题，请直接联系 Telegram 在线客服加急处理。",
     ],
   },
 ];
@@ -65,7 +66,7 @@ export default function TermsPage() {
               <span>官方服务条款 · 交易与售后保障</span>
             </div>
             <h1 className="mt-2 text-xl font-black tracking-tight text-slate-950 sm:text-2xl">
-              用户服务协议与退款政策
+              用户服务协议
             </h1>
             <p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm">
               适用范围：Jianlian Shop 全站数字商品、AI 会员服务、礼品卡与国际 SIM 卡订单。
@@ -101,6 +102,10 @@ export default function TermsPage() {
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-orange-100 bg-orange-50/40 px-5 py-4 text-xs text-slate-600 sm:text-sm">
               <span>您还可以查阅我们的《隐私政策》了解个人数据与订单隐私保护措施。</span>
               <div className="flex items-center gap-3 font-semibold text-primary">
+                <Link href="/refund" className="underline underline-offset-4 hover:opacity-80">
+                  查看退款政策
+                </Link>
+                <span>·</span>
                 <Link href="/privacy" className="underline underline-offset-4 hover:opacity-80">
                   查看隐私政策
                 </Link>

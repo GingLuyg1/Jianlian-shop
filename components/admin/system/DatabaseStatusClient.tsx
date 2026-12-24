@@ -206,7 +206,7 @@ export default function DatabaseStatusClient() {
             </div>
 
             <Panel
-              title={`应用升级登记表记录（仅供参考 · 已登记 ${registeredCount} 项 / 未登记 ${unregisteredCount} 项）`}
+              title={`应用升级登记表记录（静态早期基线参考 · 已登记 ${registeredCount} 项 / 未登记 ${unregisteredCount} 项）`}
             >
               {!data.migrationHistory?.ready ? (
                 <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
@@ -252,16 +252,6 @@ export default function DatabaseStatusClient() {
                   </tbody>
                 </table>
               </div>
-            </Panel>
-
-            <Panel title="代码字段一致性检查备注">
-              <ul className="space-y-2 text-sm text-slate-600">
-                {(data.codeFieldConsistency ?? []).map((item) => (
-                  <li key={item} className="rounded-lg bg-slate-50 px-3 py-2">
-                    {item}
-                  </li>
-                ))}
-              </ul>
             </Panel>
           </div>
         ) : null}

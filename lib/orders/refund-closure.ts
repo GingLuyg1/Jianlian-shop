@@ -32,7 +32,28 @@ export async function closeUndeliveredRecordsForRefundedOrder(
         .update({ delivery_status: "cancelled" })
         .eq("order_id", params.orderId)
         .in("delivery_status", ["pending", "processing", "failed"]),
+      serviceClient
+        .from("order_addons")
+        .update({ service_status: "cancelled", updated_at: nowIso })
+        .eq("order_id", params.orderId)
+        .eq("service_status", "active"),
     ]);
+
+    // Atomically release any undelivered `reserved` digital inventory back to `available`
+    // and re-sync SKU/product stock counts. Never touches `delivered`/`sold` inventory.
+    if (typeof serviceClient.rpc === "function") {
+      try {
+        await serviceClient.rpc("release_order_inventory", {
+          p_order_id: params.orderId,
+          p_reason: params.reason ? `refund:${params.reason.slice(0, 120)}` : "refund:full_refund_closure",
+        });
+      } catch (releaseErr) {
+        console.warn("[Refund Closure] release_order_inventory skipped", {
+          orderId: params.orderId,
+          error: releaseErr instanceof Error ? releaseErr.message : String(releaseErr),
+        });
+      }
+    }
 
     const { data: existingRefundLog } = await serviceClient
       .from("order_status_logs")

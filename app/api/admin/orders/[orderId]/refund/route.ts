@@ -77,11 +77,46 @@ function isDefinitiveSnpayRefundFailure(error: unknown): boolean {
   return error.code === "SNPAY_API_REJECTED" && error.providerErrorResponseSignatureVerified === true;
 }
 
+async function hasOrderDeliveredAnyItem(
+  client: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>,
+  orderId: string
+): Promise<boolean> {
+  try {
+    const [delivRes, itemRes] = await Promise.all([
+      client
+        .from("order_deliveries")
+        .select("id")
+        .eq("order_id", orderId)
+        .eq("delivery_status", "delivered")
+        .limit(1),
+      client
+        .from("order_items")
+        .select("id")
+        .eq("order_id", orderId)
+        .eq("delivery_status", "delivered")
+        .limit(1),
+    ]);
+    if (Array.isArray(delivRes.data) && delivRes.data.length > 0) return true;
+    if (Array.isArray(itemRes.data) && itemRes.data.length > 0) return true;
+    return false;
+  } catch {
+    // Fail conservative: assume delivered when query fails so addon_amount is not over-refunded.
+    return true;
+  }
+}
+
+function isMissingFinalizeRefundRpcError(err: { code?: string; message?: string } | null | undefined): boolean {
+  const code = String(err?.code ?? "");
+  const msg = String(err?.message ?? "").toLowerCase();
+  return code === "42883" || code === "PGRST202" || msg.includes("could not find the function");
+}
+
 async function applyOrderRefundWithCas(
   serviceClient: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>,
   orderId: string,
   refundAmount: number,
-  completedIso: string
+  completedIso: string,
+  hasAnyDelivered = true
 ): Promise<
   | {
       ok: true;
@@ -104,7 +139,7 @@ async function applyOrderRefundWithCas(
       return { ok: false, error: readErr?.message ?? "ORDER_NOT_FOUND" };
     }
 
-    const freshCap = computeOrderRefundableProductCap(freshOrder as Record<string, unknown>);
+    const freshCap = computeOrderRefundableProductCap(freshOrder as Record<string, unknown>, { hasAnyDelivered });
     const currentRefunded = Number(freshOrder.refunded_amount ?? 0);
     if (
       String(freshOrder.status ?? "").trim().toLowerCase() === "refunded" ||
@@ -269,8 +304,10 @@ export async function POST(request: Request, context: RouteContext) {
       .eq("id", orderId)
       .maybeSingle();
 
+    let hasAnyDelivered = true;
     if (!orderCapErr && orderCapRow) {
-      const cap = computeOrderRefundableProductCap(orderCapRow as Record<string, unknown>);
+      hasAnyDelivered = await hasOrderDeliveredAnyItem(reader, orderId);
+      const cap = computeOrderRefundableProductCap(orderCapRow as Record<string, unknown>, { hasAnyDelivered });
       if (parsedAmount !== null && parsedAmount > cap.remainingRefundable) {
         const message =
           cap.excludedAddonAmount > 0
@@ -296,10 +333,7 @@ export async function POST(request: Request, context: RouteContext) {
         return NextResponse.json({ error: "仅已支付且未全额退款的订单可发起德云付原路退款。" }, { status: 400 });
       }
       const orderUserId = typeof orderRow.user_id === "string" && orderRow.user_id.trim() ? orderRow.user_id.trim() : null;
-      if (!orderUserId) {
-        return NextResponse.json({ error: "该游客订单暂无关联账户 ID，暂不支持直连退款，请核查后登记外部退款。" }, { status: 400 });
-      }
-      const cap = computeOrderRefundableProductCap(orderRow);
+      const cap = computeOrderRefundableProductCap(orderRow, { hasAnyDelivered });
       if (cap.remainingRefundable <= 0) {
         return NextResponse.json({ error: "该订单商品金额已全额退完，不可重复退款。" }, { status: 409 });
       }
@@ -308,13 +342,15 @@ export async function POST(request: Request, context: RouteContext) {
         return NextResponse.json({ error: `退款金额超出当前可退上限 ¥${cap.remainingRefundable.toFixed(2)}。` }, { status: 400 });
       }
 
-      // Idempotency check
-      const { data: existingRefund } = await serviceClient
+      // Idempotency check (supports legacy guest orders with user_id = null via order_id + client_request_id)
+      const existingRefundQuery = serviceClient
         .from("refund_requests")
         .select("id,refund_no,approved_amount,status,provider_refund_id,provider_status")
-        .eq("user_id", orderUserId)
-        .eq("client_request_id", requestId)
-        .maybeSingle();
+        .eq("client_request_id", requestId);
+      const { data: existingRefund } = await (orderUserId
+        ? existingRefundQuery.eq("user_id", orderUserId)
+        : existingRefundQuery.eq("order_id", orderId).is("user_id", null)
+      ).maybeSingle();
       if (existingRefund && existingRefund.status === "succeeded") {
         return NextResponse.json({
           ok: true,
@@ -386,14 +422,144 @@ export async function POST(request: Request, context: RouteContext) {
         reconciledViaQuery: boolean;
       }) => {
         const completedIso = new Date().toISOString();
+        const providerStatusText = `external_${externalChannel}_refunded`;
+        const reviewNoteText = `德云付 API ${channelLabel}成功（平台退款单号：${input.confirmedProviderRefundId}${input.reconciledViaQuery ? "，经反查确认" : ""}）：${reason}`.slice(0, 500);
+
+        // Prefer single-transaction atomic RPC so refund_requests + orders + inventory release cannot diverge.
+        const atomicRpc = await serviceClient.rpc("finalize_order_refund_atomic", {
+          p_refund_request_id: input.refundRecordId,
+          p_order_id: orderId,
+          p_confirmed_amount: input.confirmedAmount,
+          p_provider_refund_id: input.confirmedProviderRefundId,
+          p_provider_status: providerStatusText,
+          p_full_refund: false,
+          p_note: reviewNoteText,
+        });
+
+        if (!atomicRpc.error && atomicRpc.data && typeof atomicRpc.data === "object") {
+          const rpcData = atomicRpc.data as Record<string, unknown>;
+          const isFull = Boolean(rpcData.full_refund);
+          const totalRefundedVal = Number(rpcData.refunded_amount ?? input.confirmedAmount);
+          const nextStatus = isFull ? "refunded" : String(orderRow.status ?? "processing");
+          const nextPaymentStatus = isFull ? "refunded" : "partially_refunded";
+
+          if (!Boolean(rpcData.idempotent)) {
+            if (isFull) {
+              await closeUndeliveredRecordsForRefundedOrder(serviceClient, {
+                orderId,
+                operatorId: admin.user.id,
+                fromStatus: String(orderRow.status ?? ""),
+                reason: reviewNoteText,
+              });
+            }
+
+            try {
+              await serviceClient.from("refund_status_logs").insert({
+                refund_id: input.refundRecordId,
+                order_id: orderId,
+                from_status: "processing",
+                to_status: "succeeded",
+                operator_id: admin.user.id,
+                operator_type: "admin",
+                note: reviewNoteText,
+              });
+            } catch {
+              // Best-effort status log
+            }
+
+            try {
+              await serviceClient.rpc("sync_referral_commission_for_order", {
+                p_order_id: orderId,
+              });
+            } catch {
+              // Best-effort commission sync
+            }
+
+            invalidateDashboardSummaryCache();
+            invalidateServerCache("admin_badges");
+
+            void notifyTelegramRefund(
+              {
+                refundNo: input.refundNo,
+                orderNo: String(orderRow.order_no ?? orderId),
+                actionLabel: isFull
+                  ? `德云付直连${channelLabel}（全额）`
+                  : `德云付直连${channelLabel}（部分）`,
+                amount: input.confirmedAmount,
+                currency: String(orderRow.currency ?? "CNY"),
+                refundMethod: "external",
+                reason: `${reason}（德云付退款单号：${input.confirmedProviderRefundId}）`,
+                operatorEmail: admin.user.email ?? null,
+              },
+              serviceClient
+            ).catch(() => undefined);
+          }
+
+          await writeAdminAuditLog({
+            request,
+            admin: { id: admin.user.id, email: admin.user.email },
+            action: "order_snpay_api_refund",
+            module: "orders",
+            targetType: "order",
+            targetId: orderId,
+            targetLabel: String(orderRow.order_no ?? orderId),
+            result: "success",
+            afterSummary: {
+              refund_no: input.refundNo,
+              provider_refund_id: input.confirmedProviderRefundId,
+              refund_amount: input.confirmedAmount,
+              total_refunded: totalRefundedVal,
+              full_refund: isFull,
+              atomic_rpc: true,
+              reconciled_via_query: input.reconciledViaQuery,
+            },
+          });
+
+          return NextResponse.json({
+            ok: true,
+            result: {
+              ok: true,
+              idempotent: Boolean(rpcData.idempotent),
+              reconciled_via_query: input.reconciledViaQuery,
+              refund_no: input.refundNo,
+              order_no: String(orderRow.order_no ?? orderId),
+              refund_amount: input.confirmedAmount,
+              total_refunded: totalRefundedVal,
+              refund_method: "snpay_api",
+              provider_refund_id: input.confirmedProviderRefundId,
+              order_status: nextStatus,
+              payment_status: nextPaymentStatus,
+              full_refund: isFull,
+            },
+          });
+        }
+
+        if (atomicRpc.error && !isMissingFinalizeRefundRpcError(atomicRpc.error)) {
+          console.error("[Admin SNPAY Refund] finalize_order_refund_atomic failed", {
+            orderId,
+            refundId: input.refundRecordId,
+            message: atomicRpc.error.message,
+          });
+          // Fail closed: NEVER fall back to non-atomic updates when the atomic RPC explicitly rejected the request.
+          return NextResponse.json(
+            {
+              error: `原子退款落账被拒绝（退款单号 ${input.refundNo}）：${atomicRpc.error.message}。请刷新订单核对状态，切勿重复退款。`,
+              code: "ATOMIC_REFUND_FINALIZE_REJECTED",
+              refundNo: input.refundNo,
+              providerRefundId: input.confirmedProviderRefundId,
+            },
+            { status: 409 }
+          );
+        }
+
         const { data: finalizedRows, error: refundFinalizeErr } = await serviceClient
           .from("refund_requests")
           .update({
             status: "succeeded",
             provider_refund_id: input.confirmedProviderRefundId,
-            provider_status: `external_${externalChannel}_refunded`,
+            provider_status: providerStatusText,
             completed_at: completedIso,
-            review_note: `德云付 API ${channelLabel}成功（平台退款单号：${input.confirmedProviderRefundId}${input.reconciledViaQuery ? "，经反查确认" : ""}）：${reason}`.slice(0, 500),
+            review_note: reviewNoteText,
           })
           .eq("id", input.refundRecordId)
           .eq("status", "processing")
@@ -451,7 +617,8 @@ export async function POST(request: Request, context: RouteContext) {
           serviceClient,
           orderId,
           input.confirmedAmount,
-          completedIso
+          completedIso,
+          hasAnyDelivered
         );
         if (!casRes.ok) {
           console.error("[Admin SNPAY Refund] orders CAS update failed after SNPAY refund succeeded", {
@@ -892,13 +1059,7 @@ export async function POST(request: Request, context: RouteContext) {
         return NextResponse.json({ error: "仅已支付且未全额退款的订单可登记外部原路退款。" }, { status: 400 });
       }
       const orderUserId = typeof orderRow.user_id === "string" && orderRow.user_id.trim() ? orderRow.user_id.trim() : null;
-      if (!orderUserId) {
-        return NextResponse.json(
-          { error: "该游客订单暂无关联账户 ID，请在订单详情中使用「补录原路退回」登记外部人工退款或补充财务备注。" },
-          { status: 400 }
-        );
-      }
-      const cap = computeOrderRefundableProductCap(orderRow);
+      const cap = computeOrderRefundableProductCap(orderRow, { hasAnyDelivered });
       if (cap.remainingRefundable <= 0) {
         return NextResponse.json({ error: "该订单商品金额已全额退完，不可重复登记退款。" }, { status: 409 });
       }
@@ -907,13 +1068,15 @@ export async function POST(request: Request, context: RouteContext) {
         return NextResponse.json({ error: `退款金额超出当前可退上限 ¥${cap.remainingRefundable.toFixed(2)}。` }, { status: 400 });
       }
 
-      // Idempotency check by client_request_id (strictly require succeeded + same order_id)
-      const { data: existingRefund, error: existingRefundErr } = await serviceClient
+      // Idempotency check by client_request_id (supports legacy guest orders with user_id = null)
+      const existingExtQuery = serviceClient
         .from("refund_requests")
         .select("id,refund_no,order_id,approved_amount,status,provider_refund_id,provider_status")
-        .eq("user_id", orderUserId)
-        .eq("client_request_id", requestId)
-        .maybeSingle();
+        .eq("client_request_id", requestId);
+      const { data: existingRefund, error: existingRefundErr } = await (orderUserId
+        ? existingExtQuery.eq("user_id", orderUserId)
+        : existingExtQuery.eq("order_id", orderId).is("user_id", null)
+      ).maybeSingle();
       if (existingRefundErr) {
         const errMsg = "核查外部退款幂等状态失败，为防重复登记已阻止操作，请稍后重试。";
         await writeAdminAuditLog({

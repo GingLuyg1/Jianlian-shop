@@ -59,6 +59,9 @@ export const HIGH_RISK_AUDIT_ACTIONS = new Set([
   "toggle_maintenance_mode",
   "admin_mfa_recovery_unbind",
   "admin_mfa_generate_recovery_codes",
+  "update_referral_risk",
+  "mature_referral_commissions",
+  "resolve_referral_clawback",
 ]);
 
 export function isHighRiskAuditAction(action: string) {

@@ -4,6 +4,7 @@ import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { adminAuthErrorResponse, checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
 import { deliverDigitalOrder, getDeliveryErrorMessage } from "@/lib/delivery/delivery-service";
+import { queueAndDispatchPreRenderedEmail } from "@/lib/email/jobs";
 import { sendEmail } from "@/lib/email/provider";
 import { expireUnpaidOrder } from "@/lib/orders/order-expiration";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
@@ -65,7 +66,7 @@ function validateOrderStatusTransition(
   if (["cancelled", "expired"].includes(fromStatus) && ["processing", "delivered", "completed", "refunded"].includes(toStatus)) {
     return "已取消或已过期订单不可流转为履约或完成状态";
   }
-  if (["processing", "delivered", "completed"].includes(toStatus) && paymentStatus !== "paid") {
+  if (["processing", "delivered", "completed"].includes(toStatus) && !["paid", "partially_refunded"].includes(paymentStatus)) {
     return "未支付订单不可跳过支付直接进入处理中、已交付或已完成状态";
   }
   return null;
@@ -435,14 +436,14 @@ export async function POST(request: Request, context: RouteContext) {
 
       const { data: orderRow, error: orderLoadError } = await serviceClient
         .from("orders")
-        .select("id,order_no,status,payment_status,delivery_type,customer_email,customer_name,customer_phone,shipping_address,admin_note,order_items(id,product_name,sku_title,quantity,delivery_type,delivery_status)")
+        .select("id,user_id,order_no,status,payment_status,delivery_type,customer_email,customer_name,customer_phone,shipping_address,admin_note,order_items(id,product_name,sku_title,quantity,delivery_type,delivery_status)")
         .eq("id", orderId)
         .maybeSingle();
 
       if (orderLoadError || !orderRow) {
         return NextResponse.json({ error: "订单不存在或读取失败" }, { status: 404 });
       }
-      if (orderRow.payment_status !== "paid") {
+      if (!["paid", "partially_refunded"].includes(String(orderRow.payment_status ?? ""))) {
         return NextResponse.json({ error: "未支付订单不可录入物流发货" }, { status: 409 });
       }
       if (["cancelled", "expired", "refunded"].includes(String(orderRow.status ?? ""))) {
@@ -497,6 +498,8 @@ export async function POST(request: Request, context: RouteContext) {
         : [];
 
       let emailSent = false;
+      let emailQueued = false;
+      let emailError: string | null = null;
       const recipientEmail = String(orderRow.customer_email ?? "").trim();
       if (shouldSendEmail && recipientEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
         const itemSummary = orderItems
@@ -510,10 +513,13 @@ export async function POST(request: Request, context: RouteContext) {
           v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
         try {
-          await sendEmail({
-            to: recipientEmail,
-            subject: `【Jianlian Shop 发货通知】您的订单 ${orderRow.order_no} 已发出（${carrier}）`,
-            html: `
+          const dispatch = await queueAndDispatchPreRenderedEmail(
+            serviceClient,
+            {
+              userId: typeof orderRow.user_id === "string" ? orderRow.user_id : null,
+              recipientEmail,
+              subject: `【Jianlian Shop 发货通知】您的订单 ${orderRow.order_no} 已发出（${carrier}）`,
+              html: `
               <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #f0e4d7;border-radius:14px;background:#fffcf8;color:#1f2329;">
                 <h2 style="margin:0 0 12px;font-size:18px;color:#c2571a;">📦 您的实物订单已安排物流发出</h2>
                 <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#4e5969;">
@@ -533,22 +539,29 @@ export async function POST(request: Request, context: RouteContext) {
                 </p>
               </div>
             `,
-            text: [
-              `【Jianlian Shop 发货通知】您的订单 ${orderRow.order_no} 已发出`,
-              `购买商品：${itemSummary}`,
-              `快递公司：${carrier}`,
-              `快递单号：${trackingNo}`,
-              recipientName ? `收件人：${recipientName} ${recipientPhone}` : null,
-              addressText ? `收货地址：${addressText}` : null,
-              shippingNote ? `发货备注：${shippingNote}` : null,
-            ].filter(Boolean).join("\n"),
-            templateCode: "order_logistics_shipped",
-            businessType: "order",
-            businessId: orderId,
-            idempotencyKey: `logistics-shipped:${orderId}:${trackingNo}`,
-          });
-          emailSent = true;
+              text: [
+                `【Jianlian Shop 发货通知】您的订单 ${orderRow.order_no} 已发出`,
+                `购买商品：${itemSummary}`,
+                `快递公司：${carrier}`,
+                `快递单号：${trackingNo}`,
+                recipientName ? `收件人：${recipientName} ${recipientPhone}` : null,
+                addressText ? `收货地址：${addressText}` : null,
+                shippingNote ? `发货备注：${shippingNote}` : null,
+              ].filter(Boolean).join("\n"),
+              templateCode: "order_logistics_shipped",
+              businessType: "order",
+              businessId: orderId,
+              businessNo: String(orderRow.order_no ?? ""),
+              idempotencyKey: `logistics-shipped:${orderId}:${trackingNo}`,
+            },
+            sendEmail
+          );
+          emailSent = dispatch.sent;
+          emailQueued = dispatch.queued;
+          emailError = dispatch.errorMessage ?? dispatch.errorCode ?? null;
         } catch (mailErr) {
+          emailSent = false;
+          emailError = mailErr instanceof Error ? mailErr.message : String(mailErr);
           console.warn("[Admin Orders] logistics shipping email failed", mailErr);
         }
       }
@@ -573,6 +586,7 @@ export async function POST(request: Request, context: RouteContext) {
           tracking_no: trackingNo,
           has_shipping_note: Boolean(shippingNote),
           email_sent: emailSent,
+          email_queued: emailQueued,
         },
       });
 
@@ -589,6 +603,8 @@ export async function POST(request: Request, context: RouteContext) {
           updated_at: nowIso,
         },
         emailSent,
+        emailQueued,
+        emailError,
       });
     }
 
@@ -849,6 +865,27 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ error: message }, { status: 400 });
     }
 
+    let emailSent = false;
+    let emailError: string | null = null;
+    try {
+      const { sendOrderDeliveryEmail } = await import("@/lib/email/order-delivery-email");
+      const targetOrderId = (await context.params).orderId;
+      const deliveredId =
+        data && typeof data === "object" && "id" in data && typeof (data as { id?: unknown }).id === "string"
+          ? String((data as { id: string }).id)
+          : undefined;
+      const mailRes = await sendOrderDeliveryEmail(serviceClient, targetOrderId, {
+        deliveryId: deliveredId,
+        includeFullContent: true,
+      });
+      emailSent = mailRes.sent;
+      emailError = mailRes.reason ?? null;
+    } catch (mailErr) {
+      emailSent = false;
+      emailError = mailErr instanceof Error ? mailErr.message : String(mailErr);
+      console.warn("[Admin Orders] legacy manual delivery email failed", mailErr);
+    }
+
     await writeAdminAuditLog({
       request,
       admin: auditAdmin,
@@ -862,10 +899,11 @@ export async function POST(request: Request, context: RouteContext) {
         delivery_type: body?.delivery_type ?? null,
         delivery_status: body?.delivery_status ?? "delivered",
         has_delivery_content: true,
+        email_sent: emailSent,
       },
     });
     invalidateDashboardSummaryCache();
-    return NextResponse.json({ delivery: data });
+    return NextResponse.json({ delivery: data, emailSent, emailError });
   } catch (error) {
     console.error("[Admin Orders] delivery update failed", error);
     const message = getOrderErrorMessage(error, "交付信息保存失败");

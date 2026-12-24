@@ -101,7 +101,7 @@ test('actual supplier and worker rendering handle retry flags and unavailable ti
   assert.equal(labels.supplierErrorCodeLabel('XINGXUAN_AUTH_FAILED'), '星选AI 鉴权失败');
   assert.equal(labels.supplierErrorCodeLabel('ORDER_CANCELLED'), '订单已取消');
   const worker=renderWorkspace('worker',{}, {timer_enabled:'unknown',timer_active:false,heartbeat_status:'finished',heartbeat_stale:false});
-  assert.match(worker,/自动任务运行状态/);assert.match(worker,/暂未获取/);assert.match(worker,/已正常完成/);
+  assert.match(worker,/SNPay 对账任务状态/);assert.match(worker,/暂未获取/);assert.match(worker,/已正常完成/);
   assert.doesNotMatch(worker,/Timer|Systemd|heartbeat|invocation|Provider|>unknown</);
 });
 test('client pages keep use client before all imports', () => {

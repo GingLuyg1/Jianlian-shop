@@ -47,6 +47,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import {
+  compressTicketImageFile,
+  formatCompactBytes,
+} from "@/lib/tickets/client-image-compress";
+import {
   TICKET_TYPES,
   TICKET_PRIORITIES,
   TICKET_ALLOWED_ATTACHMENT_ACCEPT,
@@ -66,41 +70,23 @@ import {
 
 type AdminTicketTab = "all" | "processing" | "completed" | "flagged";
 
+function toAdminTicketMediaSrc(value: string): string {
+  const trimmed = String(value ?? "").trim();
+  if (/^\/api\/tickets\/media\?/i.test(trimmed)) {
+    return `/api/admin/tickets/media${trimmed.slice("/api/tickets/media".length)}`;
+  }
+  return trimmed;
+}
+
 function isSafeAdminTicketImageSrc(value: string): boolean {
   const trimmed = String(value ?? "").trim();
   if (!trimmed) return false;
   return (
+    /^\/api\/admin\/tickets\/media\?/i.test(trimmed) ||
     /^\/api\/tickets\/media\?/i.test(trimmed) ||
     /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(trimmed) ||
     /^blob:/i.test(trimmed)
   );
-}
-
-async function compressAdminTicketImage(rawDataUrl: string, mimeType: string, maxEdge = 1280): Promise<string> {
-  if (mimeType === "image/gif" || rawDataUrl.length <= 350 * 1024) {
-    return rawDataUrl;
-  }
-  return await new Promise<string>((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, maxEdge / Math.max(img.width || 1, img.height || 1));
-      const w = Math.max(1, Math.round((img.width || 1) * scale));
-      const h = Math.max(1, Math.round((img.height || 1) * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        resolve(rawDataUrl);
-        return;
-      }
-      ctx.drawImage(img, 0, 0, w, h);
-      const output = canvas.toDataURL("image/jpeg", 0.84);
-      resolve(output.length < rawDataUrl.length ? output : rawDataUrl);
-    };
-    img.onerror = () => resolve(rawDataUrl);
-    img.src = rawDataUrl;
-  });
 }
 
 export default function AdminTicketsPage() {
@@ -393,56 +379,68 @@ export default function AdminTicketsPage() {
         e.stopPropagation();
         const file = items[i].getAsFile();
         if (!file) continue;
-        if (file.size > 10 * 1024 * 1024) {
-          toast.error("粘贴的截图不能超过 10MB");
+        const classified = classifyTicketFile(file.name || "screenshot.png", file.type);
+        if (!classified || classified.kind !== "image") {
+          toast.error("粘贴的截图仅支持 PNG / JPG / WebP 格式");
           break;
         }
-        const reader = new FileReader();
-        reader.onload = async (event) => {
-          const base64 = event.target?.result as string;
-          if (base64) {
-            const compressed = await compressAdminTicketImage(base64, file.type);
-            setReplyImages((prev) => (prev.length < 6 ? [...prev, compressed] : prev));
-            toast.success("已粘贴图片附件");
-          }
-        };
-        reader.readAsDataURL(file);
+        void compressTicketImageFile(file)
+          .then((result) => {
+            setReplyImages((prev) => (prev.length < 6 ? [...prev, result.dataUrl] : prev));
+            toast.success(
+              result.compressed
+                ? `已自动压缩并粘贴截图（${formatCompactBytes(result.originalBytes)} → ${formatCompactBytes(result.finalBytes)}）`
+                : "已粘贴图片附件"
+            );
+          })
+          .catch((err) => {
+            toast.error(err instanceof Error ? err.message : "图片压缩失败，请重试");
+          });
         break;
       }
     }
   };
 
-  // 上传图片或文件附件（支持 PNG/JPG/WEBP/GIF 图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF 文件）
+  // 上传图片或文件附件（支持 PNG/JPG/WebP 图片及 PDF 文件）
   const handleAttachmentFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files) return;
     Array.from(files).forEach((file) => {
-      if (file.size > TICKET_MAX_FILE_BYTES) {
-        toast.error(`附件 ${file.name} 超过 5MB 限制`);
-        return;
-      }
       const classified = classifyTicketFile(file.name, file.type);
       if (!classified) {
-        toast.error(`不支持的附件类型：${file.name}（支持图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF）`);
+        toast.error(`不支持的附件类型：${file.name}（仅支持 PNG / JPG / WebP 图片及 PDF 文件）`);
+        return;
+      }
+      if (classified.kind === "image") {
+        void compressTicketImageFile(file)
+          .then((result) => {
+            setReplyImages((prev) => (prev.length < 6 ? [...prev, result.dataUrl] : prev));
+            toast.success(
+              result.compressed
+                ? `已自动压缩并添加图片：${file.name}（${formatCompactBytes(result.originalBytes)} → ${formatCompactBytes(result.finalBytes)}）`
+                : `已添加图片：${file.name}`
+            );
+          })
+          .catch((err) => {
+            toast.error(err instanceof Error ? err.message : `图片处理失败：${file.name}`);
+          });
+        return;
+      }
+      if (file.size > TICKET_MAX_FILE_BYTES) {
+        toast.error(`PDF 附件 ${file.name} 超过 5MB 限制`);
         return;
       }
       const reader = new FileReader();
-      reader.onload = async (event) => {
+      reader.onload = (event) => {
         const rawBase64 = event.target?.result as string;
         if (!rawBase64) return;
         const normalizedUrl = normalizeTicketDataUrl(rawBase64, classified.mimeType);
-        if (classified.kind === "image") {
-          const compressed = await compressAdminTicketImage(normalizedUrl, classified.mimeType);
-          setReplyImages((prev) => (prev.length < 6 ? [...prev, compressed] : prev));
-          toast.success(`已添加图片：${file.name}`);
-        } else {
-          setReplyAttachments((prev) =>
-            prev.length < 6
-              ? [...prev, { name: file.name, url: normalizedUrl, mimeType: classified.mimeType, size: file.size }]
-              : prev
-          );
-          toast.success(`已添加文件附件：${file.name}`);
-        }
+        setReplyAttachments((prev) =>
+          prev.length < 6
+            ? [...prev, { name: file.name, url: normalizedUrl, mimeType: classified.mimeType, size: file.size }]
+            : prev
+        );
+        toast.success(`已添加文件附件：${file.name}`);
       };
       reader.readAsDataURL(file);
     });
@@ -484,8 +482,6 @@ export default function AdminTicketsPage() {
         t.id === ticketId
           ? {
               ...t,
-              status: "completed" as const,
-              resolvedAt: t.resolvedAt ?? nowStr,
               updatedAt: nowStr,
               hasUnreadReply: true,
               messages: [
@@ -532,7 +528,7 @@ export default function AdminTicketsPage() {
         return;
       }
       syncAdminTicketsState(payload.tickets);
-      toast.success(`已回复工单【${ticketId}】，已更新为「已处理」`);
+      toast.success(`已回复工单【${ticketId}】`);
     } catch {
       setTickets(prevSnapshot);
       setReplyText(prevText);
@@ -1072,16 +1068,19 @@ export default function AdminTicketsPage() {
                                 ) : null}
                                 {displayImages && displayImages.length > 0 ? (
                                   <div className="mt-2 flex flex-wrap gap-2">
-                                    {displayImages.filter(isSafeAdminTicketImageSrc).map((img, i) => (
-                                      <img
-                                        key={i}
-                                        src={img}
-                                        alt="截图"
-                                        referrerPolicy="no-referrer"
-                                        onClick={() => setPreviewImage(img)}
-                                        className="h-14 w-14 cursor-zoom-in rounded-lg border border-white/20 object-cover"
-                                      />
-                                    ))}
+                                    {displayImages.filter(isSafeAdminTicketImageSrc).map((img, i) => {
+                                      const resolvedSrc = toAdminTicketMediaSrc(img);
+                                      return (
+                                        <img
+                                          key={i}
+                                          src={resolvedSrc}
+                                          alt="截图"
+                                          referrerPolicy="no-referrer"
+                                          onClick={() => setPreviewImage(resolvedSrc)}
+                                          className="h-14 w-14 cursor-zoom-in rounded-lg border border-white/20 object-cover"
+                                        />
+                                      );
+                                    })}
                                   </div>
                                 ) : null}
                                 {displayAttachments && displayAttachments.length > 0 ? (
@@ -1092,7 +1091,7 @@ export default function AdminTicketsPage() {
                                       return (
                                         <a
                                           key={i}
-                                          href={att.url}
+                                          href={toAdminTicketMediaSrc(att.url)}
                                           download={att.name}
                                           className={cn(
                                             "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
@@ -1246,11 +1245,11 @@ export default function AdminTicketsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-3">
                       <label
-                        title="支持 PNG/JPG/WEBP/GIF 图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF 文件（单文件 ≤ 5MB）"
+                        title="支持 PNG / JPG / WebP 图片（超大图自动压缩）及 PDF 文件（单文件 ≤ 5MB）"
                         className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 transition-colors hover:text-blue-700"
                       >
                         <Paperclip className="h-3.5 w-3.5" />
-                        <span>添加图片/Excel/TXT/PDF</span>
+                        <span>添加图片 / PDF</span>
                         <input
                           type="file"
                           multiple
@@ -1260,7 +1259,7 @@ export default function AdminTicketsPage() {
                         />
                       </label>
                       <span className="text-[11px] text-slate-500">
-                        发送回复后工单将显示为<strong className="font-semibold text-emerald-700">「已处理」</strong>；客户追问会自动回到待处理。
+                        发送回复不会自动结单；处理完成后请点击右上角<strong className="font-semibold text-emerald-700">「标记已处理」</strong>。
                       </span>
                     </div>
 

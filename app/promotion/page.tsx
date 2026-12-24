@@ -484,7 +484,7 @@ function PromotionPageContent() {
     return list.filter((row) => {
       if (statusFilter !== "all" && row.status !== statusFilter) return false;
       if (!q) return true;
-      return (
+  return (
         row.referredUser.toLowerCase().includes(q) ||
         row.orderNo.toLowerCase().includes(q) ||
         statusLabels[row.status].includes(q)
@@ -502,6 +502,9 @@ function PromotionPageContent() {
         row.remark.toLowerCase().includes(q)
     );
   }, [data?.transfers, searchKeyword]);
+
+  const rateLabel = `${Number((((data?.commissionRate ?? 0.03) * 100)).toFixed(2))}%`;
+  const rechargeRateLabel = `${Number((((data?.rechargeCommissionRate ?? data?.commissionRate ?? 0.03) * 100)).toFixed(2))}%`;
 
   return (
       <>
@@ -527,14 +530,14 @@ function PromotionPageContent() {
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-xl font-bold text-slate-950 sm:text-2xl">推广中心</h1>
                     <span className="rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                      商品 / 充值均返 3%
+                      商品 / 充值均返 {rateLabel}
                     </span>
                     <span className="inline-flex rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                       0 手续费转入余额
                     </span>
                   </div>
                   <p className="mt-1.5 max-w-3xl text-[13px] leading-6 text-slate-600">
-                    分享专属短链或二维码海报邀请好友注册，好友充值余额或购买「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」即享 3% 返佣，冻结 72 小时无退款后自动解冻。
+                    分享专属短链或二维码海报邀请好友注册，好友充值余额或购买「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」即享 {rateLabel} 返佣，冻结 72 小时无退款后自动解冻。
                   </p>
                 </div>
               </div>
@@ -871,10 +874,10 @@ function PromotionPageContent() {
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                   <span className="rounded-full border border-orange-200/80 bg-orange-50/75 px-2.5 py-0.5 font-semibold text-primary">
-                    商品返佣 3%
+                    商品返佣 {rateLabel}
                   </span>
                   <span className="rounded-full border border-emerald-200/80 bg-emerald-50/85 px-2.5 py-0.5 font-semibold text-emerald-700">
-                    充值提佣 3% · 已开放
+                    充值提佣 {rechargeRateLabel} · 已开放
                   </span>
                 </div>
               </div>
@@ -884,7 +887,7 @@ function PromotionPageContent() {
                 {[
                   { step: "01", title: "分享海报或短链", desc: "右键复制含码海报或转发专属短链" },
                   { step: "02", title: "好友独立注册", desc: "系统自动绑定推广关系并校验 IP" },
-                  { step: "03", title: "消费或充值返 3%", desc: "满额一键 0 手续费转入本站余额" },
+                  { step: "03", title: `消费或充值返 ${rateLabel}`, desc: "满额一键 0 手续费转入本站余额" },
                 ].map((item) => (
                   <div
                     key={item.step}
@@ -1052,7 +1055,7 @@ function PromotionPageContent() {
                           >
                             {(["all", "available", "pending", "withdrawn", "cancelled"] as const).map((key) => {
                               const active = statusFilter === key;
-                              return (
+  return (
                                 <DropdownMenuItem
                                   key={key}
                                   onClick={() => setStatusFilter(key)}
@@ -1091,7 +1094,7 @@ function PromotionPageContent() {
                     ) : filteredRecords.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="h-[188px] text-center align-middle text-sm text-slate-500">
-                          暂无匹配返佣记录，分享您的专属短链或海报给好友即可开始赚取 3% 返佣
+                          暂无匹配返佣记录，分享您的专属短链或海报给好友即可开始赚取 {rateLabel} 返佣
                         </td>
                       </tr>
                     ) : (

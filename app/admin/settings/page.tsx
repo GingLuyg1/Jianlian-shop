@@ -21,7 +21,6 @@ import {
   Shield,
   ShieldCheck,
   Store,
-  UserCog,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -33,7 +32,6 @@ import { statusLabel } from "@/lib/admin/display-labels";
 import PaymentSettingsPanel from "@/components/admin/payments/PaymentSettingsPanel";
 import RechargeRateSettings from "@/components/admin/payments/RechargeRateSettings";
 import AdminAnnouncementsManager from "@/components/admin/settings/AdminAnnouncementsManager";
-import AdminModulePermissionsPanel from "@/components/admin/settings/AdminModulePermissionsPanel";
 import AdminTelegramSettings, { type TelegramRuntimeInfo } from "@/components/admin/settings/AdminTelegramSettings";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -62,8 +60,7 @@ const groups: readonly {
     | "payments"
     | "legal"
     | "maintenance"
-    | "security"
-    | "admin_permissions";
+    | "security";
   label: string;
   subtitle: string;
   icon: LucideIcon;
@@ -78,13 +75,6 @@ const groups: readonly {
   { id: "legal", label: "协议与政策", subtitle: "线上生效协议版本总览", icon: FileText },
   { id: "maintenance", label: "维护模式", subtitle: "全站停服维护开关", icon: Wrench },
   { id: "security", label: "安全与日志", subtitle: "安全基线与配置变更流水", icon: Shield },
-  {
-    id: "admin_permissions",
-    label: "管理员模块权限",
-    subtitle: "超管专属 · 细粒度模块开关",
-    icon: UserCog,
-    superAdminOnly: true,
-  },
 ] as const;
 
 type GroupId = (typeof groups)[number]["id"];
@@ -370,9 +360,6 @@ export default function AdminSettingsPage() {
               <MaintenanceSettings settings={draft} saving={saving} dirty={dirty} onChange={updateDraft} onSave={saveSettings} />
             ) : null}
             {!loading && activeGroup === "security" ? <SecuritySettings logs={logs} /> : null}
-            {!loading && activeGroup === "admin_permissions" && isSuperAdmin ? (
-              <AdminModulePermissionsPanel />
-            ) : null}
           </div>
         </section>
       </div>

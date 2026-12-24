@@ -4,6 +4,10 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isOnlineFiatChannel } from "@/lib/payments/online-payment-policy.mjs";
+import {
+  normalizeUserPaymentRiskOverride,
+  TRUST_L0_REGISTERED_LIMIT_CNY,
+} from "@/lib/risk/customer-trust-policy.mjs";
 import { notifyPaymentSecurityAlert } from "@/lib/security/payment-security-alert";
 
 export type AutoDeliveryCircuitBreakerConfig = {
@@ -272,6 +276,118 @@ type OrderSnapshotRow = {
   created_at?: string | null;
 };
 
+export type CircuitBreakerUserRow = {
+  id: string;
+  email?: string | null;
+  risk_status?: string | null;
+  account_status?: string | null;
+  metadata?: Record<string, unknown> | null;
+};
+
+const ACTIVE_ADMIN_LEVELS = new Set(["admin", "super_admin"]);
+const GUEST_EMAIL_SUFFIX = "@guest.jianlian.shop";
+
+/**
+ * Positive fail-closed allowlist matching `isAdminTrustedFiatWhitelist` in risk-service.ts.
+ * A user qualifies to be exempted from the global auto-delivery surge breaker (and excluded from
+ * tripping it for other customers) only when:
+ * - Not a guest account;
+ * - risk_status is explicitly normal (or unset) and account_status is active (or unset);
+ * - Not explicitly blocked for fiat order/recharge;
+ * - Either an active admin/super_admin OR explicitly granted `bypassNewAccountRisk` OR
+ *   `customSingleLimitCny > TRUST_L0_REGISTERED_LIMIT_CNY (500)` (and not lowered below 500).
+ */
+export function isUserExemptFromAutoDeliverySurge(
+  user: CircuitBreakerUserRow | null | undefined,
+  isWhitelistedAdmin = false
+): boolean {
+  if (!user || !user.id) return false;
+  const email = typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
+  if (email && email.endsWith(GUEST_EMAIL_SUFFIX)) return false;
+
+  const riskStatus = typeof user.risk_status === "string" ? user.risk_status.trim().toLowerCase() : "";
+  if (riskStatus && riskStatus !== "normal") return false;
+
+  const accountStatus = typeof user.account_status === "string" ? user.account_status.trim().toLowerCase() : "";
+  if (accountStatus && accountStatus !== "active") return false;
+
+  const rawMeta = user.metadata && typeof user.metadata === "object" ? user.metadata : null;
+  const rawOverride = rawMeta ? rawMeta.payment_risk_override : null;
+  const override = normalizeUserPaymentRiskOverride(rawOverride);
+
+  if (override?.blockFiatOrder === true || override?.blockFiatRecharge === true) {
+    return false;
+  }
+
+  if (isWhitelistedAdmin) return true;
+  if (!override) return false;
+
+  if (
+    typeof override.customSingleLimitCny === "number" &&
+    Number.isFinite(override.customSingleLimitCny) &&
+    override.customSingleLimitCny < TRUST_L0_REGISTERED_LIMIT_CNY
+  ) {
+    return false;
+  }
+
+  const hasElevatedCustomLimit =
+    typeof override.customSingleLimitCny === "number" &&
+    Number.isFinite(override.customSingleLimitCny) &&
+    override.customSingleLimitCny > TRUST_L0_REGISTERED_LIMIT_CNY;
+
+  return override.bypassNewAccountRisk === true || hasElevatedCustomLimit;
+}
+
+async function loadExemptUserIdsForCircuitBreaker(
+  supabase: SupabaseClient,
+  userIds: string[]
+): Promise<Set<string>> {
+  const uniqueIds = Array.from(new Set(userIds.map((id) => id.trim()).filter(Boolean)));
+  const exempt = new Set<string>();
+  if (uniqueIds.length === 0) return exempt;
+
+  try {
+    const [profilesRes, adminsRes] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id,email,risk_status,account_status,metadata")
+        .in("id", uniqueIds),
+      supabase
+        .from("admin_users")
+        .select("user_id,admin_level,status")
+        .in("user_id", uniqueIds),
+    ]);
+
+    const adminIds = new Set<string>();
+    if (!adminsRes.error && Array.isArray(adminsRes.data)) {
+      for (const row of adminsRes.data) {
+        const rec = row as { user_id?: unknown; admin_level?: unknown; status?: unknown };
+        if (
+          typeof rec.user_id === "string" &&
+          rec.status === "active" &&
+          ACTIVE_ADMIN_LEVELS.has(String(rec.admin_level ?? ""))
+        ) {
+          adminIds.add(rec.user_id);
+        }
+      }
+    }
+
+    if (!profilesRes.error && Array.isArray(profilesRes.data)) {
+      for (const row of profilesRes.data) {
+        const userRow = row as CircuitBreakerUserRow;
+        if (isUserExemptFromAutoDeliverySurge(userRow, adminIds.has(String(userRow.id)))) {
+          exempt.add(String(userRow.id));
+        }
+      }
+    }
+  } catch {
+    // Fail closed: if whitelist lookup fails, do NOT exempt anyone.
+    return new Set<string>();
+  }
+
+  return exempt;
+}
+
 export async function enforceAutoDeliveryCircuitBreaker(
   supabase: SupabaseClient,
   orderId: string,
@@ -323,7 +439,7 @@ export async function enforceAutoDeliveryCircuitBreaker(
   try {
     const { data, error } = await supabase
       .from("orders")
-      .select("id,total_amount,currency,payment_method,paid_at,created_at")
+      .select("id,user_id,total_amount,currency,payment_method,paid_at,created_at")
       .eq("payment_status", "paid")
       .gte("paid_at", since1hIso)
       .limit(500);
@@ -344,6 +460,19 @@ export async function enforceAutoDeliveryCircuitBreaker(
     combinedOrders.push(row);
   }
 
+  const windowUserIds = combinedOrders
+    .map((row) => (typeof row.user_id === "string" ? row.user_id : ""))
+    .filter(Boolean);
+  const exemptUserIds = await loadExemptUserIdsForCircuitBreaker(supabase, windowUserIds);
+  const currentUserExempt = Boolean(
+    typeof currentOrder.user_id === "string" && exemptUserIds.has(currentOrder.user_id)
+  );
+
+  // Admin-vetted / elevated-limit VIP customers bypass surge caps (still strictly subject to emergencyPaused).
+  if (currentUserExempt && !config.emergencyPaused) {
+    return { allowed: true };
+  }
+
   const metrics: AutoDeliveryWindowMetrics = {
     orderAmountCny: toCnyEquivalent(currentOrder.total_amount, currentOrder.currency),
     isOnlineFiat: isOnlineFiatChannel(currentOrder.payment_method),
@@ -358,6 +487,10 @@ export async function enforceAutoDeliveryCircuitBreaker(
   };
 
   for (const row of combinedOrders) {
+    // Exclude whitelisted VIP orders from the global sliding window so they never stall normal buyers.
+    if (typeof row.user_id === "string" && exemptUserIds.has(row.user_id)) {
+      continue;
+    }
     const ts = Date.parse(String(row.paid_at ?? row.created_at ?? "")) || now;
     if (ts < since1hMs) continue;
     const amt = toCnyEquivalent(row.total_amount, row.currency);

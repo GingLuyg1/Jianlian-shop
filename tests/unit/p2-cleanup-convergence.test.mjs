@@ -14,12 +14,11 @@ test("P2-6: /preview enforces both production block and server-side admin guard"
   assert.match(layout, /if \(!admin\.ok\)[\s\S]*?notFound\(\)/);
 });
 
-test("P2-6: duplicate /admin/system/consistency route redirects to canonical /admin/system/data-consistency", () => {
-  const aliasPage = read("app/admin/system/consistency/page.tsx");
+test("P2-6: canonical /admin/system/data-consistency is mounted and duplicate consistency alias is removed", () => {
   const canonicalPage = read("app/admin/system/data-consistency/page.tsx");
   const nav = read("components/admin/admin-navigation.ts");
 
-  assert.match(aliasPage, /redirect\("\/admin\/system\/data-consistency"\)/);
+  assert.equal(fs.existsSync(path.join(ROOT, "app/admin/system/consistency/page.tsx")), false);
   assert.match(canonicalPage, /DataConsistencyClient/);
   assert.match(nav, /href:\s*"\/admin\/system\/data-consistency"/);
   assert.doesNotMatch(nav, /href:\s*"\/admin\/system\/consistency"/);

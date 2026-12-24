@@ -34,6 +34,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { buildOrderSuccessGuide, type OrderSuccessGuideTile } from "@/lib/orders/order-success-guide.mjs";
 import {
+  estimateExternalBuyerFee,
+  expectedExternalCashierFeeRateForChannel,
+  expectedSiteFeeRateForChannel,
+  isOnlineFiatChannel,
+} from "@/lib/payments/online-payment-policy.mjs";
+import {
   getOrderStatusLabel,
   getPaymentStatusLabel,
   ORDER_STATUS_STYLES,
@@ -231,6 +237,25 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   });
 
   const fiatVisual = getFiatChannelVisual(selectedChannel || preferredExternalChannel || "alipay");
+  const effectiveDisplayChannel = String(
+    selectedChannel || preferredExternalChannel || order?.payment_method || ""
+  ).trim().toLowerCase();
+  const isFiatEstimateOrder =
+    Boolean(order) &&
+    String(session?.currency ?? order?.currency ?? "CNY").toUpperCase() === "CNY" &&
+    isOnlineFiatChannel(effectiveDisplayChannel);
+  const fiatFeeEstimate = isFiatEstimateOrder && order
+    ? estimateExternalBuyerFee(
+        order.total_amount,
+        expectedSiteFeeRateForChannel(effectiveDisplayChannel),
+        expectedExternalCashierFeeRateForChannel(effectiveDisplayChannel)
+      )
+    : null;
+  const displayCashierAmountText = fiatFeeEstimate
+    ? `¥${fiatFeeEstimate.cashierTotalEstimate}`
+    : order
+      ? formatMoney(session?.payableAmount ?? order.total_amount, session?.currency ?? order.currency)
+      : "—";
   const visibleChannels = channels.filter(
     (channel) => !preferredExternalChannel || (channel.code || channel.channel_code) === preferredExternalChannel
   );
@@ -938,13 +963,20 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
 
               {/* 移动端方案 B 居中金额焦点头 */}
               <div className="flex flex-col items-center text-center lg:hidden">
-                <span className="text-xs text-slate-500">订单应付金额</span>
+                <span className="text-xs text-slate-500">
+                  {fiatFeeEstimate ? "收银台预计实付（含通道费）" : "订单应付金额"}
+                </span>
                 <div
                   data-no-currency-convert="true"
                   className="mt-1 text-3xl font-black tracking-tight tabular-nums text-slate-900"
                 >
-                  {formatMoney(session?.payableAmount ?? order.total_amount, session?.currency ?? order.currency)}
+                  {displayCashierAmountText}
                 </div>
+                {fiatFeeEstimate ? (
+                  <div data-no-currency-convert="true" className="mt-1 text-[11px] text-slate-500">
+                    本金 ¥{fiatFeeEstimate.principal} + 预估手续费 ¥{fiatFeeEstimate.totalFeeEstimate}（{fiatFeeEstimate.effectiveFeePercentLabel}）
+                  </div>
+                ) : null}
               </div>
 
               {/* 核心支付区 */}
@@ -1162,10 +1194,24 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                       data-no-currency-convert="true"
                       className="text-3xl font-black tracking-tight tabular-nums text-slate-900"
                     >
-                      {formatMoney(session?.payableAmount ?? order.total_amount, session?.currency ?? order.currency)}
+                      {displayCashierAmountText}
                     </span>
-                    <span className="text-xs font-semibold text-slate-500">应付总额</span>
+                    <span className="text-xs font-semibold text-slate-500">
+                      {fiatFeeEstimate ? "预计实付" : "应付总额"}
+                    </span>
                   </div>
+                  {fiatFeeEstimate ? (
+                    <div
+                      data-no-currency-convert="true"
+                      data-testid="order-payment-fee-breakdown"
+                      className="mt-1.5 text-[11px] leading-5 text-slate-600"
+                    >
+                      商品本金 ¥{fiatFeeEstimate.principal}
+                      {Number(fiatFeeEstimate.siteFee) > 0 ? ` + 站内费 ¥${fiatFeeEstimate.siteFee}` : ""}
+                      {Number(fiatFeeEstimate.buyerFeeEstimate) > 0 ? ` + 通道费约 ¥${fiatFeeEstimate.buyerFeeEstimate}` : ""}
+                      （分步精确到分）
+                    </div>
+                  ) : null}
                 </div>
 
                 {/* 桌面端方案 C 独立磨砂倒计时卡 */}
@@ -1195,7 +1241,15 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     <Info label="支付单号" value={session.sessionNo} copyable onCopy={() => copyText(session.sessionNo)} />
                   ) : null}
                   <Info label="购买数量" value={`${firstItem?.quantity ?? 1} 件`} />
-                  <Info label="应付金额" value={formatMoney(session?.payableAmount ?? order.total_amount, session?.currency ?? order.currency)} strong />
+                  <Info label="商品本金" value={formatMoney(order.total_amount, order.currency)} />
+                  {fiatFeeEstimate ? (
+                    <Info label="预计手续费" value={`约 ¥${fiatFeeEstimate.totalFeeEstimate}（${fiatFeeEstimate.effectiveFeePercentLabel}）`} />
+                  ) : null}
+                  <Info
+                    label={fiatFeeEstimate ? "收银台预计实付" : "应付金额"}
+                    value={displayCashierAmountText}
+                    strong
+                  />
                   {session?.expiresAt ? <Info label="有效时间" value={formatDate(session.expiresAt)} /> : null}
                   <Info label="创建时间" value={formatDate(order.created_at)} />
                   <div className="flex items-center justify-between gap-3 border-t border-slate-100/80 pt-2">

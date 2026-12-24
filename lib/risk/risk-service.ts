@@ -135,7 +135,7 @@ export const RISK_RULES: Record<RiskRuleCode, Omit<RiskRuleHit, "summary"> & { e
   AML_FIAT_GLOBAL_SURGE: { rule_code: "AML_FIAT_GLOBAL_SURGE", enabled: true, weight: 75, window_seconds: 300, threshold: AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD },
 };
 
-const ORDER_RISK_WHITELIST_BUSINESS_TYPES = new Set<RiskBusinessType>(["order", "payment"]);
+const ORDER_RISK_WHITELIST_BUSINESS_TYPES = new Set<RiskBusinessType>(["order", "payment", "recharge"]);
 const ACTIVE_ADMIN_LEVELS = new Set(["admin", "super_admin"]);
 const RESTRICTED_RISK_STATUSES = new Set(["high_risk", "blocked", "restricted"]);
 
@@ -619,7 +619,7 @@ async function matchFiatAmlRules(
       .limit(500),
     supabase
       .from("account_recharges")
-      .select("id,user_id,amount,payable_amount,status,channel_code,created_at")
+      .select("id,user_id,amount,payable_amount,status,channel_code,expires_at,created_at")
       .in("user_id", scopedUserIds)
       .in("channel_code", FIAT_RECHARGE_CHANNELS)
       .gte("created_at", since7d)

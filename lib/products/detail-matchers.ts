@@ -388,6 +388,8 @@ export interface ProductDetailMatchTarget {
   category?: string | null;
   category_id?: string | null;
   categoryLabel?: string | null;
+  description?: string | null;
+  detail?: string | null;
   metadata?: Record<string, unknown> | null;
 }
 
@@ -625,12 +627,23 @@ export function isAntigravityVerifyPassProduct(product: ProductDetailMatchTarget
 }
 
 export type ProductPageDetailComponentKey =
+  | "gemini-ios-official"
+  | "gemini-pro-3m-wesub"
+  | "antigravity"
+  | "gemini-gmail-fix-guide"
+  | "gpt-premade"
+  | "gpt-recharge"
+  | "grok-recharge"
+  | "claude-manual"
+  | "gemini-recharge"
+  | "muse"
   | "travel-esim"
   | "sim-topup"
-  | "antigravity"
   | "apple-gift-card"
   | "brand-gift-card"
+  | "apple-id-custom"
   | "apple-id"
+  | "structured-sim"
   | "giffgaff-sim"
   | "one-nz"
   | "haha-sim"
@@ -642,13 +655,54 @@ export type ProductPageDetailComponentKey =
   | "orange-sim"
   | "vodafone-sim"
   | "movistar-sim"
+  | "european-sim"
   | "rakuten-mobile"
+  | "gmail-account"
   | "generic";
 
 export function resolveProductPageDetailComponentKey(
   product: ProductDetailMatchTarget | null | undefined
 ): ProductPageDetailComponentKey {
   if (!product) return "generic";
+
+  const name = String(product.name ?? "");
+  const nameLower = name.toLowerCase();
+  const slugLower = String(product.metadata?.slug ?? product.slug ?? "").trim().toLowerCase();
+  const idLower = String(product.id ?? "").trim().toLowerCase();
+  const catSlug = String(product.metadata?.categorySlug ?? product.metadata?.category_slug ?? "").trim().toLowerCase();
+  const detailText = `${(product as { detail?: string | null }).detail ?? ""}\n${(product as { description?: string | null }).description ?? ""}`;
+
+  // 1. Specialized AI & Account templates (kept aligned with CheckoutProductDetailCard.tsx)
+  if (
+    (nameLower.includes("gemini") &&
+      (name.includes("正价渠道") || name.includes("正规卡付") || name.includes("48小时内人工发货"))) ||
+    /^gemini-(plus|pro|ultra-x5|ultra-x20)-ios-official$/.test(slugLower)
+  ) {
+    return "gemini-ios-official";
+  }
+  if ((name.includes("3个月") && nameLower.includes("gemini")) || slugLower.includes("gemini-ai-pro-3m-wesub")) {
+    return "gemini-pro-3m-wesub";
+  }
+  if (isAntigravityVerifyPassProduct(product)) return "antigravity";
+  if (name.includes("无法使用Gemini") || slugLower.includes("gemini-gmail-fix-guide")) {
+    return "gemini-gmail-fix-guide";
+  }
+
+  const aiCombined = `${idLower} ${slugLower} ${nameLower} ${catSlug}`;
+  if (
+    !nameLower.includes("礼品卡") &&
+    !slugLower.includes("gift-card") &&
+    /(chatgpt|\bgpt\b|openai)/i.test(aiCombined) &&
+    !/(api[-_ ]?otp|接码)/i.test(aiCombined)
+  ) {
+    return name.includes("成品") || idLower === "946a345e-c0a1-4a6b-a172-f994c6af2194"
+      ? "gpt-premade"
+      : "gpt-recharge";
+  }
+  if (/\bgrok\b|supergrok/i.test(aiCombined)) return "grok-recharge";
+  if (/\bclaude\b|anthropic/i.test(aiCombined)) return "claude-manual";
+  if (/\bgemini\b/i.test(aiCombined) && !/gmail.*fix|无法使用/i.test(aiCombined)) return "gemini-recharge";
+  if (isMuseInviteBoostProduct(product) || /\bmuse\b/i.test(aiCombined)) return "muse";
 
   if (isTravelEsimDetailProduct(product)) return "travel-esim";
 
@@ -661,7 +715,6 @@ export function resolveProductPageDetailComponentKey(
     metadata: product.metadata,
   };
   if (isSimTopupServiceProduct(simTopupTarget)) return "sim-topup";
-  if (isAntigravityVerifyPassProduct(product)) return "antigravity";
 
   const giftTarget: GiftCardDetailProduct = {
     id: product.id ?? undefined,
@@ -673,7 +726,15 @@ export function resolveProductPageDetailComponentKey(
   };
   if (isAppleGiftCardProduct(giftTarget)) return "apple-gift-card";
   if (resolveGiftCardBrand(giftTarget)) return "brand-gift-card";
-  if (isAppleIdProduct(giftTarget)) return "apple-id";
+  if (isAppleIdProduct(giftTarget)) {
+    return name.includes("定制") || slugLower.includes("apple-id-custom")
+      ? "apple-id-custom"
+      : "apple-id";
+  }
+
+  if (/【[^】]{2,}】/.test(detailText) && /(?:套餐|资费|流量|保号|漫游|激活|sim|esim)/i.test(`${nameLower} ${slugLower} ${detailText}`)) {
+    return "structured-sim";
+  }
 
   if (isGiffgaffSimDetailProduct(product)) return "giffgaff-sim";
   if (isOneNzDetailProduct(product)) return "one-nz";
@@ -686,7 +747,20 @@ export function resolveProductPageDetailComponentKey(
   if (isOrangeSimDetailProduct(product)) return "orange-sim";
   if (isVodafoneSimDetailProduct(product)) return "vodafone-sim";
   if (isMovistarSimDetailProduct(product)) return "movistar-sim";
+  if (isEuropeanSimDetailProduct(product)) return "european-sim";
   if (isRakutenMobileDetailProduct(product)) return "rakuten-mobile";
+
+  const isCustom = nameLower.includes("定制") || slugLower.includes("custom");
+  const isApiOtp = slugLower === "api-otp-gmail-service" || nameLower.includes("接码");
+  if (
+    !isCustom &&
+    !isApiOtp &&
+    (catSlug === "gmail" ||
+      String(product.categoryLabel ?? "").includes("Gmail 邮箱") ||
+      (/^【google】|gmail/i.test(name) && !nameLower.includes("gemini") && !nameLower.includes("play")))
+  ) {
+    return "gmail-account";
+  }
 
   return "generic";
 }

@@ -41,7 +41,7 @@ export const PAYMENT_CHANNELS = [
     provider: "snpay",
     sort_order: 15,
     iconSrc: "/assets/alipay-icon.jpg",
-    description: "支付宝开票通道（8% 手续费）。",
+    description: "支付宝开票通道（含 5% 站内开票服务费及约 3% 通道费，综合约 8.15%）。",
   },
   {
     channel_code: "wechat",

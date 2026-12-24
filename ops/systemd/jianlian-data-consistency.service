@@ -1,0 +1,19 @@
+[Unit]
+Description=Jianlian Shop daily data consistency readonly scan
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/www/jianlian-shop
+EnvironmentFile=/etc/jianlian/data-consistency.env
+TimeoutStartSec=120s
+ReadWritePaths=/run/lock
+ExecStart=/usr/bin/flock -n -E 0 /run/lock/jianlian-data-consistency.lock /bin/sh -c 'BASE="$${JIANLIAN_LOCAL_BASE_URL:-http://127.0.0.1:3001}"; SECRET="$${DATA_CONSISTENCY_SCAN_SECRET}"; echo "header = Authorization: Bearer $$SECRET" | /usr/bin/curl -fsS --max-time 100 -X POST -H "Content-Type: application/json" -H "Content-Length: 0" -K - "$$BASE/api/internal/data-consistency"'
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

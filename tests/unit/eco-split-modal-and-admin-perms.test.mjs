@@ -270,10 +270,7 @@ test("Admin settings embeds super_admin-only module permissions panel without cr
   assert.match(settingsRoute, /isSuperAdmin:/);
 
   const settingsPage = readRel("app/admin/settings/page.tsx");
-  assert.match(settingsPage, /AdminModulePermissionsPanel/);
-  assert.match(settingsPage, /id:\s*"admin_permissions"/);
-  assert.match(settingsPage, /superAdminOnly:\s*true/);
-  assert.match(settingsPage, /activeGroup === "admin_permissions" && isSuperAdmin/);
+  assert.doesNotMatch(settingsPage, /id:\s*"admin_permissions"/);
 
   const panel = readRel("components/admin/settings/AdminModulePermissionsPanel.tsx");
   assert.match(panel, /ADMIN_MODULE_PERMISSION_KEYS/);

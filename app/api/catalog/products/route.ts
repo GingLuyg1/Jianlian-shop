@@ -496,7 +496,7 @@ function compareProducts(
   const bOutOfStock = isProductOutOfStock(b);
   const stockWeight = Number(aOutOfStock) - Number(bOutOfStock);
   if (stockWeight !== 0) return stockWeight;
-  if (!searchScores) {
+  if (!searchScores && sortMode === "recommended") {
     const aPinned = Boolean(a.metadata?.pin_all_subcategories || a.metadata?.pinned_top);
     const bPinned = Boolean(b.metadata?.pin_all_subcategories || b.metadata?.pinned_top);
     const pinWeight = Number(bPinned) - Number(aPinned);

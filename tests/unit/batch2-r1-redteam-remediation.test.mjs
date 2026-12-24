@@ -228,10 +228,9 @@ test("[JL-R1-P0-UI1] GET /api/admin/eco-transfers enforces admin auth + module p
   const forbiddenRes = await forbiddenMod.GET(new Request("http://localhost/api/admin/eco-transfers"));
   assert.equal(forbiddenRes.status, 403);
 
-  // 3) Finance page mounts read-only tab & component has no fund write actions
+  // 3) Unlaunched eco-transfers tab is hidden from Finance page while panel stays strictly read-only
   const financePage = read("app/admin/finance/page.tsx");
-  assert.match(financePage, /TabsTrigger value="eco-transfers"/);
-  assert.match(financePage, /<AdminEcoTransfersAuditPanel \/>/);
+  assert.doesNotMatch(financePage, /TabsTrigger value="eco-transfers"/);
   const panelSrc = read("components/admin/finance/AdminEcoTransfersAuditPanel.tsx");
   assert.match(panelSrc, /\/api\/admin\/eco-transfers/);
   assert.doesNotMatch(panelSrc, /method:\s*"(?:POST|PUT|PATCH|DELETE)"/i);

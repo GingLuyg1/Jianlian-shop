@@ -62,7 +62,7 @@ test("Admin Tickets workbench upgrades to 3-column layout with AdminStatusBadge,
   assert.match(page, /referrerPolicy="no-referrer"/);
   assert.match(page, /accept=\{TICKET_ALLOWED_ATTACHMENT_ACCEPT\}/);
   assert.match(page, /\[overflow-wrap:anywhere\]/);
-  assert.match(page, /发送回复后工单将显示为/);
+  assert.match(page, /发送回复不会自动结单/);
   const pasteMatches = page.match(/onPaste=\{handlePasteImages\}/g) ?? [];
   assert.equal(pasteMatches.length, 1);
 });

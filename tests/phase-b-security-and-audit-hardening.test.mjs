@@ -80,9 +80,6 @@ test("[P1-01/P1-02/P1-20] reconciliation uses service role & strict amountEqual;
 
   for (const rel of [
     "app/api/internal/data-consistency/route.ts",
-    "app/api/internal/payments/reconcile/route.ts",
-    "app/api/internal/payments/liuhaoyi-alipay-recharge-recovery/route.ts",
-    "app/api/internal/payments/liuhaoyi-wechat-recharge-recovery/route.ts",
   ]) {
     const src = readRepoFile(rel);
     assert.match(src, /timingSafeEqual/, `${rel} must compare internal secrets with timingSafeEqual`);

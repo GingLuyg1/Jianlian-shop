@@ -59,7 +59,12 @@ import {
 import { cn } from "@/lib/utils";
 import glass from "@/components/account/AccountGlass.module.css";
 import styles from "@/components/account/AccountCenter.module.css";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
+import {
+  compressTicketImageFile,
+  formatCompactBytes,
+} from "@/lib/tickets/client-image-compress";
 import {
   type TicketAttachment,
   type TicketType,
@@ -81,33 +86,6 @@ import {
   formatAttachmentSize,
   clearLegacyLocalTickets,
 } from "@/lib/tickets/types";
-
-async function compressTicketImageDataUrl(rawDataUrl: string, mimeType: string, maxEdge = 1280): Promise<string> {
-  if (mimeType === "image/gif" || rawDataUrl.length <= 350 * 1024) {
-    return rawDataUrl;
-  }
-  return await new Promise<string>((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, maxEdge / Math.max(img.width || 1, img.height || 1));
-      const w = Math.max(1, Math.round((img.width || 1) * scale));
-      const h = Math.max(1, Math.round((img.height || 1) * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        resolve(rawDataUrl);
-        return;
-      }
-      ctx.drawImage(img, 0, 0, w, h);
-      const output = canvas.toDataURL("image/jpeg", 0.84);
-      resolve(output.length < rawDataUrl.length ? output : rawDataUrl);
-    };
-    img.onerror = () => resolve(rawDataUrl);
-    img.src = rawDataUrl;
-  });
-}
 
 export default function TicketsCenterClient() {
   const searchParams = useSearchParams();
@@ -313,7 +291,7 @@ export default function TicketsCenterClient() {
     try {
       const before = ticketsRef.current;
       const response = await fetch("/api/tickets", { cache: "no-store" });
-      if (response.status === 401) {
+      if (response.status === 401 || response.status === 403) {
         setIsAuthenticated(false);
         setTickets([]);
         return;
@@ -390,9 +368,10 @@ export default function TicketsCenterClient() {
         .getSession()
         .then(({ data }) => {
           if (!active) return;
-          const user = data.session?.user;
-          setIsAuthenticated(Boolean(user));
-          const email = user?.email;
+          const rawUser = data.session?.user;
+          const isRealUser = Boolean(rawUser && !isGuestAuthUser(rawUser));
+          setIsAuthenticated(isRealUser);
+          const email = isRealUser ? rawUser?.email : undefined;
           if (email) {
             setUserEmail(email);
             setFormData((prev) => ({ ...prev, email }));
@@ -498,26 +477,29 @@ export default function TicketsCenterClient() {
         e.preventDefault();
         const file = items[i].getAsFile();
         if (file) {
-          if (file.size > 10 * 1024 * 1024) {
-            toast.error("截图不能超过 10MB");
+          const classified = classifyTicketFile(file.name || "screenshot.png", file.type);
+          if (!classified || classified.kind !== "image") {
+            toast.error("粘贴的截图仅支持 PNG / JPG / WebP 格式");
             continue;
           }
-          const reader = new FileReader();
-          reader.onload = async (event) => {
-            const base64 = event.target?.result as string;
-            if (base64) {
-              const compressed = await compressTicketImageDataUrl(base64, file.type);
-              setter((prev) => (prev.length < 6 ? [...prev, compressed] : prev));
-              toast.success("已通过粘贴成功添加截图");
-            }
-          };
-          reader.readAsDataURL(file);
+          void compressTicketImageFile(file)
+            .then((result) => {
+              setter((prev) => (prev.length < 6 ? [...prev, result.dataUrl] : prev));
+              toast.success(
+                result.compressed
+                  ? `已自动压缩并粘贴截图（${formatCompactBytes(result.originalBytes)} → ${formatCompactBytes(result.finalBytes)}）`
+                  : "已通过粘贴成功添加截图"
+              );
+            })
+            .catch((err) => {
+              toast.error(err instanceof Error ? err.message : "图片压缩失败，请重试");
+            });
         }
       }
     }
   };
 
-  // 本地图片或文件上传（支持图片 / Excel(.xlsx/.xls/.csv) / TXT / PDF）
+  // 本地图片或 PDF 附件上传（仅支持 PNG / JPG / WebP 图片及 PDF）
   const handleAttachmentUpload = (
     e: React.ChangeEvent<HTMLInputElement>,
     onImage: (url: string) => void,
@@ -526,33 +508,42 @@ export default function TicketsCenterClient() {
     const files = e.target.files;
     if (!files) return;
     Array.from(files).forEach((file) => {
-      if (file.size > TICKET_MAX_FILE_BYTES) {
-        toast.error(`附件 ${file.name} 超过 5MB 限制`);
-        return;
-      }
       const classified = classifyTicketFile(file.name, file.type);
       if (!classified) {
-        toast.error(`不支持的附件类型：${file.name}（支持图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF）`);
+        toast.error(`不支持的附件类型：${file.name}（仅支持 PNG / JPG / WebP 图片及 PDF 文件）`);
+        return;
+      }
+      if (classified.kind === "image") {
+        void compressTicketImageFile(file)
+          .then((result) => {
+            onImage(result.dataUrl);
+            toast.success(
+              result.compressed
+                ? `已自动压缩并添加图片：${file.name}（${formatCompactBytes(result.originalBytes)} → ${formatCompactBytes(result.finalBytes)}）`
+                : `已添加图片：${file.name}`
+            );
+          })
+          .catch((err) => {
+            toast.error(err instanceof Error ? err.message : `图片处理失败：${file.name}`);
+          });
+        return;
+      }
+      if (file.size > TICKET_MAX_FILE_BYTES) {
+        toast.error(`PDF 附件 ${file.name} 超过 5MB 限制`);
         return;
       }
       const reader = new FileReader();
-      reader.onload = async (event) => {
+      reader.onload = (event) => {
         const rawBase64 = event.target?.result as string;
         if (!rawBase64) return;
         const normalizedUrl = normalizeTicketDataUrl(rawBase64, classified.mimeType);
-        if (classified.kind === "image") {
-          const compressed = await compressTicketImageDataUrl(normalizedUrl, classified.mimeType);
-          onImage(compressed);
-          toast.success(`已添加图片：${file.name}`);
-        } else {
-          onAttachment({
-            name: file.name,
-            url: normalizedUrl,
-            mimeType: classified.mimeType,
-            size: file.size,
-          });
-          toast.success(`已添加文件附件：${file.name}`);
-        }
+        onAttachment({
+          name: file.name,
+          url: normalizedUrl,
+          mimeType: classified.mimeType,
+          size: file.size,
+        });
+        toast.success(`已添加文件附件：${file.name}`);
       };
       reader.readAsDataURL(file);
     });
@@ -618,7 +609,7 @@ export default function TicketsCenterClient() {
         attachments: [],
       });
 
-      toast.success("工单提交成功！客服团队将在 12 小时内为您回复。");
+      toast.success("工单提交成功！客服团队将在 24 小时内为您回复。");
     } catch {
       toast.error("网络异常，工单提交失败，请重试");
     } finally {
@@ -765,10 +756,15 @@ export default function TicketsCenterClient() {
                 </span>
               </div>
               <p className="text-xs font-medium text-slate-600">
-                这里集中查看工单列表、客服回复和售后处理进度。工单会在{" "}
-                <strong className="text-orange-600 font-bold">12 小时内回复</strong>
-                ，客服确认问题解决后才会结单。
+                这里集中查看工单列表、客服回复和售后处理进度（客服工作时间 12:00 - 24:00 GMT+8）。工单会在{" "}
+                <strong className="text-orange-600 font-bold">24 小时内回复</strong>
+                ，紧急问题请联系 Telegram 在线客服加急处理。
               </p>
+              {!isAuthenticated ? (
+                <p className="text-[11px] leading-5 text-amber-800">
+                  提示：游客账号暂不支持直接提交工单。请先登录正式账号后提交，回复将在此处实时展示；已下单游客可通过「订单查询」核验订单，或直接联系右下角在线客服 / Telegram 客服处理。
+                </p>
+              ) : null}
             </div>
 
             {/* 顶部可点击快捷状态筛选标签 */}
@@ -1069,10 +1065,7 @@ export default function TicketsCenterClient() {
                     <div className="flex items-center justify-between border-b border-orange-50/80 pb-3 shrink-0">
                       <div>
                         <h2 className="text-base font-black text-slate-900">新建工单</h2>
-                        <p className="text-xs text-muted-foreground">客服专员将在 12 小时内核验回复</p>
-                      </div>
-                      <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-100 text-orange-600">
-                        <Send className="h-4 w-4" />
+                        <p className="text-xs text-muted-foreground">客服专员将在 24 小时内核验回复，紧急情况请联系 Telegram 客服</p>
                       </div>
                     </div>
 
@@ -1203,7 +1196,7 @@ export default function TicketsCenterClient() {
 
                       {/* 粘贴/上传截图或文档附件区域 */}
                       <div className="space-y-1.5">
-                        <Label className="text-xs font-bold text-slate-800">图片 / 文件附件（支持 Ctrl+V 粘贴截图，或上传 Excel / TXT / PDF）</Label>
+                        <Label className="text-xs font-bold text-slate-800">图片 / PDF 附件（支持 Ctrl+V 粘贴截图，或上传 PNG / JPG / WebP / PDF）</Label>
                         <div className="flex flex-wrap items-center gap-2">
                           {formData.images.map((img, i) => (
                             <div key={i} className="group relative h-16 w-16 overflow-hidden rounded-xl border border-orange-200">
@@ -1259,7 +1252,7 @@ export default function TicketsCenterClient() {
                             <label className="flex h-16 w-32 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-orange-300 bg-orange-50/40 p-2 text-center transition-colors hover:bg-orange-100/50">
                               <Upload className="h-4 w-4 text-orange-500 mb-0.5" />
                               <span className="text-[10px] font-bold text-orange-700">上传图片/文件</span>
-                              <span className="text-[9px] text-orange-400">Excel/TXT/PDF &lt;5MB</span>
+                              <span className="text-[9px] leading-tight text-center text-orange-500">支持截图粘贴 / PNG / JPG / WebP / PDF ≤5MB</span>
                               <input
                                 type="file"
                                 accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}
@@ -1548,7 +1541,7 @@ export default function TicketsCenterClient() {
                               e.currentTarget.form?.requestSubmit();
                             }
                           }}
-                          placeholder="补充描述、反馈新情况... 可直接 Ctrl+V 粘贴截图，或左下角上传 Excel / TXT / PDF"
+                          placeholder="补充描述、反馈新情况... 可直接 Ctrl+V 粘贴截图，或左下角上传图片 / PDF"
                           className="rounded-xl border-slate-200/90 bg-white text-xs shadow-none resize-none"
                         />
 
@@ -1603,7 +1596,7 @@ export default function TicketsCenterClient() {
 
                         <div className="flex items-center justify-between pt-0.5">
                           <label
-                            title="支持图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF 文件（单文件 ≤ 5MB）"
+                            title="支持 PNG / JPG / WebP 图片及 PDF 文件（单文件 ≤ 5MB）"
                             className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 hover:text-orange-600 transition-colors"
                           >
                             <input
@@ -1620,7 +1613,7 @@ export default function TicketsCenterClient() {
                               className="hidden"
                             />
                             <Paperclip className="h-3.5 w-3.5" />
-                            <span>上传图片/Excel/TXT/PDF</span>
+                            <span>上传图片 / PDF</span>
                           </label>
 
                           <Button
@@ -1643,12 +1636,12 @@ export default function TicketsCenterClient() {
                     </div>
                     <h3 className="text-lg font-extrabold text-slate-900">请选择一个工单</h3>
                     <p className="mt-2 max-w-[340px] text-xs leading-relaxed text-slate-500">
-                      点击左侧工单后查看聊天记录、客服回复和处理进度；需要提交新问题时点击“新建工单”。
+                      点击左侧工单后查看聊天记录、客服回复和处理进度；需要提交新问题时请点击左侧「新建工单」。
                     </p>
                     <Button
                       type="button"
                       onClick={() => setIsCreating(true)}
-                      className="mt-5 h-10 gap-1.5 rounded-full bg-gradient-to-r from-[#df7334] to-[#c85f22] px-6 text-xs font-bold text-white shadow-md shadow-orange-900/15 hover:from-[#d26728] hover:to-[#b85319]"
+                      className="mt-5 h-10 gap-1.5 rounded-full bg-gradient-to-r from-[#df7334] to-[#c85f22] px-6 text-xs font-bold text-white shadow-md shadow-orange-900/15 hover:from-[#d26728] hover:to-[#b85319] lg:hidden"
                     >
                       <Plus className="h-4 w-4" />
                       新建工单
@@ -1661,10 +1654,8 @@ export default function TicketsCenterClient() {
               <div className="lg:w-64 flex flex-col gap-3.5 shrink-0 h-full overflow-y-auto">
                 {/* 提交建议 */}
                 <section className={cn(glass.surface, styles.panel, "p-4 text-left")}>
-                  <div className="flex items-center gap-2 mb-3">
-                    <div className={cn(glass.icon, "h-7 w-7 rounded-lg")}>
-                      <Sparkles className="h-3.5 w-3.5" />
-                    </div>
+                  <div className="mb-3 flex items-center gap-2 border-b border-orange-50 pb-2">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" />
                     <h3 className="text-xs font-bold text-slate-900">提交建议</h3>
                   </div>
                   <ul className="space-y-2 text-[11px] text-slate-600 leading-relaxed list-disc list-inside">

@@ -2449,12 +2449,8 @@ export function GptRechargeDetails({ product }: { product: Product }) {
     },
     {
       num: "2",
-      title: "打开兑换站验证卡密",
-      desc: "访问自助兑换系统，在「充值提交」输入框粘贴卡密，先点击【验证 CDK】确认卡密状态。",
-      link: {
-        text: "访问卡密兑换站",
-        url: "https://cdk-card.dajuai.us/",
-      },
+      title: "打开订单详情查看兑换指引",
+      desc: "支付成功后前往「我的订单」获取卡密与对应自助兑换指引；如需协助请直接联系站内在线客服。",
     },
     {
       num: "3",
@@ -2524,17 +2520,6 @@ export function GptRechargeDetails({ product }: { product: Product }) {
               <div className="min-w-0 flex-1">
                 <h4 className="text-xs font-bold text-slate-900 sm:text-sm">{st.title}</h4>
                 <div className="mt-1 text-xs leading-5 text-slate-600">{st.desc}</div>
-                {st.link ? (
-                  <a
-                    href={st.link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary underline underline-offset-2 hover:opacity-80"
-                  >
-                    <span>{st.link.text}</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                ) : null}
               </div>
             </div>
           ))}
@@ -2591,16 +2576,7 @@ export function GptRechargeDetails({ product }: { product: Product }) {
           <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
             <h4 className="text-xs font-bold text-slate-900 sm:text-sm">▼ Q1：怎么完成充值？</h4>
             <p className="mt-1.5 text-xs leading-5 text-slate-600 sm:text-sm">
-              打开{" "}
-              <a
-                href="https://cdk-card.dajuai.us/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
-              >
-                自助兑换站
-              </a>
-              ，先验证 CDK，再提交 Session。Session 获取方式：网页登录 ChatGPT 后访问{" "}
+              支付成功后前往「我的订单」查看卡密与最新兑换指引，按步骤验证 CDK 并提交 Session（获取方式：网页登录 ChatGPT 后访问{" "}
               <a
                 href="https://chatgpt.com/api/auth/session"
                 target="_blank"
@@ -2609,7 +2585,7 @@ export function GptRechargeDetails({ product }: { product: Product }) {
               >
                 ChatGPT Session 获取页
               </a>
-              ，复制返回的全部 JSON 或 accessToken。
+              ，复制返回的全部 JSON 或 accessToken）。如遇疑问请联系站内在线客服协助。
             </p>
           </div>
 

@@ -346,11 +346,21 @@ function resolveSimCountryPrefixes(target: SimBrandTarget): string[] | null {
  * Preserves standalone services ("香港地址代收"), carrier brand names ("澳门电信"),
  * and meaningful selling points ("带香港号", "内地香港").
  */
+export function normalizeStorefrontTitleTypography(rawName: string): string {
+  return rawName
+    .replace(/\bChatGpt\b/gi, "ChatGPT")
+    .replace(/\$\s+(\d)/g, "$$$1")
+    .replace(/\s*\|\s*/g, " | ")
+    .replace(/首充送\s*5\s*镑/g, "赠5英镑")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 export function formatStorefrontProductName(
   rawName: string | null | undefined,
   target?: SimBrandTarget | null
 ): string {
-  const original = String(rawName ?? "").trim();
+  const original = normalizeStorefrontTitleTypography(String(rawName ?? "").trim());
   if (!original || !target) return original;
 
   // Preserve service names where the region is essential to the service itself

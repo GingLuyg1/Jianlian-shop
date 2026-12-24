@@ -1767,7 +1767,7 @@ function MyOrdersContent() {
 
                       {/* 第 2 段：数量与实付金额（金融视觉锚点） */}
                       <div className="flex items-baseline justify-between gap-2 border-t border-[#F1E6DB] pt-2.5 md:block md:min-w-[104px] md:border-0 md:pt-0 md:text-right">
-                        <div className="text-[11px] font-medium text-[#8E7866] md:hidden">实付金额</div>
+                        <div className="text-[11px] font-medium text-[#8E7866] md:hidden">订单金额</div>
                         <div className="flex items-baseline gap-2 md:block">
                           <div className="font-mono text-[15px] font-extrabold tabular-nums text-[#C24D18]">
                             {formatMoney(order.total_amount)}
@@ -2420,7 +2420,7 @@ function GuestOrderDetailModal({
                     </span>
                   </div>
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-[11px] text-[#8B7869]">实付</span>
+                    <span className="text-[11px] text-[#8B7869]">订单金额</span>
                     <span className="text-lg font-extrabold tabular-nums text-primary">
                       {formatMoney(order.totalAmount, order.currency)}
                     </span>

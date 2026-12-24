@@ -11,6 +11,7 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
   AdminFilterBar,
   AdminListPagination,
@@ -81,7 +82,30 @@ export default function AdminPrivacyRequestsPage() {
   const [endAt, setEndAt] = useState(params.get("endAt") ?? "");
   const [sort, setSort] = useState(SORT_VALUES.has(params.get("sort") ?? "") ? params.get("sort")! : "newest");
   const [page, setPage] = useState(positivePage(params.get("page")));
+  const [drawerRequestId, setDrawerRequestId] = useState<string | null>(null);
+  const [drawerLoading, setDrawerLoading] = useState(false);
+  const [drawerDetail, setDrawerDetail] = useState<Record<string, unknown> | null>(null);
+  const [drawerError, setDrawerError] = useState("");
   const debouncedSearch = useDebouncedValue(search);
+
+  const openDetailDrawer = useCallback(async (requestId: string) => {
+    setDrawerRequestId(requestId);
+    setDrawerDetail(null);
+    setDrawerError("");
+    setDrawerLoading(true);
+    try {
+      const response = await fetch("/api/admin/privacy-requests/" + encodeURIComponent(requestId), { cache: "no-store" });
+      const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!response.ok) {
+        throw new Error(typeof payload.error === "string" ? payload.error : "读取隐私请求详情失败");
+      }
+      setDrawerDetail((payload.request as Record<string, unknown>) ?? payload);
+    } catch (err) {
+      setDrawerError(err instanceof Error ? err.message : "读取隐私请求详情失败");
+    } finally {
+      setDrawerLoading(false);
+    }
+  }, []);
 
   const queryString = useMemo(() => {
     const next = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), sort });
@@ -238,13 +262,71 @@ export default function AdminPrivacyRequestsPage() {
                 <td className="truncate px-3 py-2 text-slate-500" title={row.blockReasons.join("；")}>{row.blockReasons.length ? row.blockReasons.join("；") : "—"}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-center text-xs tabular-nums text-slate-500">{formatDate(row.createdAt)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-center text-xs tabular-nums text-slate-500">{formatDate(row.updatedAt)}</td>
-                <td className="sticky right-0 bg-white px-3 py-2 text-center whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]"><Button asChild variant="ghost" size="sm" className="min-h-11 sm:min-h-9"><Link href={"/admin/privacy-requests/" + row.id}><Eye className="mr-1 h-4 w-4" />查看</Link></Button></td>
+                <td className="sticky right-0 bg-white px-3 py-2 text-center whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]"><Button variant="ghost" size="sm" className="min-h-11 sm:min-h-9" onClick={() => void openDetailDrawer(row.id)}><Eye className="mr-1 h-4 w-4" />查看</Button></td>
               </tr>)}</tbody>
             </table>
           )}
         </AdminTableViewport>
         <AdminListPagination summary={`共 ${total} 条`} page={page} totalPages={totalPages} loading={loading} onPrevious={() => setPage((value) => Math.max(1, value - 1))} onNext={() => setPage((value) => Math.min(totalPages, value + 1))} />
       </AdminListSurface>
+      <Sheet
+        open={Boolean(drawerRequestId)}
+        onOpenChange={(next) => {
+          if (!next) {
+            setDrawerRequestId(null);
+            setDrawerDetail(null);
+            setDrawerError("");
+          }
+        }}
+      >
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+          <SheetHeader>
+            <SheetTitle>隐私请求详情</SheetTitle>
+            <SheetDescription>{drawerRequestId ?? ""}</SheetDescription>
+          </SheetHeader>
+          <div className="mt-4">
+            {drawerLoading ? (
+              <div className="py-8 text-center text-sm text-slate-500">正在加载详情...</div>
+            ) : drawerError ? (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{drawerError}</div>
+            ) : drawerDetail ? (
+              <div className="space-y-3 text-sm text-slate-700">
+                <div><span className="text-slate-500">请求编号：</span><span className="font-mono">{String(drawerDetail.requestNo ?? drawerDetail.request_no ?? "-")}</span></div>
+                <div><span className="text-slate-500">类型：</span>{TYPE_LABELS[String(drawerDetail.requestType ?? drawerDetail.request_type ?? "")] ?? String(drawerDetail.requestType ?? drawerDetail.request_type ?? "-")}</div>
+                <div><span className="text-slate-500">状态：</span><StatusBadge value={String(drawerDetail.status ?? "")} /></div>
+                <div><span className="text-slate-500">用户：</span>{String(drawerDetail.userEmail ?? drawerDetail.user_email ?? drawerDetail.userLabel ?? "-")}</div>
+                <div><span className="text-slate-500">提交时间：</span>{formatDate(typeof drawerDetail.createdAt === "string" ? drawerDetail.createdAt : typeof drawerDetail.created_at === "string" ? drawerDetail.created_at : null)}</div>
+                <div><span className="text-slate-500">更新时间：</span>{formatDate(typeof drawerDetail.updatedAt === "string" ? drawerDetail.updatedAt : typeof drawerDetail.updated_at === "string" ? drawerDetail.updated_at : null)}</div>
+                {Array.isArray(drawerDetail.blockReasons) && drawerDetail.blockReasons.length > 0 ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-800">
+                    <div className="font-semibold">阻塞原因</div>
+                    <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                      {(drawerDetail.blockReasons as unknown[]).map((reason, idx) => (
+                        <li key={idx}>{String(reason)}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {typeof drawerDetail.reasonDetail === "string" && drawerDetail.reasonDetail ? (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <div className="font-semibold text-slate-600">申请说明</div>
+                    <p className="mt-1 text-slate-700">{drawerDetail.reasonDetail}</p>
+                  </div>
+                ) : null}
+                {typeof drawerDetail.reviewNote === "string" && drawerDetail.reviewNote ? (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <div className="font-semibold text-slate-600">审核备注</div>
+                    <p className="mt-1 text-slate-700">{drawerDetail.reviewNote}</p>
+                  </div>
+                ) : null}
+                <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-xs text-slate-500">
+                  订单、支付、充值、退款与资金流水按既有保留规则处理；本抽屉为纯只读视图。
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </SheetContent>
+      </Sheet>
     </AdminPageShell>
   );
 }

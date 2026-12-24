@@ -1999,7 +1999,7 @@ function ProductPanel({
 
   const sortOptions = useMemo(() => {
     const base: Array<{ value: "recommended" | "sales" | "price_asc" | "price_desc"; label: string; desc: string }> = [
-      { value: "recommended", label: "推荐排序", desc: "按后台配置顺序优先推荐" },
+      { value: "recommended", label: "推荐排序", desc: "综合热销与常用推荐" },
       { value: "sales", label: "按销量排序", desc: "热销商品优先展示" },
       { value: "price_asc", label: "价格从低到高", desc: "按起售价由低到高排列" },
       { value: "price_desc", label: "价格从高到低", desc: "按起售价由高到低排列" },
@@ -2044,9 +2044,6 @@ function ProductPanel({
       const aOut = a.stockStatus === "out-of-stock" ? 1 : 0;
       const bOut = b.stockStatus === "out-of-stock" ? 1 : 0;
       if (aOut !== bOut) return aOut - bOut;
-      const aPinned = Boolean(a.metadata?.pin_all_subcategories || a.metadata?.pinned_top);
-      const bPinned = Boolean(b.metadata?.pin_all_subcategories || b.metadata?.pinned_top);
-      if (aPinned !== bPinned) return Number(bPinned) - Number(aPinned);
       if (sortMode === "sales") return effectiveSales(b) - effectiveSales(a);
       if (sortMode === "price_asc") return effectivePrice(a) - effectivePrice(b);
       if (sortMode === "price_desc") return effectivePrice(b) - effectivePrice(a);
@@ -2067,7 +2064,7 @@ function ProductPanel({
           <div className={cn("flex min-w-0 flex-col gap-1", !isMobile && "2xl:min-w-0 2xl:flex-1 2xl:max-w-[560px]")}>
             <div className={cn("flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1", !isMobile && "2xl:flex-col 2xl:items-start 2xl:gap-1.5")}>
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-                <h1 className={cn("min-h-6 min-w-0 break-words text-base font-bold leading-snug sm:min-h-7 sm:text-xl", !headingOverride && "sm:whitespace-nowrap", resultReady && "catalog-title-enter")}>
+                <h1 className={cn("min-h-6 min-w-0 break-keep text-base font-bold leading-snug sm:min-h-7 sm:text-xl", !headingOverride && "sm:whitespace-nowrap", resultReady && "catalog-title-enter")}>
                   {headingOverride || activeCategory?.name || fallbackHeading}
                 </h1>
                 {selectedSubcategory ? (
@@ -2613,8 +2610,8 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
       <div className="flex h-full min-w-0 items-center gap-3 sm:gap-4">
         <CatalogProductIcon product={product} category={category} priority={priority} />
         <div className="min-w-0 flex-1 text-left">
-          <div data-selection-title className="min-w-0 text-sm font-semibold text-slate-800 sm:text-[15px]">
-            <HoverMarqueeText text={displayName} hovered={hovered} enabled={!isMobile} />
+          <div data-selection-title className="min-w-0 line-clamp-2 text-sm font-semibold leading-snug text-slate-800 sm:text-[15px]">
+            {displayName}
           </div>
           {resolvedDescription ? (
             <HoverMarqueeText

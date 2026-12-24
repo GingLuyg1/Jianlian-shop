@@ -1,0 +1,19 @@
+[Unit]
+Description=Jianlian Shop referral commission 72h freeze maturity worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/www/jianlian-shop
+EnvironmentFile=/etc/jianlian/referral-mature.env
+TimeoutStartSec=45s
+ReadWritePaths=/run/lock
+ExecStart=/usr/bin/flock -n -E 0 /run/lock/jianlian-referral-commission-mature.lock /bin/sh -c 'BASE="$${JIANLIAN_LOCAL_BASE_URL:-http://127.0.0.1:3001}"; SECRET="$${REFERRAL_MATURE_SECRET:-$$INTERNAL_CRON_SECRET}"; echo "header = X-Internal-Job-Secret:$$SECRET" | /usr/bin/curl -fsS --max-time 35 -X POST -H "Content-Type: application/json" -H "Content-Length: 0" -K - "$$BASE/api/internal/referrals/mature"'
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

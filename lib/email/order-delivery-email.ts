@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { queueAndDispatchPreRenderedEmail } from "@/lib/email/jobs";
 import { sendEmail } from "@/lib/email/provider";
 import { hasEsimLpaDelivery } from "@/lib/orders/esim-delivery";
 import { generateOrderQueryToken, hashOrderQueryToken } from "@/lib/orders/order-query-service";
@@ -470,19 +471,29 @@ export async function sendOrderDeliveryEmail(
         ? `order-delivered:${order.id}:rotate:${tokenHash.slice(0, 12)}`
         : `order-delivered:${order.id}:${deliveredRows.length}`;
 
-    const res = await sendEmail({
-      to: recipient,
-      subject: content.subject,
-      html: content.html,
-      text: content.text,
-      templateCode: "order_delivered",
-      businessType: "order",
-      businessId: String(order.id),
-      idempotencyKey,
-    });
+    const dispatch = await queueAndDispatchPreRenderedEmail(
+      service,
+      {
+        userId: typeof order.user_id === "string" ? order.user_id : null,
+        recipientEmail: recipient,
+        subject: content.subject,
+        html: content.html,
+        text: content.text,
+        templateCode: "order_delivered",
+        businessType: "order",
+        businessId: String(order.id),
+        businessNo: String(order.order_no ?? ""),
+        idempotencyKey,
+        metadata: {
+          includeFullContent,
+          deliveredCount: deliveredRows.length,
+        },
+      },
+      sendEmail
+    );
 
-    if (res.status !== "sent" && shouldAllowOnlyIfMissing) {
-      // Roll back the claimed token hash only if it is still ours so a retry can cleanly issue & email.
+    if (!dispatch.sent && !dispatch.queued && shouldAllowOnlyIfMissing) {
+      // Roll back the claimed token hash only if it is still ours and not queued for automatic retry.
       await service
         .from("orders")
         .update({ order_query_token_hash: null, order_query_token_expires_at: null })
@@ -490,7 +501,11 @@ export async function sendOrderDeliveryEmail(
         .eq("order_query_token_hash", tokenHash);
     }
 
-    return { sent: res.status === "sent", recipientEmail: recipient, reason: res.errorCode ?? undefined };
+    return {
+      sent: dispatch.sent,
+      recipientEmail: recipient,
+      reason: dispatch.errorCode ?? undefined,
+    };
   } catch (err) {
     console.error("[OrderDeliveryEmail] send failed", err instanceof Error ? err.message : String(err));
     return { sent: false, recipientEmail: null, reason: "unexpected_error" };

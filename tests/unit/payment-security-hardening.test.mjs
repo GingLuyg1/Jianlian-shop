@@ -10,6 +10,7 @@ import * as liuhaoyiCore from "../../lib/payments/providers/liuhaoyi-core.mjs";
 import * as bootstrap from "../../lib/payments/callback-session-bootstrap.mjs";
 import * as observations from "../../lib/payments/callback-observability.mjs";
 import * as onlinePolicy from "../../lib/payments/online-payment-policy.mjs";
+import * as customerTrustPolicy from "../../lib/risk/customer-trust-policy.mjs";
 
 const ROOT = process.cwd();
 
@@ -40,6 +41,7 @@ globalThis.__nodeCrypto = await import("node:crypto");
 
 const circuitBreaker = loadTs("lib/security/auto-delivery-circuit-breaker.ts", {
   "@/lib/payments/online-payment-policy.mjs": onlinePolicy,
+  "@/lib/risk/customer-trust-policy.mjs": customerTrustPolicy,
   "@/lib/security/payment-security-alert": {
     notifyPaymentSecurityAlert: async () => undefined,
   },
@@ -189,6 +191,7 @@ test("enforceAutoDeliveryCircuitBreaker blocks delivery and records log + risk_e
 
   const breakerWithSpy = loadTs("lib/security/auto-delivery-circuit-breaker.ts", {
     "@/lib/payments/online-payment-policy.mjs": onlinePolicy,
+    "@/lib/risk/customer-trust-policy.mjs": customerTrustPolicy,
     "@/lib/security/payment-security-alert": {
       notifyPaymentSecurityAlert: async () => {
         alertsSent += 1;

@@ -357,6 +357,14 @@ export default function AdminUserDetailPage() {
                     </div>
                   ) : null}
 
+                  {(detail.profile.riskStatus && detail.profile.riskStatus !== "normal") ||
+                  (detail.profile.accountStatus && detail.profile.accountStatus !== "active") ? (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900">
+                      <span className="font-semibold">白名单生效提示：</span>
+                      当前账户状态为「{detail.profile.accountStatus ?? "active"} / {detail.profile.riskStatus ?? "normal"}」。需先恢复为 normal / active，白名单与专属限额才会在交易风控与自动发货熔断中生效。
+                    </div>
+                  ) : null}
+
                   <div className="grid gap-3 md:grid-cols-3">
                     <label className={cn(
                       "flex cursor-pointer items-start gap-2.5 rounded-xl border p-3.5 transition-colors",

@@ -33,6 +33,7 @@ import {
 } from "@/components/support/ChatReplyQuote";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { OPEN_LIVE_CHAT_EVENT } from "@/lib/support/open-public-support";
+import { compressTicketImageFile } from "@/lib/tickets/client-image-compress";
 import { cn } from "@/lib/utils";
 
 interface LiveChatBubbleWidgetProps {
@@ -77,45 +78,11 @@ function getSafeVerticalBounds(viewportHeight: number, viewportWidth = 1280) {
 }
 
 async function compressChatImageFile(file: File): Promise<string> {
-  if (!/^image\/(png|jpe?g|webp|gif)$/i.test(file.type)) {
-    throw new Error("仅支持 PNG / JPG / WebP / GIF 格式图片");
+  if (!/^image\/(png|jpe?g|webp)$/i.test(file.type)) {
+    throw new Error("仅支持 PNG / JPG / WebP 格式图片");
   }
-  if (file.size > 10 * 1024 * 1024) {
-    throw new Error("单张图片不能超过 10 MB");
-  }
-
-  const rawDataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("图片读取失败"));
-    reader.readAsDataURL(file);
-  });
-
-  if (file.type === "image/gif" || file.size <= 350 * 1024) {
-    return rawDataUrl;
-  }
-
-  return await new Promise<string>((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(img.width || 1, img.height || 1));
-      const w = Math.max(1, Math.round((img.width || 1) * scale));
-      const h = Math.max(1, Math.round((img.height || 1) * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        resolve(rawDataUrl);
-        return;
-      }
-      ctx.drawImage(img, 0, 0, w, h);
-      const output = canvas.toDataURL("image/jpeg", 0.84);
-      resolve(output.length < rawDataUrl.length ? output : rawDataUrl);
-    };
-    img.onerror = () => resolve(rawDataUrl);
-    img.src = rawDataUrl;
-  });
+  const result = await compressTicketImageFile(file);
+  return result.dataUrl;
 }
 
 function formatShortTime(ts: string | undefined): string {
@@ -974,7 +941,7 @@ export default function LiveChatBubbleWidget({
             data-state={panelClosing ? "closing" : "open"}
             style={chatWindowStyle}
             className={cn(
-              "fixed z-[61] flex h-[min(590px,calc(100dvh-110px))] w-[calc(100vw-24px)] max-w-[392px] flex-col overflow-hidden rounded-[24px] border border-orange-200/80 bg-white/95 shadow-[0_24px_64px_-16px_rgba(124,62,22,0.28),0_4px_18px_-4px_rgba(15,23,42,0.08)] backdrop-blur-xl",
+              "fixed z-[61] flex h-[min(540px,calc(100dvh-128px))] w-[calc(100vw-24px)] max-w-[356px] flex-col overflow-hidden rounded-[24px] border border-orange-200/80 bg-white/95 shadow-[0_24px_64px_-16px_rgba(124,62,22,0.28),0_4px_18px_-4px_rgba(15,23,42,0.08)] backdrop-blur-xl",
               panelClosing ? "live-chat-panel-exit" : "live-chat-panel-enter"
             )}
           >
@@ -1477,7 +1444,7 @@ export default function LiveChatBubbleWidget({
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      accept="image/png,image/jpeg,image/webp"
                       multiple
                       onChange={handleFileChange}
                       className="hidden"

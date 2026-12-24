@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -193,20 +193,9 @@ test("callback-first, worker-first, and concurrent races remain idempotent", () 
   assert.match(recharge, /from public\.account_recharges[\s\S]*for update[\s\S]*if v_recharge\.status = 'paid'/);
 });
 
-test("general reconciliation route cannot opt in to Liuhaoyi recovery", () => {
-  const generalRoute = readFileSync(
-    new URL("../../app/api/internal/payments/reconcile/route.ts", import.meta.url),
-    "utf8",
-  );
-  const recoveryRoute = readFileSync(
-    new URL("../../app/api/internal/payments/liuhaoyi-alipay-recharge-recovery/route.ts", import.meta.url),
-    "utf8",
-  );
-  assert.doesNotMatch(generalRoute, /recoveryMode|alipay_account_recharge_v1/);
-  assert.match(recoveryRoute, /runLiuhaoyiAlipayRechargeRecovery/);
-  assert.match(recoveryRoute, /if \(!sessionNo\)/);
-  assert.match(recoveryRoute, /isExplicitLiuhaoyiRecoveryExecution\(body\?\.execute\)/);
-  assert.match(recoveryRoute, /LIUHAOYI_ALIPAY_WATCHER_EXECUTE_ENABLED !== "true"/);
+test("retired general reconciliation and Liuhaoyi recovery internal routes are removed", () => {
+  assert.equal(existsSync(new URL("../../app/api/internal/payments/reconcile/route.ts", import.meta.url)), false);
+  assert.equal(existsSync(new URL("../../app/api/internal/payments/liuhaoyi-alipay-recharge-recovery/route.ts", import.meta.url)), false);
 });
 
 test("dry-run exits before every reconciliation or payment state write", () => {

@@ -628,19 +628,9 @@ test("[P0-4] internal retry-pending route enforces verifyInternalSecret + POST-o
     else process.env.ECO_TRANSFER_RETRY_SECRET = prevSecret;
   }
 
-  const svcUnit = readRel("ops/systemd/jianlian-eco-transfer-retry-pending.service");
-  const timerUnit = readRel("ops/systemd/jianlian-eco-transfer-retry-pending.timer");
-  assert.match(svcUnit, /\/api\/internal\/eco-transfer\/retry-pending/);
-  assert.match(svcUnit, /EnvironmentFile=\/etc\/jianlian\/eco-transfer-retry\.env/);
-  assert.match(svcUnit, /flock/);
-  // JL-1: No backslash escapes, no unescaped systemd % specifiers (e.g. %s),
-  // no secret in curl cmdline (-H "X-Internal-Job-Secret..."), must pipe secret via stdin into curl -K -
-  const execStartLine = svcUnit.split(/\r?\n/).find((l) => l.startsWith("ExecStart=")) || "";
-  assert.doesNotMatch(execStartLine, /\\/, "systemd ExecStart must not rely on C-unescaped backslashes inside single quotes");
-  assert.doesNotMatch(execStartLine, /(?<!%)%[a-zA-Z]/, "systemd ExecStart must not contain unescaped systemd % specifiers like %s");
-  assert.doesNotMatch(execStartLine, /-H\s+"X-Internal-Job-Secret/, "secret must never be passed on curl cmdline");
-  assert.match(execStartLine, /(?:echo|printf)[\s\S]*X-Internal-Job-Secret[\s\S]*\|\s*\/usr\/bin\/curl[\s\S]*-K\s+-/);
-  assert.match(timerUnit, /OnUnitInactiveSec=5min/);
+  // Retired unlaunched eco-transfer systemd unit templates were removed in Batch 3 cleanup
+  assert.equal(fs.existsSync(path.join(root, "ops/systemd/jianlian-eco-transfer-retry-pending.service")), false);
+  assert.equal(fs.existsSync(path.join(root, "ops/systemd/jianlian-eco-transfer-retry-pending.timer")), false);
 });
 
 test("[P2-3] OTP wrong-code CAS retry loop never loses concurrent attempt increments", async () => {

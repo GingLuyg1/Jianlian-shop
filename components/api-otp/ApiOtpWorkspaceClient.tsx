@@ -797,7 +797,7 @@ export default function ApiOtpWorkspaceClient() {
       return;
     }
     if (isGuestUser && paymentMethod === "balance") {
-      toast.warning("余额支付需先登录；游客请选择支付宝 / 微信支付 / USDT 下单");
+      toast.warning("余额支付需先登录正式账号");
       return;
     }
     const emailValue = contactEmail.trim();

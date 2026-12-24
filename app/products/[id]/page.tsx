@@ -28,12 +28,43 @@ import { useCheckoutState } from "@/hooks/checkout/useCheckoutState";
 
 const AirMobileProductDetails = dynamic(() => import("@/components/products/details/AirMobileProductDetails"));
 const AppleGiftCardProductDetails = dynamic(() => import("@/components/products/details/AppleGiftCardProductDetails"));
+const AppleIdCustomDetails = dynamic(() =>
+  import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.AppleIdCustomDetails)
+);
 const AppleIdDetails = dynamic(() => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.AppleIdDetails));
 const AntigravityVerifyPassDetails = dynamic(() =>
   import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.AntigravityVerifyPassDetails)
 );
 const BrandGiftCardProductDetails = dynamic(() => import("@/components/products/details/BrandGiftCardProductDetails"));
+const ClaudeManualServiceDetails = dynamic(() =>
+  import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.ClaudeManualServiceDetails)
+);
+const EuropeanSimProductDetails = dynamic(() => import("@/components/products/details/EuropeanSimProductDetails"));
+const GeminiGmailFixGuideDetails = dynamic(() =>
+  import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GeminiGmailFixGuideDetails)
+);
+const GeminiIosOfficialDetails = dynamic(() =>
+  import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GeminiIosOfficialDetails)
+);
+const GeminiPro3mWesubDetails = dynamic(() =>
+  import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GeminiPro3mWesubDetails)
+);
+const GeminiRechargeDetails = dynamic(() =>
+  import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GeminiRechargeDetails)
+);
+const GmailAccountProductDetails = dynamic(() => import("@/components/products/details/GmailAccountProductDetails"));
+const GptPremadeAccountDetails = dynamic(() =>
+  import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GptPremadeAccountDetails)
+);
+const GptRechargeDetails = dynamic(() =>
+  import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GptRechargeDetails)
+);
+const GrokRechargeDetails = dynamic(() =>
+  import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GrokRechargeDetails)
+);
+const MuseProductDetails = dynamic(() => import("@/components/products/details/MuseProductDetails"));
 const SimTopupServiceProductDetails = dynamic(() => import("@/components/products/details/SimTopupServiceProductDetails"));
+const StructuredSimProductDetails = dynamic(() => import("@/components/products/details/StructuredSimProductDetails"));
 const TravelEsimProductDetails = dynamic(() => import("@/components/products/details/TravelEsimProductDetails"));
 const EncMobileProductDetails = dynamic(() => import("@/components/products/details/EncMobileProductDetails"));
 const GiffgaffSimProductDetails = dynamic(() => import("@/components/products/details/GiffgaffSimProductDetails"));
@@ -349,6 +380,7 @@ function ProductDetailContent() {
             category: rootCategorySlug,
             category_id: product.category_id,
             categoryLabel: rawCategoryPath,
+            description: product.description,
             metadata: product.metadata,
           })
         : "generic",
@@ -640,18 +672,43 @@ function ProductDetailContent() {
                       data-testid="product-detail-body"
                       className={cn("min-w-0 space-y-5", modalStyles.standaloneDetailSurface)}
                     >
-                      {detailComponentKey === "travel-esim" ? (
+                      {detailComponentKey === "gemini-ios-official" ? (
+                        <GeminiIosOfficialDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "gemini-pro-3m-wesub" ? (
+                        <GeminiPro3mWesubDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "antigravity" ? (
+                        <AntigravityVerifyPassDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "gemini-gmail-fix-guide" ? (
+                        <GeminiGmailFixGuideDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "gpt-premade" ? (
+                        <GptPremadeAccountDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "gpt-recharge" ? (
+                        <GptRechargeDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "grok-recharge" ? (
+                        <GrokRechargeDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "claude-manual" ? (
+                        <ClaudeManualServiceDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "gemini-recharge" ? (
+                        <GeminiRechargeDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "muse" ? (
+                        <MuseProductDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "travel-esim" ? (
                         <TravelEsimProductDetails product={product} skus={skus} />
                       ) : detailComponentKey === "sim-topup" ? (
                         <SimTopupServiceProductDetails product={product} skus={skus} />
-                      ) : detailComponentKey === "antigravity" ? (
-                        <AntigravityVerifyPassDetails product={product as unknown as Product} />
                       ) : detailComponentKey === "apple-gift-card" ? (
                         <AppleGiftCardProductDetails product={product} skus={skus} />
                       ) : detailComponentKey === "brand-gift-card" ? (
                         <BrandGiftCardProductDetails product={product} skus={skus} />
+                      ) : detailComponentKey === "apple-id-custom" ? (
+                        <AppleIdCustomDetails product={checkoutProduct ?? (product as unknown as Product)} />
                       ) : detailComponentKey === "apple-id" ? (
-                        <AppleIdDetails product={product as unknown as Product} />
+                        <AppleIdDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "structured-sim" ? (
+                        <StructuredSimProductDetails
+                          product={checkoutProduct ?? (product as unknown as Product)}
+                          skuOptions={checkout.skuOptions}
+                        />
                       ) : detailComponentKey === "giffgaff-sim" ? (
                         <GiffgaffSimProductDetails product={product} />
                       ) : detailComponentKey === "one-nz" ? (
@@ -674,8 +731,12 @@ function ProductDetailContent() {
                         <VodafoneSimProductDetails product={product} />
                       ) : detailComponentKey === "movistar-sim" ? (
                         <MovistarSimProductDetails product={product} />
+                      ) : detailComponentKey === "european-sim" ? (
+                        <EuropeanSimProductDetails product={product} />
                       ) : detailComponentKey === "rakuten-mobile" ? (
                         <RakutenMobileProductDetails product={product} />
+                      ) : detailComponentKey === "gmail-account" ? (
+                        <GmailAccountProductDetails product={checkoutProduct ?? (product as unknown as Product)} />
                       ) : (
                         <>
                           <Card>

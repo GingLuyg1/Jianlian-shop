@@ -258,6 +258,14 @@ function ReceiptDocumentBody({ receipt }: { receipt: WhiteLabelReceipt }) {
                 {receipt.totalPaid} {receipt.currency}
               </span>
             </div>
+            {receipt.netPaid ? (
+              <div className="flex items-center justify-between pt-1 text-xs font-bold text-slate-800">
+                <span>Net Paid (After Refund)</span>
+                <span className="font-mono text-slate-900">
+                  {receipt.netPaid} {receipt.currency}
+                </span>
+              </div>
+            ) : null}
           </div>
         </div>
 

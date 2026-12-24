@@ -22,6 +22,7 @@ import {
   isStrictPositiveCny,
   maxApiPayableForChannel,
   ONLINE_PAYMENT_LIMIT_MESSAGE,
+  isOnlineFiatChannel,
 } from "@/lib/payments/online-payment-policy.mjs";
 import { getPaymentClientIp } from "@/lib/payments/request-client-ip";
 import { derivePaymentClientDevice } from "@/lib/payments/request-client-device.mjs";
@@ -150,7 +151,8 @@ export async function POST(request: Request) {
   const customerNote = typeof body.customer_note === "string" ? body.customer_note.trim() : "";
   const rawAmount = parsePublicRechargeAmount(body.amount, 6);
   const requestedCnyAmount = parseRequestedCnyAmount(body.amount);
-  if (currency === "CNY" && !isStrictPositiveCny(body.amount)) {
+  const isFiatRechargeRequest = isOnlineFiatChannel(channelCode) || currency === "CNY";
+  if (isFiatRechargeRequest && !isStrictPositiveCny(body.amount)) {
     return NextResponse.json({ error: "充值金额必须为正数且最多两位小数", code: "RECHARGE_AMOUNT_INVALID" }, { status: 400 });
   }
   const clientRequestId = normalizeRequestId(body.client_request_id ?? body.clientRequestId);
@@ -272,7 +274,7 @@ export async function POST(request: Request) {
       tierLabel: trustProfile.tierLabel,
     });
 
-    if (!isUsdtCnyRecharge && currency === "CNY" && trustProfile.blockFiatRecharge) {
+    if (!isUsdtCnyRecharge && (isFiatRechargeRequest || channel.currency === "CNY") && trustProfile.blockFiatRecharge) {
       return NextResponse.json(
         {
           error: "当前账号暂不支持微信/支付宝在线充值，请联系客服解除风控或切换 USDT 渠道充值",
@@ -288,7 +290,7 @@ export async function POST(request: Request) {
         { status: 403 }
       );
     }
-    if (!isUsdtCnyRecharge && currency === "CNY" && isOnlineCnyOverLimit(body.amount, effectiveSingleLimitCny)) {
+    if (!isUsdtCnyRecharge && (isFiatRechargeRequest || channel.currency === "CNY") && isOnlineCnyOverLimit(body.amount, effectiveSingleLimitCny)) {
       return NextResponse.json(
         {
           error: limitMessage,

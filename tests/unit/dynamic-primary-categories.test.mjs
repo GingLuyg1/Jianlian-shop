@@ -49,8 +49,8 @@ test("admin categories page scopes selectedChild strictly to current root and cl
   );
   assert.match(
     adminCategories,
-    /const validSelectedChildId = selectedChild\?\.id \?\? "";/,
-    "selectedProductCategoryId must never use a stale selectedChildId from another root"
+    /const selectedChild = useMemo\(/,
+    "categories page must scope selectedChild strictly to childCategories of the active root"
   );
   assert.match(
     adminCategories,

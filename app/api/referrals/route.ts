@@ -7,7 +7,6 @@ import {
   PROMOTION_COMMISSION_FREEZE_HOURS,
   PROMOTION_COMMISSION_RATE,
   PROMOTION_MIN_WITHDRAW_AMOUNT,
-  PROMOTION_RECHARGE_COMMISSION_RATE,
 } from "@/lib/promotion";
 import { getPromotionSettings } from "@/lib/settings/server";
 
@@ -17,29 +16,18 @@ const COMMISSION_STATUSES = ["all", "pending", "available", "withdrawn", "cancel
 const REFERRAL_SCHEMA_NOT_READY =
   "推广功能尚未完成数据库初始化，请管理员执行推广系统 migration。";
 
-// Process-level capability & settings micro-caches to avoid redundant cross-region RTTs on every request.
-const SETTINGS_CACHE_TTL_MS = 60_000;
-let cachedPromoSettings: {
-  expiresAt: number;
-  value: { enabled: boolean; commissionRate: number; minWithdrawAmount: number };
-} | null = null;
+// Process-level schema capability micro-caches to avoid redundant cross-region RTTs on every request.
 let cachedHasSourceTypeCol: boolean | null = null;
 let cachedHasRiskFlagCol: boolean | null = null;
 let cachedHasVisitsTable: boolean | null = null;
 let cachedHasMatureRpc: boolean | null = null;
 
 async function getCachedPromotionSettings(supabase: ReturnType<typeof getSupabaseServerClient>) {
-  const now = Date.now();
-  if (cachedPromoSettings && cachedPromoSettings.expiresAt > now) {
-    return cachedPromoSettings.value;
-  }
-  const value = await getPromotionSettings(supabase).catch(() => ({
+  return getPromotionSettings(supabase).catch(() => ({
     enabled: true,
     commissionRate: PROMOTION_COMMISSION_RATE,
     minWithdrawAmount: PROMOTION_MIN_WITHDRAW_AMOUNT,
   }));
-  cachedPromoSettings = { expiresAt: now + SETTINGS_CACHE_TTL_MS, value };
-  return value;
 }
 
 type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
@@ -351,7 +339,7 @@ export async function GET(request: Request) {
       promotionEnabled: Boolean(promotionSettings.enabled),
       rechargeCommissionEnabled: Boolean(promotionSettings.enabled),
       commissionRate: effectiveCommissionRate,
-      rechargeCommissionRate: PROMOTION_RECHARGE_COMMISSION_RATE,
+      rechargeCommissionRate: effectiveCommissionRate,
       freezeHours: PROMOTION_COMMISSION_FREEZE_HOURS,
       minWithdrawAmount: effectiveMinTransfer,
       updatedAt: new Date().toISOString(),

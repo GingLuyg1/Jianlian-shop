@@ -294,11 +294,11 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
   }, [kind, filterKey, page, revision]);
   const change = (key: string, next: string) => { setFilters(old => ({ ...old, [key]: next })); setPage(1); };
   const columns = kind === 'ledger' ? ledgerColumns : queueColumns;
-  const title = kind === 'worker' ? '自动任务运行状态' : kind === 'ledger' ? '全历史余额流水' : '供应商采购订单';
+  const title = kind === 'worker' ? 'SNPay 对账任务状态' : kind === 'ledger' ? '全历史余额流水' : '供应商采购订单';
   const description = kind === 'ledger'
     ? '查看全部历史余额流水，不提供调账或删除。'
     : kind === 'worker'
-    ? workerHelpText
+    ? `当前仅读取宿主机 SNPay 对账定时任务心跳文件（不含邮件队列、扫链、过期释放等其他后台任务）。${workerHelpText}`
     : '查看上游供应商自动采购订单执行进度、平台回传单号与耗时流水，数据只读受控。';
   const stats = listPagination(total, page, 50);
 

@@ -2,26 +2,27 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import {
-  PROMOTION_COMMISSION_RATE,
-  PROMOTION_RECHARGE_COMMISSION_RATE,
-} from "@/lib/promotion";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 /**
  * Best-effort sync of referral commission for a paid order via the DB RPC.
+ * Passing null for commissionRate lets PostgreSQL resolve the live site_settings
+ * configuration on creation and preserve the historical rate on refunds.
  * Never throws to block canonical payment completion.
  */
 export async function syncOrderReferralCommissionSafe(
   service: SupabaseClient,
   orderId: string,
-  commissionRate = PROMOTION_COMMISSION_RATE
+  commissionRate?: number | null
 ) {
   if (!orderId) return;
   try {
     const { error } = await service.rpc("sync_referral_commission_for_order", {
       p_order_id: orderId,
-      p_commission_rate: commissionRate,
+      p_commission_rate:
+        typeof commissionRate === "number" && Number.isFinite(commissionRate)
+          ? commissionRate
+          : null,
     });
     if (error) {
       console.warn("[PromotionCommission] order sync skipped/failed", {
@@ -40,18 +41,24 @@ export async function syncOrderReferralCommissionSafe(
 
 /**
  * Best-effort sync of referral commission for a paid account recharge via the DB RPC.
+ * Respects live site_settings promotion_enabled and promotion_commission_rate.
  * Never throws to block canonical recharge completion.
  */
 export async function syncRechargeReferralCommissionSafe(
   service: SupabaseClient,
   rechargeId: string,
-  commissionRate = PROMOTION_RECHARGE_COMMISSION_RATE
+  commissionRate?: number | null
 ) {
   if (!rechargeId) return;
   try {
+    const resolvedRate: number | null =
+      typeof commissionRate === "number" && Number.isFinite(commissionRate)
+        ? commissionRate
+        : null;
+
     const { error } = await service.rpc("sync_referral_commission_for_recharge", {
       p_recharge_id: rechargeId,
-      p_commission_rate: commissionRate,
+      p_commission_rate: resolvedRate,
     });
     if (error) {
       console.warn("[PromotionCommission] recharge sync skipped/failed", {

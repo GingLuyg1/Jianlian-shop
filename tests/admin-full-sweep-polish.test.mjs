@@ -20,10 +20,10 @@ test("system-errors route validates UUID for orderId/paymentId and resolves orde
   assert.ok(src.includes('.ilike("order_no"'), "system-errors route should support order_no lookup");
 });
 
-test("trace-service ignores missing optional event tables instead of surfacing 3 false alerts", () => {
+test("trace-service does not query non-existent ghost event tables", () => {
   const src = read("lib/monitoring/trace-service.ts");
   assert.ok(src.includes("isOptionalTableMissing"), "trace-service must guard optional missing tables");
-  assert.ok(src.includes("{ optional: true }"), "optional tables must be queried with optional: true");
+  assert.doesNotMatch(src, /payment_events|order_events|inventory_events/, "ghost event tables must be removed");
 });
 
 test("recharge review button checks raw_status so pending-review recharges render 去审核", () => {
@@ -154,7 +154,6 @@ test("remaining UI regressions stay fixed (inventory status reload, data consist
   assert.ok(read("app/admin/inventory/page.tsx").includes("openBatchItems(selectedBatch, nextStatus)"), "inventory drawer must reload items on status change");
   assert.ok(read("components/admin/system/DataConsistencyClient.tsx").includes("AdminListPagination"), "data consistency page must paginate issues");
   assert.ok(read("components/admin/suppliers/AdminSuppliersWorkspace.tsx").includes("countryParam"), "suppliers loadMoreProducts must preserve country filter");
-  assert.ok(read("app/admin/system/compensations/page.tsx").includes("补偿动作"), "compensations table must not duplicate 操作 header");
   assert.ok(!read("app/admin/categories/page.tsx").includes('setNotice(productForm.id ? "商品已保存" : "商品已新增");\r\n      toast.success'), "categories must not emit duplicate toast on product save");
   assert.ok(read("app/admin/tickets/page.tsx").includes("accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}"), "tickets file accept must use shared server whitelist constant");
   assert.ok(read("components/admin/email/AdminEmailTemplatesWorkspace.tsx").includes("当前正在生效的发布版本无法直接归档"), "email template workspace must block archiving active current version");

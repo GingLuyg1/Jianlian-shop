@@ -99,6 +99,39 @@ export type UseCheckoutStateOptions = {
   checkoutPath?: string;
 };
 
+function mergeSkuMetadata(
+  parentMeta: Record<string, unknown> | null | undefined,
+  skuMeta: Record<string, unknown> | null | undefined
+): Record<string, unknown> | null {
+  const parent =
+    parentMeta && typeof parentMeta === "object" && !Array.isArray(parentMeta)
+      ? parentMeta
+      : null;
+  const child =
+    skuMeta && typeof skuMeta === "object" && !Array.isArray(skuMeta)
+      ? skuMeta
+      : null;
+  if (!parent && !child) return null;
+  const merged: Record<string, unknown> = { ...(parent ?? {}) };
+  if (child) {
+    for (const [key, value] of Object.entries(child)) {
+      if (value !== undefined && value !== null && value !== "") {
+        merged[key] = value;
+      }
+    }
+  }
+  return Object.keys(merged).length > 0 ? merged : null;
+}
+
+export type CheckoutFieldErrors = {
+  email?: string;
+  museInviteCode?: string;
+  customerName?: string;
+  customerPhone?: string;
+  shippingAddress?: string;
+  agreement?: string;
+};
+
 function matchesProductIdentifier(row: PublicProductRow | null | undefined, identifier: string): boolean {
   if (!row || !identifier) return false;
   const normalizedPid = identifier.toLowerCase();
@@ -172,6 +205,37 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>(() => peekPublicRechargeChannels() ?? []);
   const [paymentDropdownOpen, setPaymentDropdownOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<CheckoutFieldErrors>({});
+  const clearFieldError = useCallback((field: keyof CheckoutFieldErrors) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  }, []);
+  const focusFirstFieldError = useCallback((errors: CheckoutFieldErrors) => {
+    if (typeof document === "undefined") return;
+    const order: Array<{ key: keyof CheckoutFieldErrors; selector: string }> = [
+      { key: "email", selector: "#checkout-email-input" },
+      { key: "museInviteCode", selector: '[data-testid="muse-invite-code-field"] input, [data-testid="muse-invite-code-field"]' },
+      { key: "customerName", selector: "#checkout-customer-name" },
+      { key: "customerPhone", selector: "#checkout-customer-phone" },
+      { key: "shippingAddress", selector: "#checkout-shipping-address" },
+      { key: "agreement", selector: "#checkout-agreement-confirmation" },
+    ];
+    for (const item of order) {
+      if (!errors[item.key]) continue;
+      const el = document.querySelector<HTMLElement>(item.selector);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (typeof el.focus === "function") {
+          window.setTimeout(() => el.focus({ preventScroll: true }), 80);
+        }
+        break;
+      }
+    }
+  }, []);
   const [couponCode, setCouponCode] = useState(() => (searchParams.get("coupon") || "").trim().toUpperCase());
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
   const couponGeneration = useRef(0);
@@ -693,12 +757,20 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const selectedDatabaseSkuRow = selectedDatabaseSkuId
     ? productSkus.find((sku) => sku.id === selectedDatabaseSkuId) ?? null
     : productSkus[0] ?? null;
+  const effectiveMetadata = useMemo(
+    () =>
+      mergeSkuMetadata(
+        productRow?.metadata ?? product?.metadata,
+        selectedDatabaseSkuRow?.metadata as Record<string, unknown> | null | undefined
+      ),
+    [product?.metadata, productRow?.metadata, selectedDatabaseSkuRow?.metadata]
+  );
   const rawEffectiveDeliveryType = String(
     selectedDatabaseSkuRow?.delivery_type || productRow?.delivery_type || ""
   ).trim().toLowerCase();
   const isPreorderItem = isPreorderDeliveryMode(
     rawEffectiveDeliveryType,
-    selectedDatabaseSkuRow?.metadata ?? productRow?.metadata ?? product?.metadata
+    effectiveMetadata
   );
 
   const isMuseBoostOrder = isMuseInviteBoostProduct(product);
@@ -766,8 +838,10 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const agreementsReady = requiredAgreementDocs.every(Boolean);
   const agreementPayload = requiredAgreementDocs.filter(Boolean).map((doc) => ({ document_type: doc!.document_type, document_version_id: doc!.id, content_hash: doc!.content_hash }));
   const isExplicitNonShippingDelivery = ["automatic", "manual", "card", "account", "digital"].includes(rawEffectiveDeliveryType);
-  const isExplicitShippingDelivery = ["shipping", "physical"].includes(String(productRow?.delivery_type ?? "").trim().toLowerCase())
-    || ["shipping", "physical"].includes(rawEffectiveDeliveryType);
+  const isExplicitShippingDelivery =
+    !isExplicitNonShippingDelivery &&
+    (["shipping", "physical"].includes(rawEffectiveDeliveryType) ||
+      ["shipping", "physical"].includes(String(productRow?.delivery_type ?? "").trim().toLowerCase()));
   const isAutomaticDelivery = rawEffectiveDeliveryType === "automatic";
   const isSimProduct = Boolean(
     !isExplicitNonShippingDelivery &&
@@ -784,11 +858,11 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const isShippingProduct = isExplicitShippingDelivery || (!isExplicitNonShippingDelivery && isSimProduct);
   const effectiveDeliveryLabel = getPublicDeliveryLabel(
     rawEffectiveDeliveryType,
-    productRow?.metadata ?? product?.metadata
+    effectiveMetadata
   );
   const effectiveStockDisplay = getPublicStockDisplay(effectiveStock, {
     deliveryType: rawEffectiveDeliveryType,
-    metadata: productRow?.metadata ?? product?.metadata,
+    metadata: effectiveMetadata,
   });
   const displayProduct = useMemo(
     (): Product | null =>
@@ -1105,10 +1179,48 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       return;
     }
 
+    const nextFieldErrors: CheckoutFieldErrors = {};
+    const requiresMuseInviteCode = isMuseInviteBoostProduct(product);
+    const cleanedMuseCode = museInviteCode.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+
+    if (!email.trim()) {
+      nextFieldErrors.email = "请填写联系邮箱（用于接收订单与卡密）";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      nextFieldErrors.email = "请输入有效的邮箱地址（如 name@example.com）";
+    }
+    if (requiresMuseInviteCode && cleanedMuseCode.length !== 6) {
+      setMuseInviteCodeTouched(true);
+      nextFieldErrors.museInviteCode = "请填写完整的 6 位 Muse 邀请码";
+    }
+    if (isShippingProduct) {
+      if (!customerName.trim()) nextFieldErrors.customerName = "请填写收件人姓名";
+      if (!customerPhone.trim()) {
+        nextFieldErrors.customerPhone = "请填写联系电话";
+      } else if (!isValidContactPhone(customerPhone)) {
+        nextFieldErrors.customerPhone = "请输入有效的联系电话";
+      }
+      if (!shippingRegion.trim() || !shippingAddress.trim()) {
+        nextFieldErrors.shippingAddress = "请完整填写省市区和详细收货地址";
+      }
+    }
     if (!confirmed) {
-      toast.warning("请先阅读并确认订单协议");
+      nextFieldErrors.agreement = "请先阅读并勾选同意上方订单协议";
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      const firstMessage =
+        nextFieldErrors.email ||
+        nextFieldErrors.museInviteCode ||
+        nextFieldErrors.customerName ||
+        nextFieldErrors.customerPhone ||
+        nextFieldErrors.shippingAddress ||
+        nextFieldErrors.agreement;
+      if (firstMessage) toast.warning(firstMessage);
+      focusFirstFieldError(nextFieldErrors);
       return;
     }
+    setFieldErrors({});
 
     if (selectedPaymentUnavailable) {
       toast.warning("该支付方式暂未开放，请选择余额支付。");
@@ -1161,23 +1273,6 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       return;
     }
 
-    if (!email.trim()) {
-      toast.warning("请填写联系邮箱");
-      return;
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      toast.warning("请填写有效的联系邮箱");
-      return;
-    }
-
-    const requiresMuseInviteCode = isMuseInviteBoostProduct(product);
-    const cleanedMuseCode = museInviteCode.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
-    if (requiresMuseInviteCode && cleanedMuseCode.length !== 6) {
-      setMuseInviteCodeTouched(true);
-      toast.warning("请填写完整的 6 位 Muse 邀请码");
-      return;
-    }
     if (requiresMuseInviteCode && quantity > 30) {
       applyQuantityChange(30, true);
       return;
@@ -1185,16 +1280,6 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
 
     if (isGuestUser && paymentMethod === "balance") {
       toast.warning("余额支付需先登录\n游客可直接选择支付宝 / 微信支付 / USDT 下单");
-      return;
-    }
-
-    if (isShippingProduct && (!customerName.trim() || !customerPhone.trim() || !shippingRegion.trim() || !shippingAddress.trim())) {
-      toast.warning("请完整填写收件人、联系电话、省市区和详细地址");
-      return;
-    }
-
-    if (isShippingProduct && !isValidContactPhone(customerPhone)) {
-      toast.warning("请输入有效的联系电话");
       return;
     }
 
@@ -1490,6 +1575,8 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     paymentDropdownRef,
     confirmed,
     setConfirmed,
+    fieldErrors,
+    clearFieldError,
     couponCode,
     setCouponCode,
     appliedCoupon,

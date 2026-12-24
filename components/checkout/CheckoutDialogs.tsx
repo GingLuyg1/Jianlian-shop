@@ -63,7 +63,13 @@ export function TermsDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent overlayClassName="z-[94]" className="z-[95] max-h-[86vh] max-w-3xl overflow-hidden p-0">
+      <DialogContent
+        overlayClassName="z-[94]"
+        className="z-[95] max-h-[86vh] max-w-3xl overflow-hidden p-0"
+        onEscapeKeyDown={(event) => {
+          event.stopPropagation();
+        }}
+      >
         <DialogHeader className="border-b border-border bg-slate-50 px-6 py-5 text-left">
           <DialogTitle className="flex items-center gap-2 text-xl font-bold">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-base">⚠️</span>
@@ -80,8 +86,7 @@ export function TermsDialog({
           {error ? <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</div> : null}
           {!loading && !error && documents.length ? documents.map((doc) => (
             <section key={doc.id} className="rounded-xl border border-border bg-white p-4">
-              <h3 className="mb-1 font-semibold text-foreground">{AGREEMENT_LABELS[doc.document_type] ?? doc.title} v{doc.version}</h3>
-              <div className="mb-2 font-mono text-xs text-muted-foreground">Hash: {doc.content_hash.slice(0, 16)}...</div>
+              <h3 className="mb-1.5 font-semibold text-foreground">{AGREEMENT_LABELS[doc.document_type] ?? doc.title} v{doc.version}</h3>
               <p className="whitespace-pre-wrap text-muted-foreground">{doc.content}</p>
             </section>
           )) : null}
@@ -169,7 +174,13 @@ export function CheckoutDialogs({
         loading={legalLoading}
       />
       <Dialog open={balanceDialogOpen} onOpenChange={setBalanceDialogOpen}>
-        <DialogContent overlayClassName="z-[94]" className="z-[95] max-w-sm">
+        <DialogContent
+          overlayClassName="z-[94]"
+          className="z-[95] max-w-sm"
+          onEscapeKeyDown={(event) => {
+            event.stopPropagation();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>账户余额不足</DialogTitle>
           </DialogHeader>
@@ -193,7 +204,13 @@ export function CheckoutDialogs({
         </DialogContent>
       </Dialog>
       <Dialog open={amountLimitDialogOpen} onOpenChange={setAmountLimitDialogOpen}>
-        <DialogContent overlayClassName="z-[94]" className="z-[95] max-w-[440px] gap-4 rounded-2xl p-6">
+        <DialogContent
+          overlayClassName="z-[94]"
+          className="z-[95] max-w-[440px] gap-4 rounded-2xl p-6"
+          onEscapeKeyDown={(event) => {
+            event.stopPropagation();
+          }}
+        >
           <DialogHeader className="space-y-0">
             <DialogTitle className="flex items-center gap-2.5 pr-6 text-base font-bold text-slate-900">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
@@ -204,7 +221,10 @@ export function CheckoutDialogs({
           </DialogHeader>
 
           {effectiveTierLabel ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/75 px-3.5 py-2.5 text-xs">
+            <div
+              data-no-currency-convert="true"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/75 px-3.5 py-2.5 text-xs"
+            >
               <span className="font-medium text-amber-900">当前账户风控等级：{effectiveTierLabel}</span>
               <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-amber-800 ring-1 ring-amber-200/80">
                 {`单笔法币上限 ¥${effectiveLimit}`}
@@ -212,7 +232,7 @@ export function CheckoutDialogs({
             </div>
           ) : null}
 
-          <div className="space-y-1.5 text-sm leading-6 text-slate-600">
+          <div data-no-currency-convert="true" className="space-y-1.5 text-sm leading-6 text-slate-600">
             {dialogLines.map((line, index) => (
               <p key={index}>{line}</p>
             ))}
@@ -293,6 +313,9 @@ export function CheckoutDialogs({
           data-testid="giftcard-bulk-order-dialog"
           overlayClassName="z-[94]"
           className="z-[95] max-w-[420px] rounded-2xl border border-amber-200/80 bg-[#fffdf9] p-6 shadow-xl"
+          onEscapeKeyDown={(event) => {
+            event.stopPropagation();
+          }}
         >
           <DialogHeader className="text-left">
             <DialogTitle className="flex items-center gap-2.5 text-lg font-bold text-slate-900">

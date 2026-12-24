@@ -130,7 +130,7 @@ function AllProductSkeletonItem({ idx, isMobile }: { idx: number; isMobile: bool
 }
 
 const SORT_OPTIONS: Array<{ value: SortMode; label: string; desc: string }> = [
-  { value: "recommended", label: "推荐排序", desc: "按后台配置顺序优先推荐" },
+  { value: "recommended", label: "推荐排序", desc: "综合热销与常用推荐" },
   { value: "sales", label: "按销量排序", desc: "全站热销商品优先展示" },
   { value: "price_asc", label: "价格从低到高", desc: "按起售价由低到高排列" },
   { value: "price_desc", label: "价格从高到低", desc: "按起售价由高到低排列" },
@@ -705,8 +705,8 @@ export default function AllProductsContent({
                     }}
                     placeholder={
                       selectedPrimaryCategory
-                        ? `搜索${formatPrimaryLabel(selectedPrimaryCategory.name)}`
-                        : "搜索商品、国家或平台"
+                        ? `搜${formatPrimaryLabel(selectedPrimaryCategory.name)}`
+                        : "搜商品、国家或平台"
                     }
                     className="h-9 rounded-xl border-[#ead9cc] bg-[#fffaf6] pl-9 pr-8 text-base md:text-sm text-[#6f5a4d] placeholder:text-[#8a6f60] focus-visible:ring-primary/25 sm:h-10"
                     overlayClassName="pl-9 pr-8 text-xs sm:text-sm text-[#8a6f60]"
@@ -1228,12 +1228,9 @@ export default function AllProductsContent({
                               <span className="shrink-0 rounded-md bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-[#c85e22]">
                                 {badge}
                               </span>
-                              <HoverMarqueeText
-                                text={displayName}
-                                hovered={hoveredProductId === product.id}
-                                autoScroll={false}
-                                className="text-sm font-bold text-slate-900"
-                              />
+                              <span className="line-clamp-2 min-w-0 text-sm font-bold leading-snug text-slate-900">
+                                {displayName}
+                              </span>
                             </div>
                             {cleanDesc ? (
                               <HoverMarqueeText

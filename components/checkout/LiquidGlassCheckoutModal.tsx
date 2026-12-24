@@ -86,12 +86,15 @@ export default function LiquidGlassCheckoutModal({
   const [shareCopied, setShareCopied] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
   const shareTimerRef = useRef<number | null>(null);
+  const nestedDialogOpenRef = useRef(false);
+  const nestedDialogReleaseTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setMounted(true);
     return () => {
       if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
       if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+      if (nestedDialogReleaseTimerRef.current !== null) window.clearTimeout(nestedDialogReleaseTimerRef.current);
     };
   }, []);
 
@@ -158,17 +161,41 @@ export default function LiquidGlassCheckoutModal({
 
   useEffect(() => {
     if (!productId) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        // Ignore ESC if a nested Radix dialog (e.g. terms / payment dialog) is open
-        const nestedDialog = document.querySelector('[role="dialog"][data-state="open"]');
-        if (nestedDialog) return;
-        requestClose(false);
+    const isAnyNestedDialogOpen = () =>
+      Boolean(
+        document.querySelector(
+          '[data-radix-dialog-content][data-state="open"], [role="dialog"][data-state="open"]'
+        )
+      );
+    const handleKeyDownCapture = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (isAnyNestedDialogOpen()) {
+        nestedDialogOpenRef.current = true;
+        if (nestedDialogReleaseTimerRef.current !== null) {
+          window.clearTimeout(nestedDialogReleaseTimerRef.current);
+        }
+        nestedDialogReleaseTimerRef.current = window.setTimeout(() => {
+          nestedDialogReleaseTimerRef.current = null;
+          nestedDialogOpenRef.current = false;
+        }, 0);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Ignore ESC if a nested Radix dialog (e.g. terms / payment / limit dialog) was open
+      // when Escape started or is still open/locked.
+      if (event.defaultPrevented || backdropLocked || nestedDialogOpenRef.current || isAnyNestedDialogOpen()) {
+        return;
+      }
+      requestClose(false);
+    };
+    window.addEventListener("keydown", handleKeyDownCapture, true);
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [productId, requestClose]);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDownCapture, true);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [backdropLocked, productId, requestClose]);
 
   const contextValue = useMemo(
     () =>

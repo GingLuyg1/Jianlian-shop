@@ -44,7 +44,7 @@ export function isOverdueUnpaidRecharge(
   graceMs = STALE_EXPIRY_GRACE_MS
 ): boolean {
   const status = String(row.status ?? "").trim().toLowerCase();
-  if (status !== "pending" && status !== "waiting_payment" && status !== "created") {
+  if (status !== "pending" && status !== "waiting_payment" && status !== "created" && status !== "processing") {
     return false;
   }
   if (row.paid_at || row.completed_at || row.matched_at || row.submitted_at) return false;
@@ -96,7 +96,7 @@ async function runSweep(
     let q = supabase
       .from("account_recharges")
       .select("id,status,expires_at,paid_at,completed_at,matched_at,submitted_at,credited_amount,transaction_reference")
-      .in("status", ["pending", "waiting_payment", "created"])
+      .in("status", ["pending", "waiting_payment", "created", "processing"])
       .not("expires_at", "is", null)
       .lt("expires_at", cutoffIso)
       .is("paid_at", null);
@@ -116,7 +116,7 @@ async function runSweep(
             updated_at: nowIso,
           })
           .in("id", ids)
-          .in("status", ["pending", "waiting_payment", "created"])
+          .in("status", ["pending", "waiting_payment", "created", "processing"])
           .is("paid_at", null);
 
         if (!updErr) {
@@ -143,12 +143,12 @@ async function runSweep(
 
   // Skip global table sweeps when scoped to a single user
   if (!options.userId) {
-    // 2. Expire overdue pending payment_sessions
+    // 2. Expire overdue pending/processing payment_sessions without paid_at
     try {
       const { data: psRows, error: psErr } = await supabase
         .from("payment_sessions")
         .select("id")
-        .eq("status", "pending")
+        .in("status", ["pending", "processing"])
         .not("expires_at", "is", null)
         .lt("expires_at", cutoffIso)
         .is("paid_at", null)
@@ -165,7 +165,7 @@ async function runSweep(
             updated_at: nowIso,
           })
           .in("id", psIds)
-          .eq("status", "pending")
+          .in("status", ["pending", "processing"])
           .is("paid_at", null);
         if (!updErr) expiredPaymentSessions = psIds.length;
       }

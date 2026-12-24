@@ -133,7 +133,7 @@ export const API_OTP_AND_DOCS_EN_MAP: Record<string, string> = {
   "Zoom 国际会议账号注册邮箱验证": "Email registration OTP for Zoom meetings",
   "不限平台（不含上方独立专属列表项目），支持接收 Gemini / Midjourney / DeepSeek 等任意网站验证码":
     "Universal inbox (outside dedicated services above) — receives OTPs from Gemini, Midjourney, DeepSeek & any site",
-  "5mail 定制接码服务通道": "Custom 5mail OTP reception channel",
+  "定制接码服务通道": "Custom email OTP reception channel",
 
   // === API OTP Purchase Panel & Workbench ===
   "搜索商品、平台或规格": "Search service, platform, or keyword",

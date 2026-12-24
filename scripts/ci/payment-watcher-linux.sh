@@ -29,52 +29,15 @@ test_process_lock() {
   echo "${name^^}_LOCK_TEST_PATH=$lock_file"
 }
 
-test_process_lock wechat /run/lock/jianlian-liuhaoyi-wechat-recovery.lock
-test_process_lock alipay /run/lock/jianlian-liuhaoyi-alipay-recovery.lock
+test_process_lock snpay /run/lock/jianlian-snpay-reconciliation.lock
 echo "LINUX_FLOCK_PASS=yes"
 
 systemd-analyze verify \
-  ops/systemd/jianlian-liuhaoyi-wechat-recovery.service \
-  ops/systemd/jianlian-liuhaoyi-wechat-recovery.timer \
-  ops/systemd/jianlian-liuhaoyi-recovery.service \
-  ops/systemd/jianlian-liuhaoyi-recovery.timer \
-  ops/systemd/jianlian-liuhaoyi-alipay-recovery-dry-run.service
+  ops/systemd/jianlian-snpay-reconciliation.service \
+  ops/systemd/jianlian-snpay-reconciliation.timer \
+  ops/systemd/jianlian-referral-commission-mature.service \
+  ops/systemd/jianlian-referral-commission-mature.timer
 
-for service in \
-  ops/systemd/jianlian-liuhaoyi-wechat-recovery.service \
-  ops/systemd/jianlian-liuhaoyi-recovery.service; do
-  grep -Fxq 'Type=oneshot' "$service"
-  grep -Fxq 'WorkingDirectory=/www/jianlian-shop' "$service"
-  grep -Fxq 'TimeoutStartSec=45s' "$service"
-done
-grep -Fxq 'EnvironmentFile=/etc/jianlian/liuhaoyi-wechat-recovery.env' ops/systemd/jianlian-liuhaoyi-wechat-recovery.service
-grep -Fxq 'EnvironmentFile=/etc/jianlian/liuhaoyi-alipay-recovery.env' ops/systemd/jianlian-liuhaoyi-recovery.service
-grep -Fq 'ExecStart=/usr/bin/flock -n -E 0 /run/lock/jianlian-liuhaoyi-wechat-recovery.lock' ops/systemd/jianlian-liuhaoyi-wechat-recovery.service
-grep -Fq 'ExecStart=/usr/bin/flock -n -E 0 /run/lock/jianlian-liuhaoyi-alipay-recovery.lock' ops/systemd/jianlian-liuhaoyi-recovery.service
-grep -Fq 'exec /usr/bin/node "$$JIANLIAN_RELEASE_DIR/scripts/ops/liuhaoyi-alipay-recharge-watcher.mjs" --watcher-lock-held --execute' ops/systemd/jianlian-liuhaoyi-recovery.service
-grep -Fq -- '--watcher-lock-held --execute' ops/systemd/jianlian-liuhaoyi-recovery.service
-grep -Fxq 'ProtectHome=true' ops/systemd/jianlian-liuhaoyi-recovery.service
-! grep -Fq 'JIANLIAN_NODE_BINARY' ops/systemd/jianlian-liuhaoyi-recovery.service
-! grep -Fq '/root/' ops/systemd/jianlian-liuhaoyi-recovery.service
-! grep -Fxq '[Install]' ops/systemd/jianlian-liuhaoyi-recovery.service
-dry_run_service=ops/systemd/jianlian-liuhaoyi-alipay-recovery-dry-run.service
-grep -Fxq 'Type=oneshot' "$dry_run_service"
-grep -Fxq 'TimeoutStartSec=45s' "$dry_run_service"
-grep -Fxq 'EnvironmentFile=/etc/jianlian/liuhaoyi-alipay-recovery.env' "$dry_run_service"
-grep -Fxq 'ReadWritePaths=/run/lock' "$dry_run_service"
-grep -Fq 'ExecStart=/usr/bin/flock -n -E 0 /run/lock/jianlian-liuhaoyi-alipay-recovery.lock' "$dry_run_service"
-grep -Fq 'exec /usr/bin/node "$$JIANLIAN_RELEASE_DIR/scripts/ops/liuhaoyi-alipay-recharge-watcher.mjs" --watcher-lock-held' "$dry_run_service"
-grep -Fq -- '--watcher-lock-held' "$dry_run_service"
-grep -Fxq 'ProtectHome=true' "$dry_run_service"
-! grep -Fq 'JIANLIAN_NODE_BINARY' "$dry_run_service"
-! grep -Fq '/root/' "$dry_run_service"
-! grep -Fq -- '--execute' "$dry_run_service"
-! grep -Fxq '[Install]' "$dry_run_service"
-for timer in \
-  ops/systemd/jianlian-liuhaoyi-wechat-recovery.timer \
-  ops/systemd/jianlian-liuhaoyi-recovery.timer; do
-  grep -Fxq 'OnUnitActiveSec=1min' "$timer"
-  grep -Fxq 'Persistent=false' "$timer"
-done
+grep -Fxq 'Type=oneshot' ops/systemd/jianlian-snpay-reconciliation.service
+grep -Fxq 'Type=oneshot' ops/systemd/jianlian-referral-commission-mature.service
 echo "SYSTEMD_VERIFY_PASS=yes"
-echo "SYSTEMD_RUNTIME_TEST_PASS=not_available"

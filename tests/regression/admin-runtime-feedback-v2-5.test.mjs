@@ -22,8 +22,8 @@ test("disable item uses p_remark while batch and restore keep p_reason", () => {
   assert.doesNotMatch(item, /p_reason/);
   for (const rpc of ["admin_disable_digital_inventory_batch", "admin_restore_digital_inventory_item"]) assert.match(route, new RegExp(`rpc\\("${rpc}", \\{[\\s\\S]*?p_reason: remark \\|\\| null`));
 });
-test("transient inventory and compensation feedback does not occupy page layout", () => {
-  for (const path of ["app/admin/inventory/page.tsx", "app/admin/system/compensations/page.tsx"]) {
+test("transient inventory feedback does not occupy page layout", () => {
+  for (const path of ["app/admin/inventory/page.tsx"]) {
     const page = read(path);
     assert.doesNotMatch(page, /setNotice|\[notice,/);
     assert.match(page, /toast.success/);

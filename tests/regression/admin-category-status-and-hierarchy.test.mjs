@@ -62,9 +62,8 @@ test("admin categories page invalidates storefront category snapshot on toggle a
   );
   assert.match(removeSection, /invalidatePublicCategories\(\)/);
 
-  assert.match(categoriesPageSource, /不能在已停用分类下发布商品（草稿除外）/);
-  assert.match(categoriesPageSource, /parentCategory && !isCategoryEnabled\(parentCategory\)/);
-  assert.match(categoriesPageSource, /当前一级分类下的二级分类均已停用/);
+  assert.match(categoriesPageSource, /前往商品管理/);
+  assert.doesNotMatch(categoriesPageSource, /function ProductDialog/);
 });
 
 test("home page hides disabled secondary categories and public snapshot propagates invalidation across tabs", () => {

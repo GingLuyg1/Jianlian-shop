@@ -181,11 +181,16 @@ export function computeOrderAmountsWithAddons(input: {
   };
 }
 
-export function computeOrderRefundableProductCap(order: {
-  total_amount?: number | string | null;
-  addon_amount?: number | string | null;
-  refunded_amount?: number | string | null;
-}): {
+export function computeOrderRefundableProductCap(
+  order: {
+    total_amount?: number | string | null;
+    addon_amount?: number | string | null;
+    refunded_amount?: number | string | null;
+  },
+  options?: {
+    hasAnyDelivered?: boolean;
+  }
+): {
   productCap: number;
   remainingRefundable: number;
   excludedAddonAmount: number;
@@ -193,12 +198,16 @@ export function computeOrderRefundableProductCap(order: {
   const totalCents = toCents(order.total_amount);
   const addonCents = toCents(order.addon_amount);
   const refundedCents = toCents(order.refunded_amount);
-  const productCapCents = Math.max(0, totalCents - addonCents);
+  // Undelivered orders (0 deliveries) allow refunding the entire paid amount including addon_amount
+  // so customers never lose warranty/addon fees when an order cannot be fulfilled at all.
+  const excludeAddon = options?.hasAnyDelivered !== false;
+  const effectiveExcludedCents = excludeAddon ? addonCents : 0;
+  const productCapCents = Math.max(0, totalCents - effectiveExcludedCents);
   const remainingCents = Math.max(0, productCapCents - refundedCents);
   return {
     productCap: fromCents(productCapCents),
     remainingRefundable: fromCents(remainingCents),
-    excludedAddonAmount: fromCents(addonCents),
+    excludedAddonAmount: fromCents(effectiveExcludedCents),
   };
 }
 

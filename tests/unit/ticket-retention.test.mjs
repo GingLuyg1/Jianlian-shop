@@ -84,18 +84,21 @@ function store(rows) {
   return { api, state };
 }
 
-test("admin reply marks ticket as completed (已处理) while preserving flag, reopening clears resolvedAt", async () => {
-  const { api, state } = store([{ ...old, status: "replied", isFlagged: true }]);
+test("admin reply keeps ticket status unchanged unless explicitly completed, reopening clears resolvedAt", async () => {
+  const { api, state } = store([{ ...old, status: "processing", isFlagged: true }]);
   const input = { ticketId: old.id, content: "Checking" };
   const { ticket } = await api.adminReplyServerTicket("admin", input);
-  assert.equal(ticket.status, "completed");
+  assert.equal(ticket.status, "processing");
   assert.equal(ticket.hasUnreadReply, true);
   assert.equal(ticket.isFlagged, true);
-  assert.ok(ticket.resolvedAt);
-  const firstResolvedAt = ticket.resolvedAt;
+  assert.equal(ticket.resolvedAt, undefined);
   const toggle = status => api.adminUpdateServerTicket("admin", { ticketId: old.id, status });
   await api.adminUpdateServerTicket("admin", { ticketId: old.id, isFlagged: false });
   assert.equal(state.rows[0].isFlagged, false);
+  await toggle("completed");
+  assert.equal(state.rows[0].status, "completed");
+  assert.ok(state.rows[0].resolvedAt);
+  const firstResolvedAt = state.rows[0].resolvedAt;
   await api.adminReplyServerTicket("", input);
   assert.equal(state.rows[0].status, "completed");
   assert.equal(state.rows[0].resolvedAt, firstResolvedAt);
@@ -153,7 +156,7 @@ test("a concurrent incoming message wins over cleanup on a stale snapshot", asyn
 
 test("support UI and Telegram report handled status and retention notices", () => {
   assert.equal(policy.TICKET_STATUSES.find((s) => s.value === "completed")?.label, "已处理");
-  assert.match(readFileSync("app/admin/tickets/page.tsx", "utf8"), /发送回复后工单将显示为/);
+  assert.match(readFileSync("app/admin/tickets/page.tsx", "utf8"), /发送回复不会自动结单/);
   assert.match(readFileSync("app/api/webhooks/telegram/route.ts", "utf8"), /已处理/);
   for (const file of ["components/support/TicketsCenterClient.tsx", "app/privacy/page.tsx"]) {
     assert.match(readFileSync(file, "utf8"), /TICKET_RETENTION_NOTICE/);

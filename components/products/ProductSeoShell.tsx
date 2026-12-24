@@ -384,7 +384,7 @@ export async function ProductSeoLayoutShell(props: {
 
   const ssrPriceText =
     locale === "en"
-      ? usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`
+      ? usdDisplay || `¥${Number(product.price ?? 0).toFixed(2)} CNY`
       : `¥${Number(product.price ?? 0).toFixed(2)}`;
 
   return (
@@ -416,7 +416,7 @@ export async function ProductSeoLayoutShell(props: {
         <h2>{displayName}</h2>
         <p>
           {locale === "en"
-            ? `Catalog SKU: ${toPublicMerchantSku(product.slug, product.id)}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. ${deliveryCopy.ssrSummarySentenceEn}`
+            ? `Catalog SKU: ${toPublicMerchantSku(product.slug, product.id)}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `¥${Number(product.price ?? 0).toFixed(2)} CNY`} (USDT). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. ${deliveryCopy.ssrSummarySentenceEn}`
             : `商品编号：${toPublicMerchantSku(product.slug, product.id)}。所属类目：${displayCategory || (deliveryCopy.kind === "shipping" ? "国际实体 SIM 卡服务" : "数字商品服务")}。售价：¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? `（约合 ${usdHint}，仅供参考）` : ""}。库存状态：${stockCount > 0 ? `现货 ${stockCount} 件` : "暂缺货"}。${deliveryCopy.ssrSummarySentenceZh}`}
         </p>
         {displayDesc ? <p>{displayDesc.slice(0, 1200)}</p> : null}

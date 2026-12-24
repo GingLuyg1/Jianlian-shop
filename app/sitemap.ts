@@ -24,6 +24,7 @@ const staticRoutes: Array<{
   { path: "/products/gift-cards", enPath: "/en/products/gift-cards", changeFrequency: "daily", priority: 0.85 },
   { path: "/products/sim-cards", enPath: "/en/products/sim-cards", changeFrequency: "weekly", priority: 0.8 },
   { path: "/products/account-recharge", enPath: "/en/products/account-recharge", changeFrequency: "weekly", priority: 0.75 },
+  { path: "/temp-phone", enPath: "/en/temp-phone", changeFrequency: "daily", priority: 0.85 },
   { path: "/api-otp", enPath: "/en/api-otp", changeFrequency: "daily", priority: 0.85 },
   { path: "/api-docs", enPath: "/en/api-docs", changeFrequency: "weekly", priority: 0.7 },
   { path: "/tools", enPath: "/en/tools", changeFrequency: "weekly", priority: 0.85 },
@@ -73,7 +74,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     routes.push(entry);
   };
 
+  const disabledBuiltInPaths = new Set<string>();
+  for (const cat of categories) {
+    if (cat.level !== 1 && cat.parent_id) continue;
+    if (categoryVisibility.get(cat.id) !== false) continue;
+    const builtInHref = resolveBuiltInStorefrontCategoryHref({
+      level: 1,
+      slug: cat.slug,
+      name: cat.name,
+    });
+    if (builtInHref) disabledBuiltInPaths.add(builtInHref);
+  }
+
   for (const item of staticRoutes) {
+    if (disabledBuiltInPaths.has(item.path)) continue;
     const zhUrl = `${SITE_URL}${item.path}`;
     if (item.enPath) {
       const enUrl = `${SITE_URL}${item.enPath}`;

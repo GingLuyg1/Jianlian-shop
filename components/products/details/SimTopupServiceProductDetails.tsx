@@ -1777,6 +1777,12 @@ export function resolveSimTopupCarrier(product: SimTopupDetailProduct): CarrierK
 }
 
 export function isSimTopupServiceProduct(product: SimTopupDetailProduct): boolean {
+  const deliveryKind = String(product?.metadata?.bitrefill_delivery_kind ?? "").trim().toLowerCase();
+  const slug = String(product?.slug ?? "").trim().toLowerCase();
+  const name = String(product?.name ?? "").trim().toLowerCase();
+  if (deliveryKind === "esim_new" || /(^|[-_\s])esim([-_\s]|$)/i.test(`${slug} ${name}`)) {
+    return false;
+  }
   return resolveSimTopupCarrier(product) !== null;
 }
 

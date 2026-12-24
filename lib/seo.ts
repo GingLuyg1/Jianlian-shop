@@ -413,12 +413,7 @@ export type SeoProductSitemapEntry = {
  */
 function isPreorderProductMetadata(metadata: Record<string, unknown> | null | undefined): boolean {
   if (!metadata || typeof metadata !== "object") return false;
-  return Boolean(
-    metadata.preorder === true ||
-      metadata.is_preorder === true ||
-      metadata.fulfillment_mode === "preorder" ||
-      metadata.delivery_mode === "preorder"
-  );
+  return isPreorderDeliveryMode(null, metadata);
 }
 
 export async function listSeoProductSitemapEntries(): Promise<SeoProductSitemapEntry[]> {

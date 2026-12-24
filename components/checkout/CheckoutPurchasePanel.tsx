@@ -68,6 +68,8 @@ export function CheckoutPurchasePanel({
     paymentDropdownRef,
     confirmed,
     setConfirmed,
+    fieldErrors,
+    clearFieldError,
     couponCode,
     setCouponCode,
     appliedCoupon,
@@ -159,7 +161,7 @@ export function CheckoutPurchasePanel({
 
           <div className="flex shrink-0 flex-col gap-3 px-1 -mx-1 py-0.5">
             <div className="shrink-0">
-              <label className="mb-1 block text-xs font-medium">
+              <label htmlFor="checkout-email-input" className="mb-1 block text-xs font-medium">
                 <span className="text-red-500">*</span>联系邮箱
                 {isShippingProduct && (
                   <span className="ml-1 text-[11px] font-normal text-muted-foreground">
@@ -168,27 +170,50 @@ export function CheckoutPurchasePanel({
                 )}
               </label>
               <MarqueePlaceholderInput
+                id="checkout-email-input"
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  if (fieldErrors.email) clearFieldError("email");
+                }}
                 placeholder={
                   isShippingProduct
                     ? "请输入接收物流通知的邮箱"
                     : "请输入接收卡密的邮箱"
                 }
-                className="h-9 rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm"
+                aria-invalid={Boolean(fieldErrors.email)}
+                className={cn(
+                  "h-9 rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm",
+                  fieldErrors.email && "border-red-400 bg-red-50/40 ring-1 ring-red-300 focus-visible:ring-red-400"
+                )}
                 overlayClassName="text-xs md:text-sm"
                 disabled={orderConfigurationLocked}
               />
+              {fieldErrors.email ? (
+                <p data-testid="checkout-error-email" className="mt-1 text-[11px] font-medium text-red-600">
+                  {fieldErrors.email}
+                </p>
+              ) : null}
             </div>
 
             {isMuseInviteBoostProduct(product) ? (
-              <MuseInviteCodeInput
-                value={museInviteCode}
-                onChange={(nextCode) => setMuseInviteCode(nextCode)}
-                disabled={orderConfigurationLocked}
-                error={museInviteCodeTouched}
-                onBlurComplete={() => setMuseInviteCodeTouched(true)}
-              />
+              <div>
+                <MuseInviteCodeInput
+                  value={museInviteCode}
+                  onChange={(nextCode) => {
+                    setMuseInviteCode(nextCode);
+                    if (fieldErrors.museInviteCode) clearFieldError("museInviteCode");
+                  }}
+                  disabled={orderConfigurationLocked}
+                  error={museInviteCodeTouched || Boolean(fieldErrors.museInviteCode)}
+                  onBlurComplete={() => setMuseInviteCodeTouched(true)}
+                />
+                {fieldErrors.museInviteCode ? (
+                  <p data-testid="checkout-error-muse-code" className="mt-1 text-[11px] font-medium text-red-600">
+                    {fieldErrors.museInviteCode}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
 
             <div className="shrink-0">
@@ -265,43 +290,74 @@ export function CheckoutPurchasePanel({
             {isShippingProduct ? (
               <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium">
+                  <label htmlFor="checkout-customer-name" className="mb-1 block text-xs font-medium">
                     <span className="text-red-500">*</span>收件人姓名
                   </label>
                   <Input
+                    id="checkout-customer-name"
                     value={customerName}
-                    onChange={(event) => setCustomerName(event.target.value)}
+                    onChange={(event) => {
+                      setCustomerName(event.target.value);
+                      if (fieldErrors.customerName) clearFieldError("customerName");
+                    }}
                     placeholder="收件人姓名"
-                    className="h-9 w-full rounded-xl border-slate-200/90 bg-slate-50 px-2.5 text-base md:text-sm"
+                    aria-invalid={Boolean(fieldErrors.customerName)}
+                    className={cn(
+                      "h-9 w-full rounded-xl border-slate-200/90 bg-slate-50 px-2.5 text-base md:text-sm",
+                      fieldErrors.customerName && "border-red-400 bg-red-50/40 ring-1 ring-red-300"
+                    )}
                   />
+                  {fieldErrors.customerName ? (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">{fieldErrors.customerName}</p>
+                  ) : null}
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium">
+                  <label htmlFor="checkout-customer-phone" className="mb-1 block text-xs font-medium">
                     <span className="text-red-500">*</span>联系电话
                   </label>
                   <Input
+                    id="checkout-customer-phone"
                     value={customerPhone}
-                    onChange={(event) => setCustomerPhone(event.target.value)}
+                    onChange={(event) => {
+                      setCustomerPhone(event.target.value);
+                      if (fieldErrors.customerPhone) clearFieldError("customerPhone");
+                    }}
                     placeholder="联系电话"
                     inputMode="tel"
                     autoComplete="tel"
-                    className="h-9 w-full rounded-xl border-slate-200/90 bg-slate-50 px-2.5 text-base md:text-sm"
+                    aria-invalid={Boolean(fieldErrors.customerPhone)}
+                    className={cn(
+                      "h-9 w-full rounded-xl border-slate-200/90 bg-slate-50 px-2.5 text-base md:text-sm",
+                      fieldErrors.customerPhone && "border-red-400 bg-red-50/40 ring-1 ring-red-300"
+                    )}
                   />
+                  {fieldErrors.customerPhone ? (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">{fieldErrors.customerPhone}</p>
+                  ) : null}
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-medium">
+                  <label htmlFor="checkout-shipping-address" className="mb-1 block text-xs font-medium">
                     <span className="text-red-500">*</span>详细地址
                   </label>
                   <Input
+                    id="checkout-shipping-address"
                     value={shippingAddress}
                     onChange={(event) => {
                       const nextAddress = event.target.value;
                       setShippingAddress(nextAddress);
                       setShippingRegion(nextAddress);
+                      if (fieldErrors.shippingAddress) clearFieldError("shippingAddress");
                     }}
                     placeholder="请输入省市区街道门牌等详细收货地址"
-                    className="h-9 w-full rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm"
+                    aria-invalid={Boolean(fieldErrors.shippingAddress)}
+                    className={cn(
+                      "h-9 w-full rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm",
+                      fieldErrors.shippingAddress && "border-red-400 bg-red-50/40 ring-1 ring-red-300"
+                    )}
                   />
+                  {fieldErrors.shippingAddress ? (
+                    <p className="mt-1 text-[11px] font-medium text-red-600">{fieldErrors.shippingAddress}</p>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -337,12 +393,13 @@ export function CheckoutPurchasePanel({
             (paymentLimitProfile.newAccountRestricted || paymentLimitProfile.blockFiatOrder) ? (
               <div
                 data-testid="checkout-payment-limit-banner"
+                data-no-currency-convert="true"
                 className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] leading-4 text-slate-600"
               >
                 <span className="min-w-0 flex-1 break-words">
                   {paymentLimitProfile.blockFiatOrder
                     ? "当前账号暂不支持法币在线支付"
-                    : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveFiatSingleLimitCny}（不含手续费）`}
+                    : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveFiatSingleLimitCny}（不含手续费）${isGuestUser ? "，登录正式账号后可按消费记录逐步提升额度" : ""}`}
                 </span>
                 <button
                   type="button"
@@ -454,13 +511,14 @@ export function CheckoutPurchasePanel({
             {checkoutFeeSummary ? (
               <div
                 data-testid="checkout-fee-breakdown"
+                data-no-currency-convert="true"
                 title={checkoutFeeSummary.breakdownLabel}
                 className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-lg border border-orange-100 bg-orange-50/60 px-2.5 py-1.5 text-[11px] leading-4 text-slate-700"
               >
                 <span className="min-w-0">
                   {checkoutFeeSummary.siteFeeRate > 0 && checkoutFeeSummary.externalFeeRate > 0
-                    ? `商品 ¥${checkoutFeeSummary.principal} + 手续费（${checkoutFeeSummary.breakdownLabel}）约 ¥${checkoutFeeSummary.totalFeeEstimate}`
-                    : `商品 ¥${checkoutFeeSummary.principal} + ${checkoutFeeSummary.effectiveFeePercentLabel} 手续费约 ¥${checkoutFeeSummary.totalFeeEstimate}`}
+                    ? `商品 ¥${checkoutFeeSummary.principal} + 手续费（${checkoutFeeSummary.breakdownLabel}，分步精确到分）约 ¥${checkoutFeeSummary.totalFeeEstimate}`
+                    : `商品 ¥${checkoutFeeSummary.principal} + ${checkoutFeeSummary.effectiveFeePercentLabel} 手续费（分步精确到分）约 ¥${checkoutFeeSummary.totalFeeEstimate}`}
                 </span>
                 <span className="shrink-0 font-semibold tabular-nums text-primary">
                   应付约 ¥{checkoutFeeSummary.cashierTotalEstimate}
@@ -539,6 +597,7 @@ export function CheckoutPurchasePanel({
                 <span className="min-w-0 truncate">{submitButtonLabel}</span>
                 <span className="mx-2 h-4 w-px shrink-0 bg-white/50" />
                 <span
+                  data-no-currency-convert={isOnlineFiatChannel(paymentMethod) ? "true" : undefined}
                   className="shrink-0 text-base font-semibold tabular-nums"
                   title={
                     checkoutFeeSummary
@@ -552,12 +611,23 @@ export function CheckoutPurchasePanel({
             </div>
           </div>
 
-          <div className="flex min-w-0 shrink-0 items-start gap-2 border-t border-border pt-2.5 text-[11px] leading-4">
+          <div
+            className={cn(
+              "flex min-w-0 shrink-0 items-start gap-2 border-t border-border pt-2.5 text-[11px] leading-4 transition-colors",
+              fieldErrors.agreement && "rounded-xl border border-red-300 bg-red-50/50 p-2"
+            )}
+          >
             <input
               id="checkout-agreement-confirmation"
               type="checkbox"
               checked={confirmed}
-              onChange={(event) => setConfirmed(event.target.checked)}
+              onChange={(event) => {
+                setConfirmed(event.target.checked);
+                if (event.target.checked && fieldErrors.agreement) {
+                  clearFieldError("agreement");
+                }
+              }}
+              aria-invalid={Boolean(fieldErrors.agreement)}
               aria-label="确认已阅读并同意当前订单协议"
               className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
             />
@@ -581,6 +651,11 @@ export function CheckoutPurchasePanel({
               >
                 查看协议
               </button>
+              {fieldErrors.agreement ? (
+                <p data-testid="checkout-error-agreement" className="mt-1 text-[11px] font-medium text-red-600">
+                  {fieldErrors.agreement}
+                </p>
+              ) : null}
               {selectedAddons.length > 0 ? (
                 <span className="mt-0.5 block text-[10px] text-amber-700">
                   含增值服务（+¥{addonAmount.toFixed(2)}）：增值服务费不包含在退款范围内，退款仅退还商品本身售价至账户余额。

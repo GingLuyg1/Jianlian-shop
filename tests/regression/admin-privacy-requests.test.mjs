@@ -63,50 +63,16 @@ test("privacy detail validates UUID and strictly scopes bounded timeline and aud
   assert.doesNotMatch(route, /before_summary|after_summary|metadata|error_message/);
 });
 
-test("privacy detail minimizes PII and has no delete, export, or state-changing UI", () => {
-  const page = file("app/admin/privacy-requests/[requestId]/page.tsx");
+test("privacy list renders inline detail drawer without state-changing UI and minimizes PII", () => {
+  const page = file("app/admin/privacy-requests/page.tsx");
   const route = file("app/api/admin/privacy-requests/[requestId]/route.ts");
   assert.match(page, /\/admin\/users\//);
-  assert.match(page, /最近处理时间线/);
-  assert.match(page, /最近后台审计/);
-  assert.match(page, /订单、支付、充值、退款与资金流水按既有保留规则处理/);
+  assert.match(page, /fetch\("\/api\/admin\/privacy-requests\/" \+ encodeURIComponent\(requestId\), \{ cache: "no-store" \}\)/);
+  assert.match(page, /隐私请求详情/);
   assert.doesNotMatch(page, /method:\s*"(?:POST|PATCH|DELETE)"|submitAction|complete_anonymize|window\.confirm/);
   for (const sensitive of ["password_hash", "access_token", "refresh_token", "raw_session", "mfa_secret", "authorization", "cookie", "service_role"]) {
     assert.doesNotMatch(route + page, new RegExp(sensitive, "i"));
   }
-});
-
-test("privacy detail adopts scoped Admin V2 foundations without changing its read contract", () => {
-  const page = file("app/admin/privacy-requests/[requestId]/page.tsx");
-  const layout = file("components/admin/AdminLayout.tsx");
-  const tokens = file("components/admin/v2/AdminV2.module.css");
-  const statusBadge = file("components/admin/v2/AdminStatusBadge.tsx");
-  const readOnlyBadge = file("components/admin/v2/AdminReadOnlyBadge.tsx");
-  const section = file("components/admin/v2/AdminSection.tsx");
-  const infoGrid = file("components/admin/v2/AdminInfoGrid.tsx");
-
-  for (const component of ["AdminStatusBadge", "AdminReadOnlyBadge", "AdminSection", "AdminInfoGrid", "AdminInfoItem"]) {
-    assert.match(page, new RegExp(component));
-  }
-  assert.match(layout, /v2Styles\.scope/);
-  for (const token of ["#f8fafc", "#ffffff", "#e2e8f0", "#0f172a", "#1d4ed8", "#eff6ff"]) {
-    assert.ok(tokens.includes(token));
-  }
-  for (const tone of ["success", "warning", "danger", "info", "neutral"]) {
-    assert.match(statusBadge, new RegExp(tone));
-  }
-  assert.match(statusBadge, /children: ReactNode/);
-  assert.match(readOnlyBadge, /<span/);
-  assert.doesNotMatch(readOnlyBadge, /<button|onClick|hover:/);
-  assert.match(section, /shadow-none/);
-  assert.match(infoGrid, /grid-cols-1/);
-  assert.match(infoGrid, /sm:grid-cols-2/);
-  assert.match(infoGrid, /\[overflow-wrap:anywhere\]/);
-  assert.doesNotMatch(infoGrid, /shadow|break-all/);
-  assert.match(page, /xl:grid-cols-\[minmax\(0,1fr\)_320px\]/);
-  assert.match(page, /最近 50 条以内/);
-  assert.match(page, /fetch\("\/api\/admin\/privacy-requests\/" \+ requestId, \{ cache: "no-store" \}\)/);
-  assert.doesNotMatch(page + layout + statusBadge + readOnlyBadge + section + infoGrid, /design\/admin-ui-v2|DESIGN PREVIEW|Mock Data|Not Production/);
 });
 
 test("privacy detail keeps separate 50-row event and strict audit limits", () => {

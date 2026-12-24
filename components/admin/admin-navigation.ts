@@ -56,7 +56,7 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
       { label: "订单管理", href: "/admin/orders" },
       { label: "支付流水", href: "/admin/payments" },
       { label: "充值管理", href: "/admin/recharges" },
-      { label: "售后退款", href: "/admin/refunds" },
+      { label: "退款台账", href: "/admin/refunds" },
       { label: "余额流水", href: "/admin/balance-ledger" },
       { label: "优惠券管理", href: "/admin/coupons" },
     ],
@@ -88,10 +88,11 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
     key: "users",
     label: "用户与客服",
     icon: Users,
-    routePrefixes: ["/admin/users", "/admin/privacy-requests", "/admin/tickets", "/admin/agents", "/admin/risk"],
+    routePrefixes: ["/admin/users", "/admin/privacy-requests", "/admin/tickets", "/admin/referrals", "/admin/agents", "/admin/risk"],
     children: [
       { label: "用户管理", href: "/admin/users" },
       { label: "工单处理", href: "/admin/tickets" },
+      { label: "推广返佣", href: "/admin/referrals" },
       { label: "代理与分销", href: "/admin/agents" },
       { label: "风险审核", href: "/admin/risk" },
     ],
@@ -101,7 +102,7 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
     key: "operations",
     label: "运营设置",
     icon: SlidersHorizontal,
-    routePrefixes: ["/admin/behavior", "/admin/settings", "/admin/notifications", "/admin/finance", "/admin/reports"],
+    routePrefixes: ["/admin/behavior", "/admin/settings", "/admin/notifications", "/admin/finance"],
     children: [
       { label: "站点设置", href: "/admin/settings" },
       { label: "邮件通知", href: "/admin/notifications/email-deliveries" },
@@ -121,7 +122,6 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
       { label: "异常中心", href: "/admin/system-errors" },
       { label: "请求追踪", href: "/admin/system/request-traces" },
       { label: "数据一致性巡检", href: "/admin/system/data-consistency" },
-      { label: "事务补偿", href: "/admin/system/compensations" },
       { label: "数据库状态", href: "/admin/system/database" },
       { label: "操作日志", href: "/admin/audit-logs" },
       { label: "安全与 2FA", href: "/admin/security" },
@@ -146,7 +146,7 @@ export function isAdminNavigationLinkActive(
     return isPathActive(pathname, href) && productView !== "categories";
   }
   if (href === "/admin/finance") {
-    return isPathActive(pathname, "/admin/finance") || isPathActive(pathname, "/admin/reports");
+    return isPathActive(pathname, "/admin/finance");
   }
   if (href === "/admin/users") {
     return isPathActive(pathname, "/admin/users") || isPathActive(pathname, "/admin/privacy-requests");

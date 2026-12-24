@@ -348,6 +348,8 @@ export default function TempPhoneWorkspaceClient() {
 
   const [contactEmail, setContactEmail] = useState("");
   const [emailError, setEmailError] = useState(false);
+  const [agreementAccepted, setAgreementAccepted] = useState(false);
+  const [agreementError, setAgreementError] = useState(false);
   const emailAutoFilledRef = useRef(false);
   const emailInputRef = useRef<HTMLInputElement>(null);
 
@@ -717,6 +719,13 @@ export default function TempPhoneWorkspaceClient() {
       router.push(`/login?redirect=${encodeURIComponent("/temp-phone")}`);
       return;
     }
+
+    if (!agreementAccepted) {
+      setAgreementError(true);
+      toast.warning("请先阅读并勾选同意用户协议与退款政策");
+      return;
+    }
+    setAgreementError(false);
 
     const agreementPayload = REQUIRED_AGREEMENT_TYPES.map((t) =>
       legalDocs.find((d) => d.document_type === t)
@@ -1631,6 +1640,32 @@ export default function TempPhoneWorkspaceClient() {
                 </div>
 
                 <div className="shrink-0 border-t border-[#ebd8c7]/80 bg-white/95 px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3">
+                  <label
+                    className={cn(
+                      "mb-2 flex cursor-pointer items-start gap-2 rounded-xl px-2 py-1.5 text-[11px] leading-4 text-[#5c4a3c]",
+                      agreementError && "border border-rose-300 bg-rose-50/70 text-rose-700"
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={agreementAccepted}
+                      onChange={(e) => {
+                        setAgreementAccepted(e.target.checked);
+                        if (e.target.checked) setAgreementError(false);
+                      }}
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#D96325]"
+                    />
+                    <span>
+                      我已阅读并同意{" "}
+                      <Link href="/terms" target="_blank" className="font-semibold text-[#c2410c] underline underline-offset-2">
+                        用户协议
+                      </Link>{" "}
+                      与{" "}
+                      <Link href="/refund" target="_blank" className="font-semibold text-[#c2410c] underline underline-offset-2">
+                        退款政策
+                      </Link>
+                    </span>
+                  </label>
                   <button
                     type="button"
                     data-testid="temp-phone-mobile-checkout-submit"
@@ -2326,6 +2361,35 @@ export default function TempPhoneWorkspaceClient() {
             </div>
 
             {/* 底部 7:3 行动按钮 */}
+            <label
+              data-testid="temp-phone-agreement-label"
+              className={cn(
+                "flex cursor-pointer items-start gap-2 rounded-xl px-2 py-1.5 text-[11px] leading-4 text-[#5c4a3c]",
+                agreementError && "border border-rose-300 bg-rose-50/70 text-rose-700"
+              )}
+            >
+              <input
+                type="checkbox"
+                data-testid="temp-phone-agreement-checkbox"
+                checked={agreementAccepted}
+                onChange={(e) => {
+                  setAgreementAccepted(e.target.checked);
+                  if (e.target.checked) setAgreementError(false);
+                }}
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#D96325]"
+              />
+              <span>
+                我已阅读并同意{" "}
+                <Link href="/terms" target="_blank" className="font-semibold text-[#c2410c] underline underline-offset-2">
+                  用户协议
+                </Link>{" "}
+                与{" "}
+                <Link href="/refund" target="_blank" className="font-semibold text-[#c2410c] underline underline-offset-2">
+                  退款政策
+                </Link>
+                {agreementError ? "（请先勾选确认）" : ""}
+              </span>
+            </label>
             <div className="grid grid-cols-[7fr_3fr] gap-2 border-t border-[#ebd8c7]/70 pt-2.5">
               <button
                 type="button"
