@@ -59,6 +59,8 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
     "Unsure about your account region, or need bulk / other denominations?",
   "本站已覆盖全球 12 大主流数字品牌数百个国家和地区官方礼品卡，任何选区或兑换疑问可随时联系在线客服。":
     "We stock official gift cards across 12 major global brands and dozens of regions — contact Live Support anytime.",
+  "本站已覆盖全球多国主流数字品牌与数百个国家和地区官方礼品卡，任何选区或兑换疑问可随时联系在线客服。":
+    "We stock official gift cards across major global brands and dozens of regions — contact Live Support anytime.",
   "买家常见疑问与售后速查 (FAQ)": "Buyer FAQ & After-Sales",
 
   // === 1. PlayStation Store (PSN) ===
@@ -1497,4 +1499,77 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "本地预览": "Local Preview",
   "遇到兑换风控？联系在线客服": "Redemption issue? Contact Live Support",
   "官方纯净卡密 · 一键复制核销": "Pure Official Code · One-Click Copy & Redeem",
+
+  // === New Pure-PIN Gift Card Brands (OpenAI, Roblox, Valorant, Uber, DoorDash, Walmart, Shopee, NordVPN, Flightgift, Discord) ===
+  "OpenAI 礼品卡": "OpenAI Gift Card",
+  "OpenAI / ChatGPT 官方礼品卡": "OpenAI / ChatGPT Official Gift Card",
+  "OpenAI 官方数字礼品卡 · 免绑海外信用卡自助充值 ChatGPT 余额":
+    "Official OpenAI Digital Gift Card · Self-Redeem ChatGPT Credit Without a Foreign Card",
+  "OpenAI 官方礼品卡 PIN 交付格式": "Official OpenAI Gift Card PIN Format",
+  "前往 ChatGPT / OpenAI 官网兑换": "Open ChatGPT / OpenAI",
+  "Roblox 礼品卡": "Roblox Gift Card",
+  "Roblox 罗布乐思": "Roblox",
+  "Roblox 官方数字点卡 · 兑换 Robux 虚拟币 & Roblox Premium 会员":
+    "Official Roblox Digital PIN · Redeem for Robux & Roblox Premium",
+  "Roblox 官方 PIN 兑换码交付格式": "Official Roblox Gift Card PIN Format",
+  "前往 Roblox 官方兑换页": "Open Roblox Redeem",
+  "Valorant 拳头点卡": "Valorant / Riot PIN",
+  "Valorant / Riot 拳头点卡": "Valorant / Riot Games",
+  "拳头官方直供预付卡 · 秒充无畏契约 VP 点券 & 英雄联盟 RP":
+    "Official Riot Prepaid PIN · Instant Valorant VP & League of Legends RP",
+  "Valorant / Riot 官方预付卡 PIN 格式": "Official Valorant / Riot Prepaid PIN Format",
+  "前往 Valorant 官网了解充值": "Open Valorant Official Site",
+  "Uber 礼品卡": "Uber Gift Card",
+  "Uber / Uber Eats 优步": "Uber / Uber Eats",
+  "Uber 打车与 Uber Eats 外卖双用 · 充入 Uber Cash 余额永久有效":
+    "Valid for Uber Rides & Uber Eats · Permanent Uber Cash Balance",
+  "Uber / Uber Eats 官方礼品卡 PIN 格式": "Official Uber & Uber Eats PIN Format",
+  "前往 Uber 官方礼品卡页": "Open Uber Gift Cards",
+  "DoorDash 礼品卡": "DoorDash Gift Card",
+  "DoorDash 外卖礼品卡": "DoorDash",
+  "北美头部外卖与商超配送平台 · 充入 DoorDash 余额畅享美食生鲜":
+    "Leading Food & Grocery Delivery · Redeem Directly to DoorDash Credit",
+  "DoorDash 官方礼品卡 PIN 交付格式": "Official DoorDash Gift Card PIN Format",
+  "前往 DoorDash 官方兑换页": "Open DoorDash Redeem",
+  "Walmart 礼品卡": "Walmart Gift Card",
+  "Walmart 沃尔玛礼品卡": "Walmart",
+  "沃尔玛官网 & 线下门店通用 · 含卡号与 PIN 安全码 · 海淘日用神卡":
+    "Valid Online & In-Store · Card Number + 4-Digit PIN Delivered Instantly",
+  "Walmart 官方电子礼品卡（卡号 + PIN）交付格式": "Official Walmart eGift Card (Number + PIN) Format",
+  "前往 Walmart 官网管理礼品卡": "Open Walmart Gift Cards",
+  "Shopee 礼品卡": "Shopee Gift Card",
+  "Shopee 虾皮礼品卡": "Shopee",
+  "东南亚/海外主流电商平台 · 官方充值码轻松抵扣购物消费":
+    "Official Regional Shopee Voucher PIN · Shop Seamlessly Without a Local Bank Card",
+  "Shopee 官方礼品卡 / 代金券 PIN 格式": "Official Shopee Voucher / Gift Card PIN Format",
+  "前往 Shopee 官网对应站点": "Open Shopee Official Site",
+  "NordVPN 激活码": "NordVPN Code",
+  "NordVPN 官方订阅激活码": "NordVPN Official Subscription",
+  "全球知名加密隐私网络服务 · 官方正版激活码 · 最多 10 台设备同时守护":
+    "Official NordVPN Activation Code · Up to 10 Devices · Zero Auto-Renewal",
+  "NordVPN 官方订阅激活码交付格式": "Official NordVPN Subscription Code Format",
+  "前往 Nord Account 官方激活页": "Open Nord Account Activate",
+  "Flightgift 机票卡": "Flightgift Card",
+  "Flightgift 全球机票礼品卡": "Flightgift Airline Card",
+  "全球 400+ 航空公司机票通用 · 2 年超长有效期 · 商旅出行与送礼臻选":
+    "400+ Global Airlines · 2-Year Validity · Flexible Flight Booking Gift Card",
+  "Flightgift 官方机票礼品卡 PIN 交付格式": "Official Flightgift Travel Voucher Format",
+  "前往 Flightgift 官网订票兑换": "Open Flightgift Redeem",
+  "Discord Nitro 礼品卡": "Discord Nitro Gift Card",
+  "Discord Nitro 官方礼品卡": "Discord Nitro",
+  "Discord 官方 Nitro 会员卡密 · 解锁高清推流、大文件上传与服务器助力":
+    "Official Discord Nitro PIN · HD Streaming, 500MB Uploads & Server Boosts",
+  "Discord Nitro 官方纯兑换码交付格式": "Official Discord Nitro Code Format",
+  "前往 Discord 客户端兑换": "Open Discord App",
+  "O2 英国": "O2 UK",
+  "Vodafone 德国 (CallYa)": "Vodafone Germany (CallYa)",
+  "Telekom 德国电信": "Telekom Germany",
+  "O2 德国 (Prepaid)": "O2 Germany (Prepaid)",
+  "Lebara 德国": "Lebara Germany",
+  "Vodafone 澳大利亚": "Vodafone Australia",
+  "Lycamobile 澳大利亚": "Lycamobile Australia",
+  "Amaysim 澳大利亚": "Amaysim Australia",
+  "Lebara 澳大利亚": "Lebara Australia",
+  "Vodafone 荷兰": "Vodafone Netherlands",
+  "Kena Mobile 意大利": "Kena Mobile Italy",
 };

@@ -23,8 +23,16 @@ import {
 const AUTO_DELIVERY_TYPES = new Set(["automatic", "auto", "card", "account", "auto_delivery"]);
 const DEFAULT_POLL_DELAYS_MS = [2000, 2500, 3000, 3000, 3500, 3500, 4000, 4000, 4500];
 const BITREFILL_MAX_CART_ITEMS = BITREFILL_MAX_ORDER_QUANTITY;
+export const BITREFILL_LINK_ONLY_ERROR_CODE = "BITREFILL_LINK_ONLY_REDEMPTION_MANUAL_REVIEW";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function assertBitrefillRecipientTypeAllowed(detail: { recipientType?: unknown } | null | undefined): void {
+  const normalized = String(detail?.recipientType ?? "").trim().toLowerCase();
+  if (normalized !== "none") {
+    throw new Error(`BITREFILL_UNSUPPORTED_RECIPIENT_TYPE:${normalized || "unknown"}`);
+  }
+}
 
 type BitrefillOrderCandidate = {
   orderId: string;
@@ -372,18 +380,86 @@ async function recordBitrefillNonFulfilledOutcome(input: {
   }
 }
 
+async function handleBitrefillLinkOnlyRedemption(input: {
+  service: SupabaseClient;
+  candidate: BitrefillOrderCandidate;
+  requestId: string;
+  attemptToken: string;
+  invoiceId: string;
+  triggerSource: string;
+  usdCnyRate: number;
+  liveUsdCost?: number | null;
+  liveCostCny?: number | null;
+}): Promise<void> {
+  void notifyBitrefillCostAnomaly({
+    reason: "外链型卡单快速止损：上游仅返回领码链接无纯 PIN，已中止轮询并转人工复核",
+    usdCnyRate: input.usdCnyRate,
+    orderId: input.candidate.orderId,
+    anomalies: [
+      {
+        kind: "LINK_ONLY_REDEMPTION",
+        skuId: input.candidate.skuId ?? input.candidate.productId,
+        skuTitle: `${input.candidate.supplierProductId} / ${input.candidate.supplierSku}`,
+        supplierProductId: input.candidate.supplierProductId,
+        supplierSku: input.candidate.supplierSku,
+        currentMaxUnitCostUsd: input.candidate.maxUnitCostUsd,
+        liveUsdCost: input.liveUsdCost ?? null,
+        currentRetailCny: input.candidate.lineTotalCny,
+        liveCostCny: input.liveCostCny ?? null,
+        detail: "上游订单已交付但仅包含外链领码凭证，无可用纯 code/pin；已拦截外链透传并进入人工复核",
+      },
+    ],
+  });
+  try {
+    await input.service.rpc("write_delivery_log", {
+      p_order_id: input.candidate.orderId,
+      p_order_item_id: input.candidate.orderItemId,
+      p_inventory_id: null,
+      p_trigger_source: input.triggerSource,
+      p_event_type: "delivery_failed",
+      p_message: "上游返回仅含外链领码凭证（无可用纯兑换码/PIN），为防外链泄漏已立即中止轮询并转人工复核",
+      p_detail: {
+        supplier: "bitrefill",
+        reason: BITREFILL_LINK_ONLY_ERROR_CODE,
+        has_external_link: true,
+        external_invoice_id: input.invoiceId,
+        manual_review_required: true,
+      },
+    });
+  } catch {
+    // Best-effort delivery log
+  }
+  await recordBitrefillNonFulfilledOutcome({
+    service: input.service,
+    orderId: input.candidate.orderId,
+    orderItemId: input.candidate.orderItemId,
+    requestId: input.requestId,
+    attemptToken: input.attemptToken,
+    status: "UNCERTAIN",
+    retryable: false,
+    errorCode: BITREFILL_LINK_ONLY_ERROR_CODE,
+    invoiceId: input.invoiceId,
+    triggerSource: input.triggerSource,
+  });
+}
+
 export async function reconcileBitrefillOrder(
   service: SupabaseClient,
   orderId: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  options?: {
+    client?: ReturnType<typeof createBitrefillLiveClient>;
+    triggerSource?: string;
+  }
 ): Promise<SupplierFulfillmentSummary> {
   const summary = zeroSupplierSummary();
-  if (!env.BITREFILL_API_KEY?.trim()) return summary;
+  if (!options?.client && !env.BITREFILL_API_KEY?.trim()) return summary;
 
   const candidates = await loadBitrefillCandidates(service, orderId);
   if (!candidates.length) return summary;
 
-  const client = createBitrefillLiveClient({ apiKey: env.BITREFILL_API_KEY });
+  const client = options?.client ?? createBitrefillLiveClient({ apiKey: env.BITREFILL_API_KEY! });
+  const triggerSource = options?.triggerSource ?? "reconcile_bitrefill_order";
   const usdCnyRate = await resolveLiveBitrefillUsdCnyRate(service, env);
 
   for (const candidate of candidates) {
@@ -437,6 +513,21 @@ export async function reconcileBitrefillOrder(
           usdCnyRate,
         });
         summary.fulfilled++;
+      } else if (result.status === "link_only_redemption") {
+        const liveUsdCost = typeof result.actualUsdCost === "number" && result.actualUsdCost > 0 ? result.actualUsdCost : null;
+        await handleBitrefillLinkOnlyRedemption({
+          service,
+          candidate,
+          requestId: String(root.request_id),
+          attemptToken: String(root.attempt_token),
+          invoiceId: String(attempt.external_invoice_id),
+          triggerSource,
+          usdCnyRate,
+          liveUsdCost,
+          liveCostCny: liveUsdCost !== null ? Number((liveUsdCost * usdCnyRate).toFixed(2)) : null,
+        });
+        summary.uncertain++;
+        summary.lastErrorCode = BITREFILL_LINK_ONLY_ERROR_CODE;
       } else {
         summary.uncertain++;
         summary.lastErrorCode = result.failed ? "BITREFILL_INVOICE_FAILED" : "BITREFILL_DELIVERY_PENDING";
@@ -454,15 +545,20 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
   service: SupabaseClient,
   orderId: string,
   triggerSource: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  options?: {
+    client?: ReturnType<typeof createBitrefillLiveClient>;
+    pollDelaysMs?: number[];
+  }
 ): Promise<SupplierFulfillmentSummary> {
   const summary = zeroSupplierSummary();
-  if (!isLiveEnabled(env)) return summary;
+  if (!options?.client && !isLiveEnabled(env)) return summary;
 
   const candidates = await loadBitrefillCandidates(service, orderId);
   if (!candidates.length) return summary;
 
-  const client = createBitrefillLiveClient({ apiKey: env.BITREFILL_API_KEY! });
+  const client = options?.client ?? createBitrefillLiveClient({ apiKey: env.BITREFILL_API_KEY! });
+  const pollDelaysMs = options?.pollDelaysMs ?? DEFAULT_POLL_DELAYS_MS;
   const usdCnyRate = await resolveLiveBitrefillUsdCnyRate(service, env);
 
   for (const candidate of candidates) {
@@ -486,7 +582,10 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
           continue;
         }
         if (existingAttempt.external_invoice_id) {
-          const rec = await reconcileBitrefillOrder(service, orderId, env);
+          const rec = await reconcileBitrefillOrder(service, orderId, env, {
+            client: options?.client,
+            triggerSource,
+          });
           if (rec.fulfilled > 0) summary.fulfilled++;
           else {
             summary.uncertain++;
@@ -523,6 +622,54 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
       }
 
       const detail = await client.getProductDetail(candidate.supplierProductId);
+
+      // Hard pre-purchase gate: ONLY recipientType === "none" (pure PIN/voucher) is permitted.
+      // Rejects phone_number direct top-ups, account/email refills, and unauthorized mixed/eSIM items
+      // BEFORE any claim or buy-products call so USD balance is never debited on unsupported types.
+      const normalizedRecipientType = String(detail.recipientType ?? "").trim().toLowerCase();
+      if (normalizedRecipientType !== "none") {
+        const reasonCode = `BITREFILL_UNSUPPORTED_RECIPIENT_TYPE:${normalizedRecipientType || "unknown"}`;
+        void notifyBitrefillCostAnomaly({
+          reason: `自动采购门禁拦截：商品 recipient_type=${normalizedRecipientType || "unknown"} 非纯 PIN 类型`,
+          usdCnyRate,
+          orderId: candidate.orderId,
+          anomalies: [
+            {
+              kind: "UNSUPPORTED_RECIPIENT_TYPE",
+              skuId: candidate.skuId ?? candidate.productId,
+              skuTitle: `${candidate.supplierProductId} / ${candidate.supplierSku}`,
+              supplierProductId: candidate.supplierProductId,
+              supplierSku: candidate.supplierSku,
+              currentMaxUnitCostUsd: candidate.maxUnitCostUsd,
+              liveUsdCost: null,
+              currentRetailCny: candidate.lineTotalCny,
+              liveCostCny: null,
+              detail: `商品 recipient_type=${normalizedRecipientType || "unknown"} 不允许自动采购（仅放行 none 纯 PIN 卡密）`,
+            },
+          ],
+        });
+        try {
+          await service.rpc("write_delivery_log", {
+            p_order_id: candidate.orderId,
+            p_order_item_id: candidate.orderItemId,
+            p_inventory_id: null,
+            p_trigger_source: triggerSource,
+            p_event_type: "delivery_failed",
+            p_message: `Bitrefill 门禁拦截：该商品 recipient_type=${normalizedRecipientType || "unknown"} 非纯 PIN 卡密类型，已中止自动采购转人工处理`,
+            p_detail: {
+              supplier: "bitrefill",
+              reason: reasonCode,
+              recipient_type: normalizedRecipientType || "unknown",
+              supplier_product_id: candidate.supplierProductId,
+              manual_fallback: true,
+            },
+          });
+        } catch {
+          // Best-effort delivery log
+        }
+        throw new Error(reasonCode);
+      }
+
       const unitUsdCost = resolveBitrefillPackageUsdCost(detail, candidate.supplierSku);
       const totalUsdCost = Number((unitUsdCost * candidate.quantity).toFixed(2));
 
@@ -910,9 +1057,10 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
       // 6. Poll REST GET /v2/invoices/{invoiceId} until delivered (bounded window)
       let delivered = false;
       let deliveryFailed = false;
+      let linkOnlyRedemption = false;
       let failedErrorCode = "BITREFILL_DELIVERY_FAILED";
-      for (let i = 0; i <= DEFAULT_POLL_DELAYS_MS.length; i++) {
-        if (i > 0) await sleep(DEFAULT_POLL_DELAYS_MS[i - 1]);
+      for (let i = 0; i <= pollDelaysMs.length; i++) {
+        if (i > 0) await sleep(pollDelaysMs[i - 1]);
         try {
           const res = await client.fetchDeliverables(purchased.invoiceId);
           if (res.delivered && res.content) {
@@ -934,6 +1082,12 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
             summary.fulfilled++;
             break;
           }
+          if (res.status === "link_only_redemption") {
+            // Fast fail-stop: upstream already delivered an external link with no usable code/pin.
+            // Abort remaining poll delays immediately and escalate to manual review without leaking any link.
+            linkOnlyRedemption = true;
+            break;
+          }
           if (res.failed) {
             deliveryFailed = true;
             const rawErr = (res as { error?: unknown; status?: unknown }).error ?? (res as { status?: unknown }).status;
@@ -945,7 +1099,22 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
         }
       }
 
-      if (deliveryFailed) {
+      if (linkOnlyRedemption) {
+        await handleBitrefillLinkOnlyRedemption({
+          service,
+          candidate,
+          requestId: claimedRoot.requestId,
+          attemptToken: claimedRoot.attemptToken,
+          invoiceId: purchased.invoiceId,
+          triggerSource,
+          usdCnyRate,
+          liveUsdCost: unitUsdCost,
+          liveCostCny: Number((totalUsdCost * usdCnyRate).toFixed(2)),
+        });
+        outcomeRecorded = true;
+        summary.uncertain++;
+        summary.lastErrorCode = BITREFILL_LINK_ONLY_ERROR_CODE;
+      } else if (deliveryFailed) {
         await recordBitrefillNonFulfilledOutcome({
           service,
           orderId: candidate.orderId,

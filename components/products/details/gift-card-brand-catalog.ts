@@ -9,7 +9,17 @@ export type GiftCardBrandKey =
   | "twitch"
   | "google_play"
   | "steam"
-  | "netflix";
+  | "netflix"
+  | "openai"
+  | "roblox"
+  | "valorant"
+  | "uber"
+  | "doordash"
+  | "walmart"
+  | "shopee"
+  | "nordvpn"
+  | "flightgift"
+  | "discord";
 
 export interface GiftCardDetailProduct {
   id?: string;
@@ -139,6 +149,18 @@ const CATEGORY_SLUG_TO_BRAND: Record<string, GiftCardBrandKey> = {
   "google-play-gift-card": "google_play",
   "steam-gift-card": "steam",
   "netflix-gift-card": "netflix",
+  "openai-gift-card": "openai",
+  "roblox-gift-card": "roblox",
+  "valorant-gift-card": "valorant",
+  "riot-gift-card": "valorant",
+  "uber-gift-card": "uber",
+  "uber-eats-gift-card": "uber",
+  "doordash-gift-card": "doordash",
+  "walmart-gift-card": "walmart",
+  "shopee-gift-card": "shopee",
+  "nordvpn-gift-card": "nordvpn",
+  "flightgift-gift-card": "flightgift",
+  "discord-gift-card": "discord",
 };
 
 export function resolveGiftCardBrand(
@@ -161,8 +183,19 @@ export function resolveGiftCardBrand(
   const nameLower = name.toLowerCase();
   const joined = `${id} ${slug} ${spid}`;
 
-  // Avoid catching digital accounts (e.g. Steam account or Twitch account under digital-accounts)
+  // Avoid catching digital accounts (e.g. Steam/Discord/Twitch accounts under digital-accounts)
+  // or AI membership top-ups/accounts (e.g. ChatGPT Plus recharge under ai-membership).
   const catPath = String(product.metadata?.category_path ?? "").toLowerCase();
+  const hasExplicitGiftCardWord = /礼品卡|gift\s*card|充值卡/i.test(name);
+  const isAiMembershipProduct =
+    product.category === "ai-membership" ||
+    catPath.startsWith("ai-membership") ||
+    id.startsWith("ai-") ||
+    slug.startsWith("ai-") ||
+    /代充|会员代订|成品号|独享号|共享号/.test(name) ||
+    (!hasExplicitGiftCardWord &&
+      /(?:chatgpt|openai)/i.test(`${joined} ${nameLower}`) &&
+      /(?:^|[\s_-])(?:plus|pro|team)(?:$|[\s_-])|订阅|月卡|年卡/i.test(`${joined} ${nameLower}`));
   const looksLikeGiftCard =
     product.category === "gift-cards" ||
     slug.startsWith("bitrefill-") ||
@@ -187,6 +220,33 @@ export function resolveGiftCardBrand(
   if (/google-play/.test(joined) || /google\s*play/i.test(nameLower)) return "google_play";
   if (/bitrefill-steam|\bsteam-/.test(joined) || (nameLower.includes("steam") && /礼品卡|充值卡|钱包|gift/i.test(name))) return "steam";
   if (/netflix/.test(joined) || /netflix|奈飞/i.test(nameLower)) return "netflix";
+
+  // OpenAI / ChatGPT gift card: strictly scoped to gift-cards or explicit bitrefill-openai / openai-(gift|card|pin|<region>) slugs;
+  // NEVER matches ai-membership ChatGPT recharges, subscriptions, or accounts (even when category is omitted).
+  if (
+    !isAiMembershipProduct &&
+    (
+      /(?:^|\s)(?:bitrefill-openai|openai-(?:gift|card|pin|us|usa|uk|gb|eu|ca|au|jp|de|fr|es|it|nl|sg|hk|tw|kr|tr|br|mx|in))(?:-|\s|$)/.test(joined) ||
+      (product.category === "gift-cards" && (/openai|chatgpt/i.test(joined) || /openai|chatgpt/i.test(nameLower))) ||
+      (/openai|chatgpt/i.test(nameLower) && /礼品卡|充值卡|gift\s*card/i.test(name))
+    )
+  ) {
+    return "openai";
+  }
+  if (/roblox/.test(joined) || /roblox|罗布乐思|robux/i.test(nameLower)) return "roblox";
+  if (/valorant|riot-games|riot-points|league-of-legends/.test(joined) || /valorant|无畏契约|瓦罗兰特|riot\s*(?:pin|points|gift)|拳头点卡/i.test(nameLower)) return "valorant";
+  if (/\buber(?:-|$)|uber-eats/.test(joined) || /\buber\b|uber\s*eats|优步/i.test(nameLower)) return "uber";
+  if (/doordash/.test(joined) || /doordash|多达外卖/i.test(nameLower)) return "doordash";
+  if (/walmart/.test(joined) || /walmart|沃尔玛/i.test(nameLower)) return "walmart";
+  if (/shopee/.test(joined) || /shopee|虾皮/i.test(nameLower)) return "shopee";
+  if (/nordvpn|nord-vpn/.test(joined) || /nord\s*vpn/i.test(nameLower)) return "nordvpn";
+  if (/flightgift|flight-gift/.test(joined) || /flight\s*gift/i.test(nameLower)) return "flightgift";
+  if (
+    /bitrefill-discord|\bdiscord-(?:nitro|gift|card|us|usa|eu|uk|ca|au)/.test(joined) ||
+    (nameLower.includes("discord") && /礼品卡|充值卡|nitro|gift\s*card/i.test(name) && !/账号|成品号|白号|老号/.test(name))
+  ) {
+    return "discord";
+  }
 
   return null;
 }
@@ -1677,6 +1737,1203 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       ["交付格式", "Netflix 官方礼品卡 PIN 码，支付后 7×24h 自动发码"],
       ["支持画质", "支持 Standard / 4K 超高清 Premium 套餐抵扣（具体套餐在官网任选）"],
       ["售后保障", "官方正规白卡；一次性数字卡密发出后不支持无理由退换"],
+    ],
+  },
+
+  openai: {
+    key: "openai",
+    brandName: "OpenAI / ChatGPT 官方礼品卡",
+    shortName: "OpenAI 礼品卡",
+    englishBadge: "OpenAI Official Gift Card PIN",
+    tagline: "OpenAI 官方数字礼品卡 · 免绑海外信用卡自助充值 ChatGPT 余额",
+    introSummary: (r, c, cur) =>
+      `适用于 ${c}区 (${cur}) OpenAI / ChatGPT 个人账号官方自助充值。无需交出账号密码、免绑海外 Visa/MasterCard 信用卡，在官方页面输入卡密即可充入账单余额，用于 ChatGPT Plus / Pro 订阅或官方消费抵扣。`,
+    theme: {
+      heroGradient: "from-[#064E3B] via-[#047857] to-[#0F172A]",
+      heroGlowA: "bg-emerald-400/25",
+      heroGlowB: "bg-teal-300/20",
+      badgeClass: "border-emerald-300/35 bg-emerald-400/15 text-emerald-100",
+      accentText: "text-[#059669]",
+      accentBgSoft: "bg-emerald-50/50",
+      accentBorder: "border-emerald-200/85",
+      accentIconBg: "bg-emerald-100 text-[#059669]",
+      buttonBg: "bg-[#10A37F] hover:bg-[#059669]",
+      codeText: "text-[#047857]",
+      guaranteeBorder: "border-emerald-200/90",
+      guaranteeBg: "from-emerald-50 via-teal-50/35 to-white",
+      guaranteeTitle: "text-emerald-950",
+    },
+    codeFormat: {
+      title: "OpenAI 官方礼品卡 PIN 交付格式",
+      subtitle: "支付成功后系统全自动直供并派发 OpenAI 官方数字兑换码（可在「我的订单」一键复制）：",
+      sampleCode: "OAI-XXXX-XXXX-XXXX",
+      sampleComment: "// OpenAI Official Gift Card PIN（示例格式，以实际交付为准）",
+      anatomy: ["① OpenAI 官方正版卡密", "② 对应国家/币种账号", "③ 全程免交账号密码", "④ 7×24h 支付后自动秒发"],
+      promises: ["官方一手正版授权直供", "免海外信用卡防 Stripe 拒付", "本人账号自主兑换更安全"],
+    },
+    officialRedeemUrl: "https://chatgpt.com/",
+    officialRedeemLabel: "前往 ChatGPT / OpenAI 官网兑换",
+    guarantees: [
+      { title: "官方一手正版直供", desc: "正规持牌渠道官方数字卡密，避免黑卡或异常虚拟卡导致的 OpenAI 封号风险。" },
+      { title: "全程无需交出账号密码", desc: "发码后由您在自己账号内自助核销，隐私与聊天记录完全掌握在本人手中。" },
+      { title: "异常码优先核查兜底", desc: "如首次兑换提示代码异常，请保留含账号地区与错误提示的完整截图联系在线客服核验。" },
+    ],
+    highlights: (r, c) => [
+      { title: "绕开外币卡拒付", tag: "告别 Stripe 拦截", desc: `无需申请${c}当地银行卡或高手续费虚拟卡，用人民币/余额即可自助获取官方卡密。` },
+      { title: "本人主号安全自主充", tag: "零共享风控", desc: "直接兑换至您的个人 OpenAI 账号，无需提供账号密码，彻底告别代充风控与共享掉线。" },
+      { title: "支持订阅与余额抵扣", tag: "Plus / Pro", desc: "按 OpenAI 官方礼品卡条款抵扣 ChatGPT 订阅计划或适用官方数字服务账单。" },
+      { title: "多档面额灵活选购", tag: "按需充值", desc: "覆盖主流面额档位，按月按季灵活安排预算，用多少充多少不担心自动乱扣费。" },
+      { title: "7×24h 全自动秒发", tag: "即买即用", desc: "系统全天自动实时配码，深夜续费或紧急工作需要也能几秒拿到卡密。" },
+      { title: "官方正规账单留痕", tag: "安心稳定", desc: "白卡正规来源，稳定长期使用个人账号，不留异常拒付记录。" },
+    ],
+    useCases: [
+      {
+        title: "ChatGPT 个人订阅续费",
+        badge: "主力刚需",
+        items: [
+          { name: "ChatGPT Plus / Pro 订阅抵扣", desc: "在支持礼品卡支付的区域账号内直接用于订阅续费与计划升级" },
+          { name: "免绑信用卡防自动续扣", desc: "适合不想长期绑定个人银行卡的用户，按需充入余额可控消费" },
+        ],
+      },
+      {
+        title: "高效办公与学习助手",
+        badge: "生产力加倍",
+        items: [
+          { name: "深度研究 / 编程 / 文档分析", desc: "解锁最新旗舰模型、代码解释器、长上下文与图像生成等核心能力" },
+          { name: "多端同步个人知识库", desc: "Web、iOS、Android 与桌面客户端同一账号同步保存历史记录" },
+        ],
+      },
+      {
+        title: "亲友与团队礼品馈赠",
+        badge: "实用好礼",
+        items: [
+          { name: "独立卡密随时转赠", desc: "发码后可将官方兑换码作为实用数字礼品赠予同事、朋友或留学生" },
+          { name: "零敏感信息交接", desc: "受赠方直接充入本人账号即可使用，无需交换任何密码" },
+        ],
+      },
+      {
+        title: "对比站内 AI 代充专区",
+        badge: "按需选择",
+        items: [
+          { name: "礼品卡：适合已有对应区账号自助充", desc: "自主核销、免交密码，适合熟悉对应国家区规则的个人用户" },
+          { name: "AI 会员代充/成品号：开箱即用", desc: "如无外区环境或需要直接拿现成号，可前往本站 AI 会员专区选购" },
+        ],
+      },
+    ],
+    deviceTabs: {
+      primaryLabel: "网页端自助兑换（推荐）",
+      secondaryLabel: "账号地区核对指引",
+      primarySteps: (r, c, cur) => [
+        { step: "01", title: `核对账号地区为【${c} (${cur})】`, desc: `登录您的 ChatGPT / OpenAI 账号，确认账户计费国家/币种与本卡【${c} / ${cur}】一致。` },
+        { step: "02", title: "进入官方账单 / 兑换入口", desc: "在 chatgpt.com 账户设置 → 订阅/账单管理中找到礼品卡兑换（Redeem Gift Card）入口。" },
+        { step: "03", title: "粘贴官方礼品卡 PIN 码", desc: "复制本站「我的订单」自动发放的纯兑换码，确认无前后空格后提交。" },
+        { step: "04", title: `${cur} 余额/权益立即生效`, desc: "核销成功后余额即刻计入账户，可在订阅结算时直接抵扣使用。" },
+      ],
+      secondarySteps: (r, c, cur) => [
+        { step: "01", title: "区分官方礼品卡与代充服务", desc: "本商品为官方数字卡密（PIN），由买家自行在 OpenAI 官方入口兑换，非人工登录代充。" },
+        { step: "02", title: `使用【${c}】纯净网络环境`, desc: `兑换时建议使用与卡密地区【${c}】一致的稳定网络环境，避免触发 OpenAI 地区风控校验。` },
+        { step: "03", title: "确认未存在冲突的第三方订阅", desc: "若账号当前通过 Apple App Store / Google Play 内购续费，请先等第三方订阅周期结束。" },
+        { step: "04", title: `按需勾选 ${cur} 计划完成抵扣`, desc: "入账后即可在账户订阅页面直接启用对应计划。" },
+      ],
+    },
+    warnings: (r, c, cur) => [
+      { title: "1. 严格区分礼品卡地区与币种", desc: `本商品为【${c} (${cur})】OpenAI 官方礼品卡，仅支持对应区域与币种的账号兑换；跨区账号可能导致官方拒绝核销。` },
+      { title: "2. 请区分「官方礼品卡」与「AI 会员代充/成品号」", desc: "本商品自动发放官方纯 PIN 兑换码供个人账号自助使用；如果您希望购买现成独享号或代充服务，请前往「AI 会员充值」专区。" },
+      { title: "3. 一次性数字卡密售出不退换", desc: "官方卡密一经发出无法二次回收，请务必在付款前核对您的账号地区及兑换说明。" },
+    ],
+    crossSell: {
+      title: "想直接购买开箱即用的 ChatGPT Plus 独享号或代充？",
+      subtitle: "本站「AI 会员充值 → ChatGPT」提供 Plus/Pro 成品号与官充方案，免折腾外区环境。",
+      href: "/products/ai-membership?category=chatgpt",
+      buttonLabel: "去选购 ChatGPT 会员",
+    },
+    faqs: (r, c, cur, countryCode) => [
+      { q: "OpenAI 礼品卡和站内「AI 会员充值」有什么区别？", a: "OpenAI 礼品卡发放的是官方正版纯兑换码（PIN），由您在自己的账号中自助兑换，免交密码；「AI 会员充值」则提供现成成品号或直充方案，适合不想折腾地区/账单设置的用户。" },
+      { q: `非 ${c} 区的 OpenAI 账号能兑换这张 ${cur} 卡密吗？`, a: `不可以。OpenAI 礼品卡按发行国家与结算币种锁区，本卡仅适用于【${c} (${cur})】地区账号，请勿跨区购买。` },
+      countryCode === "US"
+        ? { q: "美区 OpenAI 账单地址怎么填能免消费税？", a: "如果使用美区账号在官方结账页要求补充美国账单地址，填写美国免税州地址（如俄勒冈 Oregon 97201、特拉华 Delaware 19801）即可避免额外消费税。" }
+        : { q: `在 ${c} 区兑换时对网络环境有什么建议？`, a: `建议在兑换前切换至与【${c}】匹配的稳定纯净网络，并确保账号账单地区设置为【${c}】，可大幅降低官方风控拦截概率。` },
+      { q: "付款后多久拿到卡密？", a: "7×24h 全自动直供，付款成功后通常数秒至几十秒自动交付至「我的订单」与您的联系邮箱。" },
+      { q: "遇到提示代码异常怎么售后？", a: "请完整截取官方兑换页的报错提示与当前账号区域页面，携带订单号联系在线客服，我们会第一时间核查发码凭证。" },
+    ],
+    specs: (name, r, c, code, cur, denom) => [
+      ["商品名称", name],
+      ["适用账号地区", `${c} (${code}) — 仅限对应 ${cur} 区域 OpenAI / ChatGPT 账号`],
+      ["可选规格 / 面额", denom],
+      ["交付格式", "OpenAI 官方数字礼品卡兑换码（PIN），付款后 7×24h 自动发码"],
+      ["适用场景", "ChatGPT 个人订阅与 OpenAI 官方礼品卡适用余额抵扣"],
+      ["售后保障", "官方一手正版直供；一次性卡密发出后不支持无理由退换，异常码凭证核实兜底"],
+    ],
+  },
+
+  roblox: {
+    key: "roblox",
+    brandName: "Roblox 罗布乐思",
+    shortName: "Roblox 礼品卡",
+    englishBadge: "Roblox Official Robux PIN",
+    tagline: "Roblox 官方数字点卡 · 兑换 Robux 虚拟币 & Roblox Premium 会员",
+    introSummary: (r, c, cur) =>
+      `适用于 ${c}区 (${cur}) Roblox 账号自助充值。官方正版一手 PIN 码直发，免绑海外信用卡，充入 Roblox Credit 后可在官网自由兑换 Robux 游戏币、开通 Roblox Premium 会员并领取官方限定虚拟饰品。`,
+    theme: {
+      heroGradient: "from-[#1E293B] via-[#334155] to-[#0F172A]",
+      heroGlowA: "bg-slate-400/25",
+      heroGlowB: "bg-sky-400/15",
+      badgeClass: "border-slate-300/35 bg-slate-400/15 text-slate-100",
+      accentText: "text-slate-800",
+      accentBgSoft: "bg-slate-50/75",
+      accentBorder: "border-slate-200/90",
+      accentIconBg: "bg-slate-200 text-slate-800",
+      buttonBg: "bg-slate-900 hover:bg-slate-800",
+      codeText: "text-slate-900",
+      guaranteeBorder: "border-slate-200/90",
+      guaranteeBg: "from-slate-50 via-zinc-50/40 to-white",
+      guaranteeTitle: "text-slate-900",
+    },
+    codeFormat: {
+      title: "Roblox 官方 PIN 兑换码交付格式",
+      subtitle: "支付成功后系统自动提取官方库存并派发 Roblox 礼品卡 PIN 码（支持官网网页端一键兑换）：",
+      sampleCode: "RI-XXXX-XXXX-XXXX",
+      sampleComment: "// Roblox Official Gift Card PIN（示例格式，以实际交付为准）",
+      anatomy: ["① Roblox 官方正版 PIN", "② 充入 Roblox 账号余额", "③ 自由换购 Robux/会员", "④ 兑换即送官方限定饰品"],
+      promises: ["官方一手白卡零封号风险", "无需提供 Roblox 账号密码", "支持 PC / 手机浏览器一键兑换"],
+    },
+    officialRedeemUrl: "https://www.roblox.com/redeem",
+    officialRedeemLabel: "前往 Roblox 官方兑换页",
+    guarantees: [
+      { title: "官方一手直供防封号", desc: "全部卡密均为 Roblox 官方正规分销一手库存，杜绝黑卡与盗刷代充导致的账号封禁。" },
+      { title: "免交密码全程自助", desc: "无需把 Roblox 账号和密码交给第三方代充，拿到 PIN 码在 roblox.com/redeem 亲自核销。" },
+      { title: "秒级发码售后兜底", desc: "7×24h 自动发码，若首次兑换遇到报错请保留完整截图联系客服核查发码凭证。" },
+    ],
+    highlights: (r, c) => [
+      { title: "自由兑换 Robux", tag: "热门皮肤道具", desc: "充入 Roblox Credit 余额后，可在官网 Robux 商店直接购买对应档位 Robux 游戏币。" },
+      { title: "支持开通 Premium", tag: "月度会员福利", desc: "可用账户余额开通 Roblox Premium 会员，享受每月赠送 Robux、道具交易及专属折扣。" },
+      { title: "赠官方虚拟限定物品", tag: "每月轮换饰品", desc: "官方兑换 Roblox 礼品卡时通常会按当月活动附赠专属虚拟 avatar 装扮道具。" },
+      { title: "免绑海外信用卡", tag: "人民币直购", desc: `无需申请${c}当地银行卡，支付宝 / 微信 / USDT / 余额付款即可极速获得官方卡密。` },
+      { title: "全平台进度互通", tag: "PC / 手机 / 主机", desc: "在浏览器兑换 Robux 后，立即同步至您的 PC、iOS、Android、Xbox 与 PlayStation 客户端。" },
+      { title: "家长控制友好", tag: "预算可控", desc: "用礼品卡固定面额给孩子充值，避免绑定家长信用卡导致误操作大额扣款。" },
+    ],
+    useCases: [
+      {
+        title: "Robux 游戏币与热门玩法通行证",
+        badge: "高频刚需",
+        items: [
+          { name: "Blox Fruits / Adopt Me / Brookhaven", desc: "购买热门体验内的 Game Pass 通行证、双倍经验与稀有宠物道具" },
+          { name: "角色外观与限定 Avatar 装扮", desc: "在 Roblox Avatar 商店购入炫酷皮肤、表情动作与 UGC 创意饰品" },
+        ],
+      },
+      {
+        title: "Roblox Premium 官方会员",
+        badge: "进阶玩家必选",
+        items: [
+          { name: "每月固定返还 Robux", desc: "开通会员后每月自动发放对应档位 Robux 与购买加成福利" },
+          { name: "解锁道具交易与创作分成", desc: "支持交易限量饰品并享受平台专属会员特权" },
+        ],
+      },
+      {
+        title: "安全送礼与青少年零花预算",
+        badge: "免绑卡更安心",
+        items: [
+          { name: "生日/节日数字游戏礼卡", desc: "独立 PIN 码发给朋友或孩子即可直接兑换，无需共享支付方式" },
+          { name: "多张卡密自由叠加", desc: "支持连续兑换多张同币种礼品卡累计账户 Credit 余额" },
+        ],
+      },
+      {
+        title: "全端通用即时同步",
+        badge: "一处充全端用",
+        items: [
+          { name: "网页兑换全平台可用", desc: "在浏览器兑换完成后，手机 App 与电脑客户端刷新即可看到最新 Robux" },
+          { name: "官方账单安全稳定", desc: "拒绝灰产 Robux 转账风控，稳保珍贵高等级主号安全" },
+        ],
+      },
+    ],
+    deviceTabs: {
+      primaryLabel: "浏览器网页兑换（官方唯一）",
+      secondaryLabel: "Credit 转 Robux 步骤",
+      primarySteps: (r, c, cur) => [
+        { step: "01", title: "浏览器打开 roblox.com/redeem", desc: "Roblox 礼品卡仅支持在浏览器网页端兑换（App 内无输入入口），请先登录您的国际服 Roblox 账号。" },
+        { step: "02", title: "粘贴官方礼品卡 PIN 码", desc: "复制本站「我的订单」交付的完整卡密粘贴到 Code 输入框中。" },
+        { step: "03", title: "点击 Redeem 确认入账", desc: `系统校验后将把对应 ${cur} 金额存入您的 Roblox Credit 余额，并可能赠送当月限定装扮。` },
+        { step: "04", title: "一键转换为 Robux", desc: "在兑换成功弹窗直接点击「Convert to Robux」或前往官方购买页用 Credit 余额换购 Robux。" },
+      ],
+      secondarySteps: (r, c, cur) => [
+        { step: "01", title: "进入账户 Settings → Billing", desc: `登录 roblox.com 查看 Roblox Credit 余额，确认刚刚充入的 ${cur} 金额已到账。` },
+        { step: "02", title: "选择 Robux 套餐或 Premium", desc: "打开 Robux 购买页或 Premium 订阅页，选择不超过当前余额的套餐档位。" },
+        { step: "03", title: "付款方式选择 Roblox Credit", desc: "在结账页面勾选使用「Roblox Credit」抵扣，无需再填信用卡。" },
+        { step: "04", title: "点击提交秒到账", desc: "Robux 即刻发放到账户，零头余额也可在 Billing 页面直接按汇率转换为 Robux。" },
+      ],
+    },
+    warnings: (r, c, cur) => [
+      { title: "1. 仅支持国际服 Roblox 账号（需匹配币种区域）", desc: `Roblox 已逐步实行区域币种校验，本卡为【${c} (${cur})】官方卡密，请确认您的国际服 Roblox 账号国家/币种与本卡一致；不支持国服罗布乐思。` },
+      { title: "2. 请在浏览器网页端兑换（非 App 内）", desc: "iOS / Android 版 Roblox App 不提供礼品卡输入框，请使用手机或电脑浏览器访问 roblox.com/redeem 完成兑换。" },
+      { title: "3. 一次性数字卡密发出不退换", desc: "PIN 码一经系统派发无法回收，请核对账号与币种后再下单。" },
+    ],
+    faqs: (r, c, cur) => [
+      { q: "为什么兑换完显示的是钱（Roblox Credit）而不是直接变成 Robux？", a: "这是 Roblox 官方的标准流程：礼品卡会先充入您的 Roblox Credit 余额，随后点击「Convert to Robux」或在买 Robux/Premium 时选择用 Credit 付款即可立刻变成 Robux！" },
+      { q: `我的账号不是 ${c} 区能用这张 ${cur} Roblox 礼品卡吗？`, a: `不建议跨区购买。Roblox 官方已加强礼品卡发行国家与账号地区的一致性校验，请确保您的账号区域与本卡【${c} (${cur})】一致。` },
+      { q: "国服（腾讯罗布乐思）可以用吗？", a: "不可以！本商品仅限国际服官网（roblox.com）账号使用。" },
+      { q: "兑换后剩余的一点点零钱 Credit 会浪费吗？", a: "不会！在 roblox.com/redeem 或账户 Billing 页面中，官方提供「Convert to Robux」按钮，可将剩余 Credit 按比例直接换算成 Robux。" },
+      { q: "如果兑换提示 Invalid Code 怎么处理？", a: "请检查是否误把字母 O 和数字 0 输混，建议直接点订单页的一键复制；若仍异常请保留完整网页报错截图与订单号联系在线客服核查。" },
+    ],
+    specs: (name, r, c, code, cur, denom) => [
+      ["商品名称", name],
+      ["适用账号地区", `${c} (${code}) — 国际服 Roblox 账号（币种 ${cur}）`],
+      ["可选规格 / 面额", denom],
+      ["交付格式", "Roblox 官方数字礼品卡 PIN 码，付款后 7×24h 自动发码"],
+      ["适用消费", "Roblox Credit 余额 / Robux 游戏币 / Roblox Premium 会员"],
+      ["售后保障", "官方正规一手白卡；一次性数字卡密发出后不支持无理由退换"],
+    ],
+  },
+
+  valorant: {
+    key: "valorant",
+    brandName: "Valorant / Riot 拳头点卡",
+    shortName: "Valorant 拳头点卡",
+    englishBadge: "Riot Games Official PIN",
+    tagline: "拳头官方直供预付卡 · 秒充无畏契约 VP 点券 & 英雄联盟 RP",
+    introSummary: (r, c, cur) =>
+      `适用于 ${c}区 (${cur}) Riot Games 国际服账号客户端自助充值。免绑外币信用卡、零黑卡回退封号风险，在无畏契约（Valorant）商店输入预付卡密即可秒到账 VP 点券，轻松入手夜市折扣与限定套装皮肤！`,
+    theme: {
+      heroGradient: "from-[#4C0519] via-[#BE123C] to-[#0F172A]",
+      heroGlowA: "bg-rose-500/30",
+      heroGlowB: "bg-red-400/20",
+      badgeClass: "border-rose-300/35 bg-rose-500/20 text-rose-100",
+      accentText: "text-[#E11D48]",
+      accentBgSoft: "bg-rose-50/50",
+      accentBorder: "border-rose-200/85",
+      accentIconBg: "bg-rose-100 text-[#E11D48]",
+      buttonBg: "bg-[#FF4655] hover:bg-[#E11D48]",
+      codeText: "text-[#BE123C]",
+      guaranteeBorder: "border-rose-200/90",
+      guaranteeBg: "from-rose-50 via-red-50/35 to-white",
+      guaranteeTitle: "text-rose-950",
+    },
+    codeFormat: {
+      title: "Valorant / Riot 官方预付卡 PIN 格式",
+      subtitle: "支付成功后系统全自动派发拳头官方预付卡兑换码（在游戏客户端内直接输入兑换）：",
+      sampleCode: "RA-XXXX-XXXX-XXXX-XXXX",
+      sampleComment: "// Riot Games Official Prepaid PIN（示例格式，以实际交付为准）",
+      anatomy: ["① 拳头官方正版 PIN 码", "② 严格匹配 Riot 服务器区", "③ 客户端内直接输入秒到账", "④ 零黑卡不收回皮肤"],
+      promises: ["官方正规一手库存零封号", "免交 Riot 账号密码", "夜市/新套装上线随时秒充"],
+    },
+    officialRedeemUrl: "https://playvalorant.com/",
+    officialRedeemLabel: "前往 Valorant 官网了解充值",
+    guarantees: [
+      { title: "官方正版白卡零回退", desc: "全部卡密来自国际持牌正规分销渠道，彻底杜绝黑卡代充导致的负 VP 封号与皮肤收回。" },
+      { title: "客户端自助输入秒到账", desc: "全程无需向任何人交出 Riot 账号密码与邮箱验证码，在游戏客户端亲自输入 10 秒到账。" },
+      { title: "异常码核查售后兜底", desc: "若首次核销遇到错误提示，请保留游戏客户端完整报错截图与账号地区信息联系在线客服。" },
+    ],
+    highlights: (r, c) => [
+      { title: "秒抢夜市与限定套装", tag: "不再错过好皮", desc: "每日商店刷出心仪主战枪皮或夜市神折？7×24h 秒级发码，30 秒入账立即拿下。" },
+      { title: "拳头全家桶跨游戏通用", tag: "VP / RP / 金币", desc: "按 Riot 预付卡官方规则，部分区域卡密同样支持在英雄联盟 (LoL) / 云顶之弈 (TFT) 客户端核销。" },
+      { title: "免绑海外信用卡", tag: "告别支付失败", desc: `无需申请${c}当地银行卡或 PayPal，直接人民币/余额购入对应区官方预付卡。` },
+      { title: "免交账号隐私安全", tag: "零盗号隐患", desc: "独立 PIN 码发货，无需托管代充，保护您的拳头主号与高价值皮肤库。" },
+      { title: "多档面额精准凑单", tag: "按需充值", desc: "差几百 VP 买通行证或大套？按需选购单张或多张叠加，精准控制预算。" },
+      { title: "官方实时直发不卡单", tag: "极速履约", desc: "全自动直连官方正版库存，新赛季通行证首发高峰期也能稳定出码。" },
+    ],
+    useCases: [
+      {
+        title: "Valorant 无畏契约 VP 点券",
+        badge: "核心高频用途",
+        items: [
+          { name: "冠军套 / 紫金 / 掠夺 / 盖亚等限定皮肤", desc: "每日商店刷新或新套装上架时即刻用 VP 直接购买" },
+          { name: "赛季战斗通行证（Battle Pass）", desc: "1000 VP 解锁整季通行证与大量 R 点升级炫彩特效" },
+        ],
+      },
+      {
+        title: "夜市折扣冲刺",
+        badge: "限时必囤",
+        items: [
+          { name: "低折神皮秒补差额", desc: "夜市翻出高折扣皮肤时快速补齐 VP 余额，不错过限时窗口" },
+          { name: "多张卡密连续累加", desc: "支持在客户端多次输入预付卡密累加 VP 总额" },
+        ],
+      },
+      {
+        title: "Riot 国际服生态通用",
+        badge: "拳头预付卡",
+        items: [
+          { name: "英雄联盟国际服 (LoL) / 云顶之弈", desc: "支持在对应大区 Riot 游戏的「预付卡与兑换码」入口充值点券" },
+          { name: "官方白卡长期稳号", desc: "正规渠道充值记录，彻底避免代充封号与负点券冻结" },
+        ],
+      },
+      {
+        title: "开黑好友数字赠礼",
+        badge: "电竞好礼",
+        items: [
+          { name: "送队友皮肤/通行证预算", desc: "直接把独立 PIN 码转发给同区开黑好友，让对方自助兑换" },
+          { name: "零跨区手滑风险", desc: "下单页清晰标注国家/大区，核对服务器后再买最放心" },
+        ],
+      },
+    ],
+    deviceTabs: {
+      primaryLabel: "Valorant 客户端兑换（推荐）",
+      secondaryLabel: "核对 Riot 账号大区",
+      primarySteps: (r, c, cur) => [
+        { step: "01", title: "登录国际服 Valorant 客户端", desc: `确认您的 Riot 账号归属大区与本卡【${c} (${cur})】一致（不支持国服无畏契约）。` },
+        { step: "02", title: "点击右上角 VP 图标进入商店", desc: "在游戏主界面右上角点击 Valorant Points (VP) 图标打开充值方式列表。" },
+        { step: "03", title: "选择「Prepaid Cards & Codes」", desc: "在支付方式中选择「预付卡和兑换码（Prepaid Cards & Codes）」。" },
+        { step: "04", title: "粘贴 PIN 码点击提交秒到账", desc: "复制本站「我的订单」发放的卡密（无需空格）点击 Submit，VP 立即到账！" },
+      ],
+      secondarySteps: (r, c, cur) => [
+        { step: "01", title: "查看账号 Shard / 归属地区", desc: "登录 account.riotgames.com 查看您的「Country / Region（国家/地区）」设置。" },
+        { step: "02", title: `核对是否属于【${c} (${cur})】可兑范围`, desc: `Riot 预付卡按大区/币种锁定，例如美区卡限 NA（北美）账号，欧区限 EU，亚太各区按对应币种核销。` },
+        { step: "03", title: "确认客户端商店内可见预付卡入口", desc: "不同国家商店可用支付渠道以客户端内实际显示为准，确认有 Prepaid Cards 选项再核销。" },
+        { step: "04", title: "切勿将卡密发给陌生人", desc: "预付卡密为一次性核销凭证，请仅在官方游戏客户端内本人输入。" },
+      ],
+    },
+    warnings: (r, c, cur) => [
+      { title: "1. 严格锁区！仅限对应国际服 Riot 账号（不支持国服）", desc: `本卡密为【${c} (${cur})】拳头国际服预付卡，严禁用于腾讯国服无畏契约/国服英雄联盟；且不同海外大区（如 NA 美服、EU 欧服、AP 亚太服）互不通用，请务必核对 account.riotgames.com 中的国家/地区！` },
+      { title: "2. 兑换实际到账 VP 数量以拳头官方当期汇率为准", desc: "预付卡按面额折算入账对应数量 VP，具体到账点数由 Riot 官方客户端实时结算决定。" },
+      { title: "3. 一次性数字卡密发出不退换", desc: "预付卡 PIN 发出后无法回收，请在付款前再次核对账号大区。" },
+    ],
+    faqs: (r, c, cur) => [
+      { q: "国服《无畏契约》能用这张 Valorant 预付卡吗？", a: "绝对不可以！本商品仅限国际服 Riot Games 账号使用，不支持腾讯国服。" },
+      { q: `我的国际服账号不在 ${c} 区，能跨区用这张 ${cur} 卡吗？`, a: `不可以。Riot 预付卡严格按账号注册国家/大区与结算币种锁定，跨区输入会提示「此代码在您的地区无效」，请按账号实际国家选购。` },
+      { q: "Valorant 卡密能充进英雄联盟国际服 (LoL) 吗？", a: "大多数地区的 Riot 预付卡在同区 Valorant 与 LoL 客户端的「Prepaid Cards & Codes」入口通用，具体以官方客户端实时支持为准。" },
+      { q: "输入卡密提示无效或地区不符怎么办？", a: "请先确认输入时不含多余空格，并在 account.riotgames.com 核对账号国家；若同区首次兑换仍异常，请截取完整客户端报错与账号地区截图联系客服核查。" },
+      { q: "付款后多久发码？", a: "7×24h 全自动实时直发，付款后通常 3–15 秒即可在「我的订单」查看并一键复制。" },
+    ],
+    specs: (name, r, c, code, cur, denom) => [
+      ["商品名称", name],
+      ["适用服务器/地区", `${c} (${code}) — 仅限对应 ${cur} 区域 Riot 国际服账号`],
+      ["可选规格 / 面额", denom],
+      ["交付格式", "Riot Games 官方数字预付卡 PIN 码，付款后自动秒发"],
+      ["适用消费", "Valorant 无畏契约 VP 点券 / 战斗通行证 / Riot 同区游戏点券"],
+      ["售后保障", "官方一手白卡零封号；一次性卡密发出后不支持无理由退换"],
+    ],
+  },
+
+  uber: {
+    key: "uber",
+    brandName: "Uber / Uber Eats 优步",
+    shortName: "Uber 礼品卡",
+    englishBadge: "Uber & Uber Eats Official PIN",
+    tagline: "Uber 打车与 Uber Eats 外卖双用 · 充入 Uber Cash 余额永久有效",
+    introSummary: (r, c, cur) =>
+      `适用于 ${c}区 (${cur}) Uber 与 Uber Eats 官方 App 账户充值。输入卡密即可充入 Uber Cash 钱包余额，同时支持海外打车出行与 Uber Eats 外卖点餐，免绑当地信用卡，海外留学与差旅出行必备！`,
+    theme: {
+      heroGradient: "from-[#18181B] via-[#27272A] to-[#09090B]",
+      heroGlowA: "bg-emerald-400/20",
+      heroGlowB: "bg-zinc-400/20",
+      badgeClass: "border-zinc-400/35 bg-zinc-500/20 text-zinc-100",
+      accentText: "text-zinc-900",
+      accentBgSoft: "bg-zinc-50/80",
+      accentBorder: "border-zinc-200/90",
+      accentIconBg: "bg-zinc-200 text-zinc-900",
+      buttonBg: "bg-zinc-900 hover:bg-zinc-800",
+      codeText: "text-zinc-900",
+      guaranteeBorder: "border-zinc-200/90",
+      guaranteeBg: "from-zinc-50 via-slate-50/40 to-white",
+      guaranteeTitle: "text-zinc-900",
+    },
+    codeFormat: {
+      title: "Uber / Uber Eats 官方礼品卡 PIN 格式",
+      subtitle: "支付成功后系统全自动直供并派发 Uber 官方数字卡密（在 Uber / Uber Eats App 钱包内直接核销）：",
+      sampleCode: "UBER-XXXX-XXXX-XXXX",
+      sampleComment: "// Uber & Uber Eats Official Gift Card PIN（示例格式）",
+      anatomy: ["① 官方正版数字卡密", "② 打车 + 外卖余额通用", "③ 充入 Uber Cash 钱包", "④ 按官方规则永久有效"],
+      promises: ["正规持牌一手卡密防风控", "免当地银行卡轻松打车点餐", "7×24h 支付后全自动秒发"],
+    },
+    officialRedeemUrl: "https://www.uber.com/gift-cards/",
+    officialRedeemLabel: "前往 Uber 官方礼品卡页",
+    guarantees: [
+      { title: "打车与外卖余额一卡通用", desc: "充入同一账号的 Uber Cash 钱包后，在 Uber 叫车与 Uber Eats 点外卖均可直接勾选抵扣。" },
+      { title: "免绑外币卡省心可控", desc: "跳过海外信用卡盗刷担忧与跨境拒付问题，留学生与海外出差人士即买即用。" },
+      { title: "官方一手库存售后核验", desc: "正规渠道实时出码，如首次兑换遇到系统异常请保留完整 App 报错截图联系客服核查。" },
+    ],
+    highlights: (r, c) => [
+      { title: "打车 + 外卖双场景通用", tag: "一卡两用", desc: "无论机场接送、日常打车还是深夜点 Uber Eats 美食与生鲜杂货，统一扣减 Uber Cash。" },
+      { title: "余额永久有效不过期", tag: "长期安心存", desc: "按 Uber 官方礼品卡规则，兑换入 Uber Cash 后的本金余额不会自动过期清零。" },
+      { title: "适配海外留学与差旅", tag: "落地就能用", desc: `初到${c}还没办好当地借记卡？提前用人民币/余额备好 Uber 礼品卡，下飞机直接叫车。` },
+      { title: "支持多张累加充入钱包", tag: "自由叠面额", desc: "可按需连续兑换多张同国家币种礼品卡，自动汇总至 Uber Cash 钱包。" },
+      { title: "7×24h 全自动秒级发码", tag: "随时补余额", desc: "半夜赶早班机或聚餐点外卖临时缺余额？下单几秒自动发码即刻入账。" },
+      { title: "官方正规来源零封号", tag: "安全稳妥", desc: "正规一手礼品卡直供，告别黑卡代叫导致的 Uber 账号永久停封。" },
+    ],
+    useCases: [
+      {
+        title: "Uber 海外打车出行",
+        badge: "差旅留学刚需",
+        items: [
+          { name: "机场往返与城市通勤", desc: "UberX / Comfort / Black 等多种车型车费直接使用 Uber Cash 结算" },
+          { name: "免当地卡防支付风控", desc: "解决国内双币信用卡在海外叫车偶尔验证失败的尴尬" },
+        ],
+      },
+      {
+        title: "Uber Eats 美食与商超外卖",
+        badge: "宅家点餐神器",
+        items: [
+          { name: "热门餐厅与中餐外卖", desc: "直接用 Uber Cash 余额支付餐费、配送费与小费" },
+          { name: "超市生鲜与日用急送", desc: "支持合作商超与便利店即时配送，留学生活更省心" },
+        ],
+      },
+      {
+        title: "亲友海外关怀与送礼",
+        badge: "远程投喂",
+        items: [
+          { name: "给在海外留学的家人发餐补", desc: "国内买好官方卡密直接发给孩子，随时打车点餐更安心" },
+          { name: "企业差旅福利发放", desc: "独立卡密便于分发，预算透明可控" },
+        ],
+      },
+      {
+        title: "搭配 Uber One 会员更省",
+        badge: "叠加优惠",
+        items: [
+          { name: "叠加满减与免配送费活动", desc: "Uber Cash 余额可与 App 内常规满减优惠码叠加结算" },
+          { name: "订单账单清晰可查", desc: "官方钱包实时记录每一笔消费明细" },
+        ],
+      },
+    ],
+    deviceTabs: {
+      primaryLabel: "Uber App 兑换",
+      secondaryLabel: "Uber Eats App 兑换",
+      primarySteps: (r, c, cur) => [
+        { step: "01", title: "打开最新版 Uber App", desc: `登录您的 Uber 账号，确认您位于或即将前往【${c} (${cur})】地区使用。` },
+        { step: "02", title: "进入「Account → Wallet」", desc: "点击底部「Account（账号）」→「Wallet（钱包）」→「Add funds / Gift card（添加礼品卡）」。" },
+        { step: "03", title: "输入官方卡密 PIN（无空格）", desc: "粘贴本站「我的订单」发放的礼品卡兑换码并点击「Add」。" },
+        { step: "04", title: `${cur} Uber Cash 秒入账`, desc: "余额立刻显示在钱包中，打车或点外卖时开启 Uber Cash 开关即可优先抵扣。" },
+      ],
+      secondarySteps: (r, c, cur) => [
+        { step: "01", title: "打开 Uber Eats 官方 App", desc: `使用您的 Uber 账号登录（仅限【${c} (${cur})】站点使用）。` },
+        { step: "02", title: "点击「Account → Wallet → Add payment」", desc: "在钱包页面点击「+ Gift card（礼品卡）」选项。" },
+        { step: "03", title: "粘贴礼品卡兑换码并确认", desc: "复制订单页卡密提交核销，无需填写信用卡信息。" },
+        { step: "04", title: "结账勾选 Uber Cash 抵扣", desc: `点餐结算时默认自动优先扣减 ${cur} Uber Cash 余额（部分账号需保留任一备用支付方式）。` },
+      ],
+    },
+    warnings: (r, c, cur) => [
+      { title: "1. 严格按国家与币种锁区（不可跨国消费！）", desc: `Uber 礼品卡只能在发行国家【${c}】内以【${cur}】货币消费！例如美国 USD 礼品卡无法在英国、加拿大或澳洲打车/点餐，下单前请务必核对目的地国家！` },
+      { title: "2. 仅限纯 PIN 卡密自助兑换（不发外链）", desc: "本站仅上线并交付官方纯 PIN 兑换码；部分账号首次使用 Uber Cash 时，App 可能按当地风控要求保留任意有效支付方式作为备用。" },
+      { title: "3. 一次性数字卡密发出不退换", desc: "礼品卡一经兑换至 Uber 账号无法转出或退款，请确认所在国家与币种后再付款。" },
+    ],
+    faqs: (r, c, cur) => [
+      { q: "Uber 礼品卡和 Uber Eats 礼品卡可以通用吗？", a: "在同国家/同币种下完全通用！兑换后会统一进入您的 Uber Cash 余额，既能用于 Uber 打车也能用于 Uber Eats 外卖点餐。" },
+      { q: `我在其他国家旅游能用这张 ${c} (${cur}) Uber 礼品卡吗？`, a: `不可以。Uber 礼品卡严格限定在发行国家【${c}】以【${cur}】结算使用，跨国叫车或点餐无法抵扣。` },
+      { q: "充进去的 Uber Cash 余额会过期吗？", a: "按 Uber 官方规则，正规礼品卡充入的 Uber Cash 余额永久有效，不会过期。" },
+      { q: "为什么付款时 Uber 还是提示我添加一张备用银行卡？", a: "为了应对打车额外等候费或外卖加单差额，Uber 风控有时会要求账户中留存一张备用支付方式，但实际扣款会优先从您的 Uber Cash 礼品卡余额中扣除。" },
+      { q: "遇到提示代码无效怎么售后？", a: "请截取 App 钱包页报错提示与订单号联系在线客服，我们会第一时间核查官方发码记录。" },
+    ],
+    specs: (name, r, c, code, cur, denom) => [
+      ["商品名称", name],
+      ["适用国家 / 币种", `${c} (${code}) — 仅限 ${c} 境内 ${cur} 消费使用`],
+      ["可选规格 / 面额", denom],
+      ["交付格式", "Uber 官方数字礼品卡 PIN 码，付款后 7×24h 自动秒发"],
+      ["适用场景", "Uber 叫车出行 / Uber Eats 餐饮与商超外卖（Uber Cash 通用）"],
+      ["售后保障", "官方一手正版白卡；一次性卡密发出后不支持无理由退换"],
+    ],
+  },
+
+  doordash: {
+    key: "doordash",
+    brandName: "DoorDash 外卖礼品卡",
+    shortName: "DoorDash 礼品卡",
+    englishBadge: "DoorDash Official Gift PIN",
+    tagline: "北美头部外卖与商超配送平台 · 充入 DoorDash 余额畅享美食生鲜",
+    introSummary: (r, c, cur) =>
+      `适用于 ${c}区 (${cur}) DoorDash 官方账号外卖与商超配送消费。免绑海外信用卡，输入官方 PIN 码即可充入 DoorDash Credit 余额，覆盖数十万家餐厅、奶茶、中超及便利店即时送达。`,
+    theme: {
+      heroGradient: "from-[#7F1D1D] via-[#DC2626] to-[#1C1917]",
+      heroGlowA: "bg-red-500/30",
+      heroGlowB: "bg-orange-400/20",
+      badgeClass: "border-red-300/35 bg-red-500/20 text-red-100",
+      accentText: "text-[#DC2626]",
+      accentBgSoft: "bg-red-50/50",
+      accentBorder: "border-red-200/85",
+      accentIconBg: "bg-red-100 text-[#DC2626]",
+      buttonBg: "bg-[#FF3008] hover:bg-[#DC2626]",
+      codeText: "text-[#B91C1C]",
+      guaranteeBorder: "border-red-200/90",
+      guaranteeBg: "from-red-50 via-orange-50/35 to-white",
+      guaranteeTitle: "text-red-950",
+    },
+    codeFormat: {
+      title: "DoorDash 官方礼品卡 PIN 交付格式",
+      subtitle: "支付成功后系统自动提取官方库存并派发 DoorDash 兑换码（网页端与 App 均支持自助充值）：",
+      sampleCode: "DD-XXXX-XXXX-XXXX",
+      sampleComment: "// DoorDash Official Gift Card PIN（示例格式）",
+      anatomy: ["① DoorDash 官方 PIN 码", "② 对应国家币种锁区", "③ 充入账户 Credit 余额", "④ 餐费/超市/DashPass 适用"],
+      promises: ["官方一手白卡防风控砍单", "免海外卡国内可帮亲友充值", "7×24h 支付后全自动秒发"],
+    },
+    officialRedeemUrl: "https://www.doordash.com/gift-cards/",
+    officialRedeemLabel: "前往 DoorDash 官方兑换页",
+    guarantees: [
+      { title: "官方正版白卡稳不砍单", desc: "正规一手礼品卡库存直供，避免黑卡充值导致的外卖封号与订单拦截。" },
+      { title: "餐饮 + 商超 + 会员全覆盖", desc: "余额到账后可用于餐厅外卖、超市生鲜配送，并支持配合 DashPass 会员免配送费。" },
+      { title: "7×24h 自动发码售后兜底", desc: "随时下单秒级出码，如首次核销遇异常请保留完整截图联系在线客服核查。" },
+    ],
+    highlights: (r, c) => [
+      { title: "北美留学生点餐必备", tag: "海量中餐奶茶", desc: `覆盖${c}数十万家本地餐厅、中餐馆、奶茶甜品与快餐连锁，一键送到家门口。` },
+      { title: "支持生鲜超市急送", tag: "菜肉日用全送", desc: "除了餐饮外卖，还可在合作超市、药房与便利店选购生鲜日用品当日送达。" },
+      { title: "余额永久有效不过期", tag: "随吃随扣", desc: "兑换入账户后的 DoorDash Credit 不会过期，一单吃不完下顿继续扣。" },
+      { title: "免绑外币卡防盗刷", tag: "安全省心", desc: "无需绑定国内双币信用卡，远程也能轻松给海外留学子女或朋友发餐补。" },
+      { title: "支持多张卡密叠加", tag: "大额聚餐适用", desc: "团队聚餐或囤月度伙食费时可连续兑换多张礼品卡自动累加余额。" },
+      { title: "秒级发码极速充账", tag: "饿了立刻充", desc: "饭点饿了随时下单，3–15 秒自动发码，粘贴进 App 立即下单点餐。" },
+    ],
+    useCases: [
+      {
+        title: "日常美食与深夜外卖",
+        badge: "高频刚需",
+        items: [
+          { name: "本地餐厅 / 中餐 / 奶茶咖啡", desc: "余额直接支付餐品费用、服务费、配送费与骑手小费" },
+          { name: "免排队自取（Pickup）", desc: "同样支持 App 提前下单到店自取，省配送费更划算" },
+        ],
+      },
+      {
+        title: "商超生鲜与便利店配送",
+        badge: "宅家补给",
+        items: [
+          { name: "超市果蔬零食日用", desc: "合作连锁商超与便利店即时配送，不用开车出门也能补货" },
+          { name: "药房与应急生活用品", desc: "生病或忙碌加班时一键下单极速送到门" },
+        ],
+      },
+      {
+        title: "家长远程投喂留学生",
+        badge: "国内可购",
+        items: [
+          { name: "支付宝/微信购买发码给子女", desc: "父母在国内付款拿 PIN 码发给在海外留学的孩子，省去跨境汇款麻烦" },
+          { name: "固定面额清晰可控", desc: "按周/按月发放外卖预算，安全无透支" },
+        ],
+      },
+      {
+        title: "朋友生日与节日暖心礼",
+        badge: "实用不会错",
+        items: [
+          { name: "人人用得上的美食礼卡", desc: "比实体礼物更灵活，收到 PIN 码想吃什么自己点" },
+          { name: "叠加平台优惠券更省钱", desc: "礼品卡余额可与常规促销满减券同时使用" },
+        ],
+      },
+    ],
+    deviceTabs: {
+      primaryLabel: "DoorDash App 兑换",
+      secondaryLabel: "网页端兑换",
+      primarySteps: (r, c, cur) => [
+        { step: "01", title: "打开 DoorDash 官方 App", desc: `登录您的【${c} (${cur})】DoorDash 账号。` },
+        { step: "02", title: "进入「Account → Gift Card」", desc: "点击「Account（账号）」→「Gift Card（礼品卡）」→「Redeem Gift Card」。" },
+        { step: "03", title: "粘贴官方卡密 PIN 码", desc: "完整复制本站「我的订单」发放的兑换码点击确认提交。" },
+        { step: "04", title: `${cur} 余额到账即可点餐`, desc: "结账时系统将自动优先抵扣您的 DoorDash Credit 余额！" },
+      ],
+      secondarySteps: (r, c, cur) => [
+        { step: "01", title: "访问 doordash.com/gift-cards/", desc: `在浏览器登录您的【${c}】DoorDash 账号并进入 Redeem Gift Card 页面。` },
+        { step: "02", title: "输入订单交付的 PIN 码", desc: "仔细核对无前后空格后点击「Redeem Gift Card」。" },
+        { step: "03", title: "刷新账户确认余额入账", desc: `${cur} 余额即刻同步至网页端与手机 App。` },
+        { step: "04", title: "选餐结账自动扣款", desc: "余额不足整单差额时可叠加其他支付方式补齐。" },
+      ],
+    },
+    warnings: (r, c, cur) => [
+      { title: "1. 严格限发行国家与币种使用", desc: `本卡密为【${c} (${cur})】DoorDash 官方礼品卡，仅适用于【${c}】地区账号与消费（例如美区 USD 卡与加区 CAD、澳区 AUD 互不通用）。` },
+      { title: "2. 请勿在异常网络环境下频繁重试兑换", desc: "建议在常规当地网络下操作兑换，避免触发 DoorDash 账户风控审核。" },
+      { title: "3. 一次性数字卡密发出不退换", desc: "兑换码一旦发出无法撤回，请务必核对国家与币种后再下单。" },
+    ],
+    faqs: (r, c, cur) => [
+      { q: `我的账号在别的国家，能用这张 ${c} (${cur}) DoorDash 礼品卡吗？`, a: `不可以。DoorDash 礼品卡按国家与货币隔离，本卡仅限【${c} (${cur})】使用，无法跨国兑换或消费。` },
+      { q: "礼品卡余额可以付骑手小费和配送费吗？", a: "可以！DoorDash Credit 余额可用于抵扣餐费、税费、配送费与骑手小费。" },
+      { q: "余额一顿没花完会清零吗？", a: "不会，剩余余额会一直保留在您的 DoorDash 账号中供下次点餐继续使用。" },
+      { q: "兑换时提示代码无效怎么办？", a: "请核对账号国家与本卡一致且输入无多余空格；如仍异常请截图完整错误提示并附订单号联系在线客服核查。" },
+    ],
+    specs: (name, r, c, code, cur, denom) => [
+      ["商品名称", name],
+      ["适用国家 / 币种", `${c} (${code}) — 仅限 ${c} 区 ${cur} DoorDash 账号`],
+      ["可选规格 / 面额", denom],
+      ["交付格式", "DoorDash 官方数字礼品卡 PIN 码，付款后 7×24h 自动发码"],
+      ["适用消费", "DoorDash 餐厅外卖 / 超市生鲜配送 / 便利店即时送达"],
+      ["售后保障", "官方正规一手白卡；一次性数字卡密发出后不支持无理由退换"],
+    ],
+  },
+
+  walmart: {
+    key: "walmart",
+    brandName: "Walmart 沃尔玛礼品卡",
+    shortName: "Walmart 礼品卡",
+    englishBadge: "Walmart Official eGift PIN",
+    tagline: "沃尔玛官网 & 线下门店通用 · 含卡号与 PIN 安全码 · 海淘日用神卡",
+    introSummary: (r, c, cur) =>
+      `适用于 ${c}区 (${cur}) Walmart 沃尔玛官网（Walmart.com / 对应站点）及官方 App 购物结算。官方一手直发纯卡号与 PIN 安全码，免绑美/当地信用卡，轻松采购电子数码、日用百货、零食生鲜与海淘好物。`,
+    theme: {
+      heroGradient: "from-[#003366] via-[#0071CE] to-[#0F172A]",
+      heroGlowA: "bg-sky-400/30",
+      heroGlowB: "bg-amber-300/25",
+      badgeClass: "border-sky-300/35 bg-sky-400/15 text-sky-100",
+      accentText: "text-[#0071CE]",
+      accentBgSoft: "bg-sky-50/50",
+      accentBorder: "border-sky-200/85",
+      accentIconBg: "bg-sky-100 text-[#0071CE]",
+      buttonBg: "bg-[#0071CE] hover:bg-[#005AA3]",
+      codeText: "text-[#004C91]",
+      guaranteeBorder: "border-sky-200/90",
+      guaranteeBg: "from-sky-50 via-blue-50/35 to-white",
+      guaranteeTitle: "text-sky-950",
+    },
+    codeFormat: {
+      title: "Walmart 官方电子礼品卡（卡号 + PIN）交付格式",
+      subtitle: "支付成功后系统全自动直发沃尔玛官方卡号与 4 位 PIN 安全码（可在「我的订单」一键复制）：",
+      sampleCode: "6084-XXXX-XXXX-XXXX | PIN: 1234",
+      sampleComment: "// Walmart Official eGift Card Number + PIN（示例格式）",
+      anatomy: ["① 16 位官方卡号", "② 4 位专属 PIN 安全码", "③ 官网 / App 钱包绑定", "④ 余额永久有效不过期"],
+      promises: ["官方一手白卡防海淘砍单", "免绑海外银行卡/账单地址", "支持绑定钱包多卡合并结算"],
+    },
+    officialRedeemUrl: "https://www.walmart.com/account/giftcards",
+    officialRedeemLabel: "前往 Walmart 官网管理礼品卡",
+    guarantees: [
+      { title: "官方一手白卡防砍单", desc: "正规持牌渠道官方卡号与 PIN，有效降低海淘使用非本土信用卡触发的支付砍单风险。" },
+      { title: "纯卡号 + PIN 安全交付", desc: "完整提供卡号与 PIN 码，不含任何第三方跳转链接，直接在沃尔玛官网钱包添加。" },
+      { title: "余额永久有效售后兜底", desc: "官方礼品卡余额永不过期；若首次绑定核验报错请保留完整截图联系客服核查。" },
+    ],
+    highlights: (r, c) => [
+      { title: "线上官网 + 线下门店", tag: "全渠道通用", desc: `支持在${c}沃尔玛官网、Walmart App 及当地实体门店/Sam's Club（依当地官方规则）结账使用。` },
+      { title: "全品类百货数码海淘", tag: "海量自营好货", desc: "覆盖苹果数码、游戏主机、家居家电、个护母婴、生鲜食品等数百万种商品。" },
+      { title: "支持钱包多张合并支付", tag: "大件凑单无压力", desc: "单笔订单支持在 Walmart Wallet 中组合多张礼品卡同时结账抵扣。" },
+      { title: "免绑当地信用卡", tag: "零外卡门槛", desc: "海淘或海外留学生无需当地借记卡，用人民币/余额即可秒买官方卡密。" },
+      { title: "余额永不过期无年费", tag: "长期保值", desc: "未花完的礼品卡余额长期保存在卡内或沃尔玛钱包中，随时可继续消费。" },
+      { title: "7×24h 全自动秒发", tag: "大促随时抢", desc: "黑五、网一、清仓秒杀不用等人工代买，付款几秒自动出卡号与 PIN。" },
+    ],
+    useCases: [
+      {
+        title: "海外留学与居家商超采购",
+        badge: "日常省钱必备",
+        items: [
+          { name: "生鲜食材 / 日用百货 / 家居小家电", desc: "配合 Walmart Delivery 或门店自提，日常采购一键搞定" },
+          { name: "数码配件与游戏实体盘", desc: "主机手柄、耳机、SSD、Switch 实体卡带等经常有好价" },
+        ],
+      },
+      {
+        title: "跨境海淘转运购物",
+        badge: "海淘党利器",
+        items: [
+          { name: "规避国内信用卡砍单", desc: "配合合规收货地址与正常账号环境，礼品卡结算通过率更友好" },
+          { name: "黑五与节日大促抢购", desc: "提前充入钱包，大促开启一键极速下单" },
+        ],
+      },
+      {
+        title: "钱包多卡叠加管理",
+        badge: "灵活拼单",
+        items: [
+          { name: "绑定至 Walmart Wallet 随时查余", desc: "免去每次手动输入 16 位卡号与 PIN 码，结账直接勾选" },
+          { name: "退货款项原路退回礼品卡余额", desc: "官方规范退换货流程清晰可追踪" },
+        ],
+      },
+      {
+        title: "亲友家庭实用馈赠",
+        badge: "覆盖全年龄",
+        items: [
+          { name: "给在海外生活的家人采购补给", desc: "日用衣食住行全覆盖，怎么花都划算" },
+          { name: "支持单买小额或多张囤货", desc: "按需选档，灵活控制开支" },
+        ],
+      },
+    ],
+    deviceTabs: {
+      primaryLabel: "绑定到 Walmart 钱包（推荐）",
+      secondaryLabel: "结账页直接输入使用",
+      primarySteps: (r, c, cur) => [
+        { step: "01", title: `登录【${c}】沃尔玛官网或 App`, desc: `访问对应站点（如美区 walmart.com）登录您的个人账号。` },
+        { step: "02", title: "进入「Account → Wallet」", desc: "在账户钱包页面点击「Add new payment method」→ 选择「Gift card」。" },
+        { step: "03", title: "输入 16 位卡号与 4 位 PIN", desc: "从本站「我的订单」分别复制卡号与 PIN 码填入并保存。" },
+        { step: "04", title: `确认 ${cur} 余额并随时结账`, desc: "保存后页面立即展示卡片可用余额，购物结账时直接勾选即可抵扣！" },
+      ],
+      secondarySteps: (r, c, cur) => [
+        { step: "01", title: "挑选商品进入结账页", desc: `确认所选商品位于【${c} (${cur})】站点并进入 Payment 支付步骤。` },
+        { step: "02", title: "点击「Add a gift card」", desc: "在支付方式栏展开礼品卡输入框。" },
+        { step: "03", title: "填入卡号与 PIN 码应用", desc: "点击 Apply 后系统实时扣减对应金额。" },
+        { step: "04", title: "妥善保管剩余余额卡密", desc: "若单笔消费未用完余额，建议绑定至账户钱包防止遗失。" },
+      ],
+    },
+    warnings: (r, c, cur) => [
+      { title: "1. 严格按站点国家/币种锁区", desc: `本卡为【${c} (${cur})】Walmart 官方礼品卡，仅支持对应国家沃尔玛站点消费（美区与加区/墨区互不通用）。` },
+      { title: "2. 务必保管好卡号与 PIN 码，切勿在非官方页查询余额", desc: "Walmart 礼品卡凭卡号 + PIN 即可核销消费，发码后请第一时间绑定到本人官网 Wallet，严禁截图泄露给陌生人或第三方余额查询网站。" },
+      { title: "3. 一次性数字卡密发出不退换", desc: "卡号与 PIN 经系统自动发出后不支持无理由退换；海淘下单请遵守沃尔玛自身风控与地址规则。" },
+    ],
+    faqs: (r, c, cur, countryCode) => [
+      { q: "Walmart 礼品卡既有卡号又有 PIN，分别填在哪里？", a: "系统交付格式中竖线前为 16 位卡号（Card Number），PIN 后为 4 位安全码（PIN），在沃尔玛官网 Wallet 或结账页对应填入两栏即可。" },
+      countryCode === "US"
+        ? { q: "美区沃尔玛海淘填免税州转运地址可以免消费税吗？", a: "如果收货地址填写美国免税州（如俄勒冈 OR、特拉华 DE、蒙大拿 MT、新罕布什尔 NH）的合规地址，沃尔玛结账时通常免收州消费税，但请以沃尔玛风控对具体收货地址的审核为准。" }
+        : { q: `其他国家的沃尔玛站点能用这张 ${c} (${cur}) 卡吗？`, a: `不可以。Walmart 各国站点账务体系相互独立，本卡仅限【${c} (${cur})】对应站点使用。` },
+      { q: "一张订单可以同时用多张沃尔玛礼品卡吗？", a: "可以！Walmart 官网通常允许单笔订单叠加多张礼品卡（上限以沃尔玛官方结账页规则为准，一般可达 5 张）。" },
+      { q: "卡密提示余额为 0 或无法绑定怎么处理？", a: "请先核对卡号与 PIN 码无前后空格且所选国家站点一致；如首次使用即异常，请截取官网完整提示与订单号联系在线客服核查官方发码凭证。" },
+    ],
+    specs: (name, r, c, code, cur, denom) => [
+      ["商品名称", name],
+      ["适用站点地区", `${c} (${code}) — 仅限 ${c} 沃尔玛 (${cur}) 官网/App/门店`],
+      ["可选规格 / 面额", denom],
+      ["交付格式", "Walmart 官方 16 位卡号 + 4 位 PIN 安全码，付款后自动秒发"],
+      ["适用消费", "沃尔玛自营与平台商品百货、数码、生鲜日用购物结账"],
+      ["售后保障", "官方一手正版白卡；发码后请第一时间绑定钱包，不支持无理由退换"],
+    ],
+  },
+
+  shopee: {
+    key: "shopee",
+    brandName: "Shopee 虾皮礼品卡",
+    shortName: "Shopee 礼品卡",
+    englishBadge: "Shopee Official Voucher PIN",
+    tagline: "东南亚/海外主流电商平台 · 官方充值码轻松抵扣购物消费",
+    introSummary: (r, c, cur) =>
+      `适用于 ${c}区 (${cur}) Shopee 虾皮官方站点消费抵扣。官方正版一手 PIN 码直供，免绑当地银行卡，下单秒发，轻松畅购数码、服饰美妆、日用百货及当地生活好物。`,
+    theme: {
+      heroGradient: "from-[#7C2D12] via-[#EA580C] to-[#1C1917]",
+      heroGlowA: "bg-orange-400/30",
+      heroGlowB: "bg-red-400/20",
+      badgeClass: "border-orange-300/35 bg-orange-400/20 text-orange-100",
+      accentText: "text-[#EE4D2D]",
+      accentBgSoft: "bg-orange-50/50",
+      accentBorder: "border-orange-200/85",
+      accentIconBg: "bg-orange-100 text-[#EE4D2D]",
+      buttonBg: "bg-[#EE4D2D] hover:bg-[#D73211]",
+      codeText: "text-[#C2410C]",
+      guaranteeBorder: "border-orange-200/90",
+      guaranteeBg: "from-orange-50 via-amber-50/35 to-white",
+      guaranteeTitle: "text-orange-950",
+    },
+    codeFormat: {
+      title: "Shopee 官方礼品卡 / 代金券 PIN 格式",
+      subtitle: "支付成功后系统全自动派发 Shopee 对应站点官方纯兑换码（在 Shopee App / 官网直接输入使用）：",
+      sampleCode: "SHP-XXXX-XXXX-XXXX",
+      sampleComment: "// Shopee Official Voucher / Gift Card Code（示例格式）",
+      anatomy: ["① 官方正版数字卡密", "② 严格匹配国家站点", "③ 免绑当地银行卡结算", "④ 7×24h 支付后自动秒发"],
+      promises: ["官方正规一手库存直供", "支持对应国家站点自助核销", "无需提供 Shopee 账号密码"],
+    },
+    officialRedeemUrl: "https://shopee.com/",
+    officialRedeemLabel: "前往 Shopee 官网对应站点",
+    guarantees: [
+      { title: "官方正版渠道一手直供", desc: "正规国际分销渠道官方卡密，安全可靠，不涉及任何黑卡盗刷风险。" },
+      { title: "免当地银行卡跨境购物", desc: "在东南亚旅居、留学或为海外亲友网购时，直接用人民币/余额快速获取当地站点消费码。" },
+      { title: "7×24h 秒发与售后核验", desc: "下单几秒自动发码，若首次核销遇到错误提示请保留完整截图联系在线客服核查。" },
+    ],
+    highlights: (r, c) => [
+      { title: "精准覆盖东南亚主力站", tag: `${c}专享`, desc: `专为【${c} (${r})】Shopee 站点打造，解决无当地银行卡或本地电子钱包的支付痛点。` },
+      { title: "全站海量好物随心购", tag: "衣食住行全包", desc: "适用对应站点支持礼品卡/代金券结算的日用百货、服饰、数码及生鲜商品。" },
+      { title: "免交账号密码自主用", tag: "安全私密", desc: "发码后由您自己在 Shopee App 结账页或优惠券/礼品卡入口核销，保护账号安全。" },
+      { title: "大促闪购秒级补弹", tag: "双11/月促必备", desc: "7×24h 自动发码，大促满减限时开抢时随时随买随用。" },
+      { title: "亲友跨境送礼好选择", tag: "即发即用", desc: "发给在海外生活工作的家人朋友，直接抵扣日常网购开支。" },
+      { title: "透明定价无隐性扣费", tag: "即付即得", desc: "按面额透明结算，杜绝代拍加价与沟通等待。" },
+    ],
+    useCases: [
+      {
+        title: "海外日常网购与日用补给",
+        badge: "旅居留学刚需",
+        items: [
+          { name: "生活日用 / 小家电 / 美妆服饰", desc: "在对应国家 Shopee 站点一键选购，本地物流极速送达" },
+          { name: "免本地银行卡结账", desc: "初到东南亚尚未开立当地银行账户也能照常网购" },
+        ],
+      },
+      {
+        title: "东南亚亲友礼品馈赠",
+        badge: "实用接地气",
+        items: [
+          { name: "节日红包与日常关怀", desc: "独立兑换码转发给当地亲友或同事，直接选购心仪好物" },
+          { name: "预算透明面额可选", desc: "多档本地币种面额灵活搭配" },
+        ],
+      },
+      {
+        title: "月度大促与闪购捡漏",
+        badge: "省钱利器",
+        items: [
+          { name: "双月日大促（9.9 / 11.11 / 12.12）", desc: "提前备好官方兑换码，大促开启一键抵扣" },
+          { name: "7×24h 随时补买", desc: "深夜刷到好价立刻买码秒发不等待" },
+        ],
+      },
+      {
+        title: "电商运营与合规样本采购",
+        badge: "高效便捷",
+        items: [
+          { name: "本地账号自助下单测试", desc: "使用官方礼品码减少外币卡支付验证阻力" },
+          { name: "独立凭证清晰留档", desc: "每笔订单均可下载正式英文白标收据留存" },
+        ],
+      },
+    ],
+    deviceTabs: {
+      primaryLabel: "Shopee App 结账/券包兑换",
+      secondaryLabel: "使用前必查站点核对",
+      primarySteps: (r, c, cur) => [
+        { step: "01", title: `登录【${c}】Shopee 官方 App`, desc: `确认您打开的是【${c} (${cur})】对应国家版本的 Shopee App 与账号。` },
+        { step: "02", title: "进入「My Vouchers」或结账页优惠码栏", desc: "在「Me（我的）」→「My Vouchers（我的优惠券）」或结算页「Shopee Voucher」输入口点击添加。" },
+        { step: "03", title: "粘贴官方兑换码提交", desc: "完整复制本站「我的订单」交付的兑换码粘贴并点击「Apply / Save」。" },
+        { step: "04", title: "下单勾选抵扣完成支付", desc: `在有效期内选购合资格商品结账时勾选该 ${cur} 礼券/礼品码即可立减。` },
+      ],
+      secondarySteps: (r, c, cur) => [
+        { step: "01", title: `严格确认国家站点为【${c}】`, desc: "Shopee 印尼、马来西亚、新加坡、菲律宾、泰国、越南、巴西等各国站点完全独立。" },
+        { step: "02", title: "留意代金券与充值卡的核销规则", desc: "部分区域 Shopee 礼码为一次性抵扣券（不找零），建议挑选总额略高于面额的订单一次用完。" },
+        { step: "03", title: "留意适用商品范围", desc: "虚拟话费、部分特殊类目商品按 Shopee 官方规则可能不可用代金券抵扣，请以结账页为准。" },
+        { step: "04", title: "收码后尽快在 App 绑定保存", desc: "建议在收到卡密 24 小时内登录本人账号绑定或核销，确保权益稳妥。" },
+      ],
+    },
+    warnings: (r, c, cur) => [
+      { title: "1. 严格区分 Shopee 各国独立站点（绝不可跨站！）", desc: `本商品仅适用于【${c} (${cur})】Shopee 站点！例如新加坡站、马来西亚站、菲律宾站、印尼站、泰国站、台湾站完全不互通，买错站点无法使用。` },
+      { title: "2. 留意一次性抵扣规则与适用类目", desc: "部分地区 Shopee 礼码需在单笔合资格实物商品订单中一次核销，不支持提现、转赠或购买虚拟充值商品，请以该国 Shopee 官方条款为准。" },
+      { title: "3. 一次性数字卡密发出不退换", desc: "官方兑换码一经发出无法回收，请核对好国家站点后再付款。" },
+    ],
+    faqs: (r, c, cur) => [
+      { q: `我的 Shopee 账号是其他国家的，可以用这张 ${c} (${cur}) 礼品卡吗？`, a: `不可以。Shopee 各国 App 与站点彼此独立，本码仅限【${c} (${cur})】站点使用。` },
+      { q: "礼品码可以拆分多笔订单使用吗？", a: "不同国家 Shopee 礼品码规则略有差异，多数站点属于一次性核销代金券（不足面额不找零），建议单笔选购金额不低于面额的商品一次性抵扣最划算。" },
+      { q: "可以和 Shopee 免运券一起用吗？", a: "通常在 Shopee 结账页中，平台免运券（Free Shipping Voucher）与礼品码/店铺券可按官方规则组合使用，具体以结账页实时显示为准。" },
+      { q: "输入码提示无效或不可用怎么办？", a: "请先确认站点国家正确且购物车不含受限虚拟类目；若仍报错请截取完整页面提示与订单号联系在线客服核查。" },
+    ],
+    specs: (name, r, c, code, cur, denom) => [
+      ["商品名称", name],
+      ["适用站点地区", `${c} (${code}) — 仅限 ${c} Shopee (${cur}) 官方站点`],
+      ["可选规格 / 面额", denom],
+      ["交付格式", "Shopee 官方数字礼品卡/代金券 PIN 码，付款后 7×24h 自动发码"],
+      ["适用消费", "对应国家 Shopee 站点合资格商品结账抵扣"],
+      ["售后保障", "官方正规一手卡密；一次性数字码发出后不支持无理由退换"],
+    ],
+  },
+
+  nordvpn: {
+    key: "nordvpn",
+    brandName: "NordVPN 官方订阅激活码",
+    shortName: "NordVPN 激活码",
+    englishBadge: "NordVPN Official Subscription PIN",
+    tagline: "全球知名加密隐私网络服务 · 官方正版激活码 · 最多 10 台设备同时守护",
+    introSummary: (r, c, cur) =>
+      `适用于 NordVPN 官方个人账号激活与续期（${c} / ${cur} 版本）。无需绑定海外信用卡自动续费，输入官方激活码即可开通对应档位与时长订阅，支持 Windows / macOS / iOS / Android / 路由器多端使用，隐私安全更省心。`,
+    theme: {
+      heroGradient: "from-[#1E3A8A] via-[#2563EB] to-[#0F172A]",
+      heroGlowA: "bg-blue-400/30",
+      heroGlowB: "bg-indigo-400/20",
+      badgeClass: "border-blue-300/35 bg-blue-400/20 text-blue-100",
+      accentText: "text-[#2563EB]",
+      accentBgSoft: "bg-blue-50/50",
+      accentBorder: "border-blue-200/85",
+      accentIconBg: "bg-blue-100 text-[#2563EB]",
+      buttonBg: "bg-[#4687FF] hover:bg-[#2563EB]",
+      codeText: "text-[#1D4ED8]",
+      guaranteeBorder: "border-blue-200/90",
+      guaranteeBg: "from-blue-50 via-indigo-50/35 to-white",
+      guaranteeTitle: "text-blue-950",
+    },
+    codeFormat: {
+      title: "NordVPN 官方订阅激活码交付格式",
+      subtitle: "支付成功后系统全自动派发 NordVPN 官方正版激活码（支持新账号开通与老账号叠加续期）：",
+      sampleCode: "XXXX-XXXX-XXXX-XXXX",
+      sampleComment: "// NordVPN Official Activation Code（示例格式，以实际交付为准）",
+      anatomy: ["① 官方正版订阅激活码", "② 支持新开 & 老号叠加", "③ 免绑信用卡无自动扣款", "④ 单号支持多设备同时用"],
+      promises: ["官方一手正版授权非共享号", "到期自动结束绝不偷偷续扣", "7×24h 支付后全自动秒发"],
+    },
+    officialRedeemUrl: "https://my.nordaccount.com/activate/",
+    officialRedeemLabel: "前往 Nord Account 官方激活页",
+    guarantees: [
+      { title: "官方正版独享非拼车", desc: "激活码直接绑定至您自己的 Nord Account 邮箱，绝非低价共享黑号，永不被顶号改密。" },
+      { title: "零自动续费扣款烦恼", desc: "相比官网直购强制绑定信用卡自动高价续费，使用激活码按需续期、到期不扣一分钱。" },
+      { title: "7×24h 秒发售后兜底", desc: "付款几秒即可提取激活码，如首次激活遇官方报错请保留完整截图联系客服核查。" },
+    ],
+    highlights: (r, c) => [
+      { title: "告别官网高价自动续费", tag: "买断式更省心", desc: "无需在官网绑定信用卡，再也不用担心一年后被按原价自动扣款。" },
+      { title: "最多 10 台设备共用", tag: "全家多端覆盖", desc: "一个个人账号同时保护电脑、手机、平板与智能电视，海外差旅公共 Wi-Fi 更安全。" },
+      { title: "独立邮箱完全自主掌控", tag: "独享非共享", desc: "直接登录您的 Nord Account 邮箱激活，老用户激活同档位码还可顺延现有订阅时长。" },
+      { title: "覆盖全球海量海外节点", tag: "跨境隐私保护", desc: "适用于海外差旅加密、跨国流媒体区域内容访问与公共热点隐私防护（请遵守当地法规）。" },
+      { title: "多档套餐灵活选择", tag: "Basic / Plus / Complete", desc: "支持按右侧所选官方套餐档位与时长灵活采购，按需搭配最划算。" },
+      { title: "7×24h 全自动秒级交付", tag: "即买即激活", desc: "全自动直连官方正版库存，支付完成后 3–15 秒自动发码至订单页。" },
+    ],
+    useCases: [
+      {
+        title: "海外差旅与公共 Wi-Fi 安全加密",
+        badge: "隐私防护",
+        items: [
+          { name: "酒店/机场/咖啡馆防窃听", desc: "出差海外连接公共 Wi-Fi 时加密流量，保护网银与工作账号安全" },
+          { name: "威胁防护与广告追踪拦截", desc: "高阶套餐附带恶意网址拦截与数据防泄露监测等实用工具" },
+        ],
+      },
+      {
+        title: "海外办公与跨境多端协作",
+        badge: "全平台客户端",
+        items: [
+          { name: "Windows / macOS / iOS / Android / Linux", desc: "官方原生客户端体验流畅，一键切换目标国家地区网络" },
+          { name: "多设备同时在线不互斥", desc: "单账号同时覆盖办公电脑、随身手机与平板" },
+        ],
+      },
+      {
+        title: "已有 NordVPN 老号续期",
+        badge: "无缝顺延",
+        items: [
+          { name: "低成本延续现有会员期限", desc: "直接在 my.nordaccount.com/activate 输入新码，免绑外卡轻松续费" },
+          { name: "避免忘关自动续费被扣全价", desc: "买断时长到期自动停止，消费完全透明" },
+        ],
+      },
+      {
+        title: "按需选档不花冤枉钱",
+        badge: "灵活选择",
+        items: [
+          { name: "Basic / Standard / Plus / Complete", desc: "下单前核对右侧 SKU 标注的套餐等级与时长，精准匹配自身需求" },
+          { name: "独立正版激活码可转赠", desc: "适合为海外同事或亲友采购正规软件订阅" },
+        ],
+      },
+    ],
+    deviceTabs: {
+      primaryLabel: "官方网页一键激活（推荐）",
+      secondaryLabel: "套餐档位与地区提醒",
+      primarySteps: (r, c, cur) => [
+        { step: "01", title: "打开 my.nordaccount.com/activate", desc: "在浏览器访问 Nord Account 官方激活入口并登录或注册您的个人邮箱账号。" },
+        { step: "02", title: "粘贴官方订阅激活码", desc: "复制本站「我的订单」发放的激活码粘贴入框并点击「Continue」。" },
+        { step: "03", title: "完成邮箱安全验证码确认", desc: "按页面提示输入 Nord 发往您邮箱的一次性验证码以确认绑定。" },
+        { step: "04", title: "下载官方客户端登录使用", desc: `激活成功后账户立即显示对应 ${c} / ${cur} 套餐时长，下载官方 App 登录即可。` },
+      ],
+      secondarySteps: (r, c, cur) => [
+        { step: "01", title: "先核对右侧 SKU 套餐等级与时长", desc: "下单前看清所选规格（如 Basic / Plus / 1 Year / 2 Years），不同等级包含的附加功能不同。" },
+        { step: "02", title: "注意本商品面向海外合规使用场景", desc: "NordVPN 为常规海外隐私加密 VPN 服务，并不专门针对中国大陆复杂网络环境优化，国内直连可用性不做承诺。" },
+        { step: "03", title: "老号叠加需注意套餐一致性", desc: "已有活跃订阅时，叠加同等级激活码通常会顺延时间；不同等级换算以 Nord 官方规则为准。" },
+        { step: "04", title: "收码后请及时激活绑定本人账号", desc: "一次性官方激活码发出后请尽快绑定至自己的 Nord Account。" },
+      ],
+    },
+    warnings: (r, c, cur) => [
+      { title: "1. 重要使用环境提示（请务必阅读！）", desc: "NordVPN 是面向全球海外用户的商业隐私 VPN（适合海外留学、出差、公共 Wi-Fi 加密及海外业务），并非中国大陆专用翻墙工具，中国大陆境内直连不保证可用！因网络环境原因无法连接不支持以此申请退款。" },
+      { title: "2. 核对套餐档位与适用区域", desc: `请看清右侧所选 SKU 的时长与版本（如 Basic / Plus / Complete）及地区说明（${c} / ${cur}），老账号跨版本叠加规则以 Nord 官方页面为准。` },
+      { title: "3. 一次性官方激活码发出不退换", desc: "激活码一经系统派发无法收回，请确认符合您的使用环境后再下单。" },
+    ],
+    faqs: (r, c, cur) => [
+      { q: "在中国大陆能直接连上 NordVPN 吗？", a: "不建议中国大陆境内用户将其作为翻墙梯子购买！NordVPN 是标准商业隐私加密服务，主要适合身处海外的用户保护公共 Wi-Fi 安全、流媒体跨区与日常隐私防护；中国大陆直连极易受限且不支持因此退款。" },
+      { q: "激活码会要求我绑定信用卡自动续费吗？", a: "不会！在 my.nordaccount.com/activate 激活时可直接跳过绑定支付方式，到期不会自动扣费。" },
+      { q: "我已经有 NordVPN 账号了，可以用激活码延长会员时间吗？", a: "可以！登录原有 Nord Account 邮箱后在官方激活页输入同档位激活码，订阅时长会自动顺延叠加。" },
+      { q: "激活时提示代码无效怎么办？", a: "请检查激活码是否有多余空格以及所在地区是否匹配，若首次激活仍报错请截取完整官方页面提示联系在线客服核查。" },
+    ],
+    specs: (name, r, c, code, cur, denom) => [
+      ["商品名称", name],
+      ["适用版本 / 地区", `${c} (${code}) — 官方 Nord Account 个人订阅（${cur}）`],
+      ["可选规格 / 套餐", denom],
+      ["交付格式", "NordVPN 官方正版订阅激活码（PIN），付款后 7×24h 自动发码"],
+      ["支持平台", "Windows / macOS / iOS / Android / Linux / 浏览器扩展"],
+      ["售后保障", "官方一手正版授权；一次性激活码发出后不支持无理由退换"],
+    ],
+  },
+
+  flightgift: {
+    key: "flightgift",
+    brandName: "Flightgift 全球机票礼品卡",
+    shortName: "Flightgift 机票卡",
+    englishBadge: "Flightgift Official Travel PIN",
+    tagline: "全球 400+ 航空公司机票通用 · 2 年超长有效期 · 商旅出行与送礼臻选",
+    introSummary: (r, c, cur) =>
+      `适用于 Flightgift 官方网站预订全球 400+ 航司直飞及中转机票（${c} / ${cur} 面额）。免绑海外信用卡，输入官方礼品卡代码即可全额或部分抵扣机票款项，支持超过 980 个全球目的地，有效期长达 2 年！`,
+    theme: {
+      heroGradient: "from-[#0C4A6E] via-[#0284C7] to-[#0F172A]",
+      heroGlowA: "bg-sky-400/30",
+      heroGlowB: "bg-cyan-300/20",
+      badgeClass: "border-sky-300/35 bg-sky-400/20 text-sky-100",
+      accentText: "text-[#0284C7]",
+      accentBgSoft: "bg-sky-50/50",
+      accentBorder: "border-sky-200/85",
+      accentIconBg: "bg-sky-100 text-[#0284C7]",
+      buttonBg: "bg-[#0284C7] hover:bg-[#0369A1]",
+      codeText: "text-[#0369A1]",
+      guaranteeBorder: "border-sky-200/90",
+      guaranteeBg: "from-sky-50 via-cyan-50/35 to-white",
+      guaranteeTitle: "text-sky-950",
+    },
+    codeFormat: {
+      title: "Flightgift 官方机票礼品卡 PIN 交付格式",
+      subtitle: "支付成功后系统全自动派发 Flightgift 官方礼品卡代码（在官网订票结账页直接抵扣）：",
+      sampleCode: "FG-XXXX-XXXX-XXXX",
+      sampleComment: "// Flightgift Official Voucher Code（示例格式，以实际交付为准）",
+      anatomy: ["① 官方正版机票兑换码", "② 覆盖 400+ 国际航司", "③ 官方 2 年超长有效期", "④ 结账直接抵扣票价"],
+      promises: ["官方一手正版授权直供", "自由选日期航司无固定航班限制", "7×24h 支付后全自动秒发"],
+    },
+    officialRedeemUrl: "https://www.flightgift.com/en/redeem/",
+    officialRedeemLabel: "前往 Flightgift 官网订票兑换",
+    guarantees: [
+      { title: "全球 400+ 主流航司直订", desc: "支持阿联酋航空、达美、英航、汉莎、新航、全日空等全球 400 余家主流航空公司航班。" },
+      { title: "不限航班日期灵活出行", desc: "不像传统机票锁定乘客和日期，收到礼品卡后 2 年内随时自由规划行程与出行人。" },
+      { title: "官方正版渠道售后核验", desc: "持牌正规渠道一手直发，若官网核验提示代码异常请保留完整截图联系客服核查。" },
+    ],
+    highlights: (r, c) => [
+      { title: "覆盖 980+ 全球热门目的地", tag: "全球飞", desc: "无论欧美留学往返、亚洲短途度假还是跨洲商务差旅，一站式查询比价直订。" },
+      { title: "2 年超长兑换有效期", tag: "行程无焦虑", desc: "按 Flightgift 官方规则通常享有长达 2 年的有效期，不必急于当天定死航班。" },
+      { title: "支持补差价或留存余款", tag: "灵活结算", desc: "票价高于面额可直接补齐差价；票价低于面额时余款保留在同码内供下次继续抵扣。" },
+      { title: "高端体面的旅行好礼", tag: "送礼首选", desc: "送给爱旅行的伴侣、海外留学生或企业员工奖励，实用度与仪式感拉满。" },
+      { title: "免海外卡轻松付机票", tag: "支付无忧", desc: `支持支付宝 / 微信 / USDT / 余额购入对应${c}发行面额，减少外币卡航司拒付。` },
+      { title: "7×24h 全自动秒发", tag: "随时定行程", desc: "刷到特价国际航班立刻买码秒发，直接前往 Flightgift 官网锁票。" },
+    ],
+    useCases: [
+      {
+        title: "留学往返与跨国探亲机票",
+        badge: "高频刚需",
+        items: [
+          { name: "英美加澳欧亚航线直订", desc: "自由对比 400+ 航司航班时段与中转方案，用礼品卡抵扣票款" },
+          { name: "免国内双币卡验证烦恼", desc: "轻松用站内便捷方式购入外币机票礼券" },
+        ],
+      },
+      {
+        title: "情侣纪念日 / 毕业 / 商务赠礼",
+        badge: "高颜值心意",
+        items: [
+          { name: "让收礼人自由决定去哪玩", desc: "不用提前猜对方假期时间与护照信息，收码后对方自主选航班" },
+          { name: "2 年充裕规划周期", desc: "随时等待淡季特价机票再下手" },
+        ],
+      },
+      {
+        title: "企业差旅与团队激励",
+        badge: "灵活报销",
+        items: [
+          { name: "按固定预算发放出行补贴", desc: "单张固定面额透明可控，并可下载本站白标英文收据" },
+          { name: "余额未用完可留作下次飞行", desc: "不浪费每一分钱机票预算" },
+        ],
+      },
+      {
+        title: "搭配 Airbnb 住宿一站搞定",
+        badge: "自由行绝配",
+        items: [
+          { name: "机票 + 民宿双礼卡组合", desc: "搭配本站 Airbnb 礼品卡，一站配齐海外自由行核心大头开支" },
+          { name: "官方电子客票即时出票", desc: "兑换预订完成后由 Flightgift 官方发送电子行程单至乘机人邮箱" },
+        ],
+      },
+    ],
+    deviceTabs: {
+      primaryLabel: "Flightgift 官网订票兑换",
+      secondaryLabel: "使用与退改注意事项",
+      primarySteps: (r, c, cur) => [
+        { step: "01", title: "访问 flightgift.com/en/redeem/", desc: "在浏览器打开 Flightgift 官方兑换订票页面，输入出发地、目的地与出行日期。" },
+        { step: "02", title: "选择心仪航司与航班", desc: "从 400+ 航空公司中挑选合适航班并准确填写与护照一致的乘机人信息。" },
+        { step: "03", title: "在结账页输入官方礼品卡代码", desc: `复制本站「我的订单」发放的 ${cur} Flightgift 代码填入 Gift Card / Voucher 栏点击应用。` },
+        { step: "04", title: "完成锁票查收电子行程单", desc: "如票价超出面额补齐差价即可出票，官方将把电子机票发送至您的邮箱。" },
+      ],
+      secondarySteps: (r, c, cur) => [
+        { step: "01", title: "确认单笔订单可用码数量规则", desc: "Flightgift 官网通常限制单笔订单仅能使用 1 张（或少量）礼品卡代码，大额订票前请先在官网确认叠加政策。" },
+        { step: "02", title: `留意面额币种为 ${cur}`, desc: `本卡结算面额为 ${cur}，如预订其他币种标价航班，官网将按实时官方汇率自动折算抵扣。` },
+        { step: "03", title: "乘机人姓名须与护照完全一致", desc: "国际机票出票后改名/退改规则严格遵循对应航司与 Flightgift 官方条款。" },
+        { step: "04", title: "在 2 年有效期内完成预订", desc: "请在礼品卡有效期内使用，过期未用余额按官方条款不予退还。" },
+      ],
+    },
+    warnings: (r, c, cur) => [
+      { title: "1. 单笔机票订单叠加数量以 Flightgift 官网规则为准", desc: "Flightgift 官方通常限制单笔订票仅支持输入 1 张礼品卡代码（多张需先联系官网客服合卡或分单使用），如需购买大额机票建议直接选购高面额单卡。" },
+      { title: "2. 机票退改签及行李额严格遵循所选航司条款", desc: `本商品为【${c} (${cur})】Flightgift 官方机票礼品卡，实际订票出票与退改服务均由 Flightgift 及承运航司提供。` },
+      { title: "3. 一次性数字卡密发出不退换", desc: "兑换码发出后无法回收，请核对面额与需求后再付款。" },
+    ],
+    crossSell: {
+      title: "出国旅行还需要订海外民宿？",
+      subtitle: "搭配本站 Airbnb 爱彼迎官方礼品卡，机票与住宿一次配齐，畅游全球。",
+      href: "/products/gift-cards?category=airbnb-gift-card",
+      buttonLabel: "去选购 Airbnb 礼品卡",
+    },
+    faqs: (r, c, cur) => [
+      { q: "Flightgift 礼品卡可以买国内出发飞海外的国际机票吗？", a: "可以！只要 Flightgift 官网搜索列表中可查到的 400+ 合作航司航班（覆盖全球 980+ 目的地），均可使用该礼品卡抵扣票款。" },
+      { q: "如果机票价格比礼品卡面额贵怎么办？", a: "完全没问题！在结账页输入礼品卡代码全额抵扣后，超出部分直接用其他支付方式补齐差价即可。" },
+      { q: "如果机票比礼品卡便宜，剩下的钱会浪费吗？", a: "不会！未用完的余额会继续保留在同一个 Flightgift 代码中，在有效期内下次订票可继续输入使用。" },
+      { q: "一次买票可以同时输入好几张 Flightgift 礼品卡吗？", a: "Flightgift 结账页通常默认支持单码抵扣，如有多张卡需要合并使用，建议下单前先选合适单张面额，或通过 Flightgift 官网支持咨询合卡规则。" },
+      { q: "如果官网提示代码无效怎么办？", a: "请核对代码无前后空格后重试；若首次核销即报错，请截取完整官网错误提示与订单号联系在线客服核查。" },
+    ],
+    specs: (name, r, c, code, cur, denom) => [
+      ["商品名称", name],
+      ["发行币种 / 区域", `${c} (${code}) — 票面币种 ${cur}，支持全球 400+ 航司订票抵扣`],
+      ["可选规格 / 面额", denom],
+      ["交付格式", "Flightgift 官方数字礼品卡代码（PIN），付款后 7×24h 自动发码"],
+      ["官方有效期", "以 Flightgift 官方条款为准（常规长达 2 年）"],
+      ["售后保障", "官方一手正版授权；一次性卡密发出后不支持无理由退换"],
+    ],
+  },
+
+  discord: {
+    key: "discord",
+    brandName: "Discord Nitro 官方礼品卡",
+    shortName: "Discord Nitro 礼品卡",
+    englishBadge: "Discord Nitro Official PIN",
+    tagline: "Discord 官方 Nitro 会员卡密 · 解锁高清推流、大文件上传与服务器助力",
+    introSummary: (r, c, cur) =>
+      `适用于 ${c}区 (${cur}) Discord 个人账号自助开通/续费 Nitro 会员。免绑海外信用卡、零黑卡封号与撤销会员风险，输入官方纯兑换码即可解锁 4K 60fps 屏幕共享、自定义全局表情与服务器 Boost 助力！`,
+    theme: {
+      heroGradient: "from-[#312E81] via-[#5865F2] to-[#1E1B4B]",
+      heroGlowA: "bg-indigo-400/30",
+      heroGlowB: "bg-violet-400/20",
+      badgeClass: "border-indigo-300/35 bg-indigo-400/20 text-indigo-100",
+      accentText: "text-[#5865F2]",
+      accentBgSoft: "bg-indigo-50/50",
+      accentBorder: "border-indigo-200/85",
+      accentIconBg: "bg-indigo-100 text-[#5865F2]",
+      buttonBg: "bg-[#5865F2] hover:bg-[#4752C4]",
+      codeText: "text-[#4338CA]",
+      guaranteeBorder: "border-indigo-200/90",
+      guaranteeBg: "from-indigo-50 via-violet-50/35 to-white",
+      guaranteeTitle: "text-indigo-950",
+    },
+    codeFormat: {
+      title: "Discord Nitro 官方纯兑换码交付格式",
+      subtitle: "支付成功后系统全自动直发 Discord 官方 Nitro 兑换码（在 Discord 客户端 Gift Inventory 内直接输入）：",
+      sampleCode: "XXXX-XXXX-XXXX-XXXX",
+      sampleComment: "// Discord Nitro Official Code（示例格式，以实际交付为准）",
+      anatomy: ["① 官方正版 Nitro 兑换码", "② 支持 PC/Web 客户端兑换", "③ 免交 Discord 账号密码", "④ 零黑卡撤销封号风险"],
+      promises: ["官方正规一手库存直供", "全程本人客户端自主激活", "7×24h 支付后全自动秒发"],
+    },
+    officialRedeemUrl: "https://discord.com/app",
+    officialRedeemLabel: "前往 Discord 客户端兑换",
+    guarantees: [
+      { title: "官方一手白卡绝不掉会员", desc: "正规渠道官方 Nitro 码，杜绝廉价盗刷黑卡导致的 Nitro 被收回或 Discord 账号停封。" },
+      { title: "无需交出账号密码", desc: "全程无需托管代充，发码后直接在您本人的 Discord 设置 → 礼物库存内自助核销。" },
+      { title: "异常码优先核查兜底", desc: "若首次兑换遇到异常提示，请保留完整报错截图与订单号联系在线客服核查发码凭证。" },
+    ],
+    highlights: (r, c) => [
+      { title: "4K 60fps 高清直播推流", tag: "开黑共享利器", desc: "与好友连麦玩游戏或协作演示屏幕时，解锁 1080p/4K 60帧超清流畅画质。" },
+      { title: "超大文件上传与长消息", tag: "最高 500MB", desc: "告别 10MB 上传限制，直接发送高清视频、设计源文件与 4000 字长消息。" },
+      { title: "全局自定义动态表情", tag: "跨服随便发", desc: "在任意 Discord 频道自由发送您收藏的所有服务器自定义静态与 GIF 动态表情。" },
+      { title: "附赠服务器 Boost 助力", tag: "Nitro 完整版专属", desc: "Nitro 完整版通常附带 2 次免费服务器助力，帮社区解锁更高质量语音与自定义横幅。" },
+      { title: "个性化档案装扮", tag: "动态头像横幅", desc: "解锁动态头像、个人主页横幅、专属配色主题与不同服务器独立名片。" },
+      { title: "免海外信用卡秒级发码", tag: "即买即开", desc: `无需绑定${c}当地银行卡，杜绝自动续费扣款烦恼，按月按年灵活续订。` },
+    ],
+    useCases: [
+      {
+        title: "游戏开黑与高清屏幕共享",
+        badge: "玩家高频刚需",
+        items: [
+          { name: "高清低延迟语音频道共享", desc: "Valorant / LoL / 3A 单机直播给队友看，清晰度拉满" },
+          { name: "全局动态表情包与音效板", desc: "开黑互动整活气氛直接拉满" },
+        ],
+      },
+      {
+        title: "AI 社区 / Web3 / 开发者重度用户",
+        badge: "效率升级",
+        items: [
+          { name: "加入高达 200 个服务器上限", desc: "Midjourney、各类 AI 工具与开源社区不再受 100 服上限困扰" },
+          { name: "500MB 大文件与长文本传输", desc: "直接分享高清出图、日志包与完整代码片段" },
+        ],
+      },
+      {
+        title: "社区服主与核心成员助力",
+        badge: "服务器升级",
+        items: [
+          { name: "解锁服务器等级特权", desc: "使用 Nitro 附带的服务器助力提升社区音质与表情槽位" },
+          { name: "高辨识度 Nitro 徽章", desc: "个人资料展示官方 Nitro 徽章与动态装扮" },
+        ],
+      },
+      {
+        title: "安全送礼与免代充自用",
+        badge: "零风险",
+        items: [
+          { name: "远离黑卡代充封号雷区", desc: "用官方正版卡密保护长期使用的主号与服务器资产" },
+          { name: "支持与站内 Discord 账号搭配", desc: "如尚未注册海外 Discord 账号，可在本站数字账号专区一站选购" },
+        ],
+      },
+    ],
+    deviceTabs: {
+      primaryLabel: "PC / 网页端兑换（推荐）",
+      secondaryLabel: "套餐区分与注意事项",
+      primarySteps: (r, c, cur) => [
+        { step: "01", title: "打开 Discord 桌面端或网页版", desc: `登录您的 Discord 个人账号（确保所在区与本卡【${c} (${cur})】匹配）。` },
+        { step: "02", title: "进入「用户设置 → 礼物库存」", desc: "点击左下角齿轮图标进入「User Settings」→ 左侧选择「Gift Inventory（礼物库存）」。" },
+        { step: "03", title: "输入官方兑换码点击兑换", desc: "粘贴本站「我的订单」发放的 Nitro 兑换码并点击「Redeem」。" },
+        { step: "04", title: "确认生效即刻享受特权", desc: "Nitro 会员即刻激活（若账号已有未到期 Nitro，将自动记入订阅额度顺延生效）。" },
+      ],
+      secondarySteps: (r, c, cur) => [
+        { step: "01", title: "看清 Basic 与 Nitro 完整版区别", desc: "下单前核对右侧 SKU 规格：Nitro Basic 侧重 50MB 上传与全局表情；Nitro 完整版包含 500MB、HD 推流与 2 次 Boost。" },
+        { step: "02", title: "优先在 PC / 网页端核销", desc: "iOS 移动端受应用商店政策限制可能不显示兑换码输入框，请使用 PC 客户端或桌面浏览器。" },
+        { step: "03", title: "区分官方礼品卡与 Discord 成品号", desc: "本商品仅发放 Nitro 会员兑换码，不包含 Discord 登录账号。" },
+        { step: "04", title: "切勿泄露兑换码", desc: "任何获取代码的人均可立即核销，发码后请尽快在本人账号使用。" },
+      ],
+    },
+    warnings: (r, c, cur) => [
+      { title: "1. 区分 Nitro Basic 与 Nitro 完整版（以所选 SKU 为准）", desc: "请务必在下单前核对右侧所选套餐档位与时长；不同版本特权差异较大，发码后无法调换。" },
+      { title: "2. 请核对账号区域与第三方订阅冲突", desc: `本卡为【${c} (${cur})】官方 Nitro 兑换码；若您的账号正通过 Apple App Store / Google Play 订阅中，可能需要先取消移动端内购周期后再使用礼品码。` },
+      { title: "3. 一次性数字兑换码发出不退换", desc: "卡密一经派发无法回收，请核对需求后再付款。" },
+    ],
+    crossSell: {
+      title: "还没有现成的海外 Discord 账号？",
+      subtitle: "本站「数字 / 社媒账号 → Discord」专区提供纯净稳定账号，搭配 Nitro 卡密即刻开玩。",
+      href: "/products/digital-accounts?category=discord",
+      buttonLabel: "去选购 Discord 账号",
+    },
+    faqs: (r, c, cur) => [
+      { q: "我的 Discord 账号目前已经是 Nitro 会员，买这个码会覆盖浪费吗？", a: "不会！Discord 官方会把新兑换的同等级 Nitro 时长存入您账户的 Subscription Credit（订阅额度），待当前周期结束后自动无缝顺延抵扣。" },
+      { q: "Nitro Basic 和 Nitro（完整版）有什么区别？", a: "Nitro Basic 提供 50MB 文件上传、全局自定义表情与基础徽章；Nitro 完整版额外解锁 500MB 上传、最高 4K 60fps 屏幕推流、200 服务器上限、自定义个人档案横幅以及 2 次服务器 Boost 助力。" },
+      { q: "为什么我在 iPhone Discord App 里找不到兑换码输入框？", a: "由于苹果 App Store 规则限制，iOS 客户端隐藏了兑换码入口。请使用电脑端 Discord 或手机浏览器切换桌面版访问 discord.com/app 进入 Gift Inventory 兑换。" },
+      { q: "兑换时提示代码无效或已失效怎么办？", a: "请检查是否漏复制字符或含空格，如首次兑换仍异常请完整截取 Discord 报错提示与订单号联系在线客服核查。" },
+    ],
+    specs: (name, r, c, code, cur, denom) => [
+      ["商品名称", name],
+      ["适用账号地区", `${c} (${code}) — Discord 个人账号（${cur}）`],
+      ["可选规格 / 套餐", denom],
+      ["交付格式", "Discord 官方 Nitro 数字兑换码（PIN），付款后 7×24h 自动发码"],
+      ["支持平台", "Discord Windows / macOS / Linux / Web / 移动端全同步"],
+      ["售后保障", "官方一手正版白卡；一次性兑换码发出后不支持无理由退换"],
     ],
   },
 };

@@ -36,7 +36,9 @@ export type BitrefillCostAnomalyKind =
   | "MARGIN_NEGATIVE"
   | "PRICE_DRIFT_CIRCUIT_BREAKER"
   | "OUT_OF_STOCK"
-  | "UPSTREAM_FETCH_FAILED";
+  | "UPSTREAM_FETCH_FAILED"
+  | "UNSUPPORTED_RECIPIENT_TYPE"
+  | "LINK_ONLY_REDEMPTION";
 
 export type BitrefillCostAnomaly = {
   kind: BitrefillCostAnomalyKind;
@@ -122,6 +124,8 @@ export type BitrefillCostSyncReport = {
   outOfStockSkus: number;
   restockedSkus: number;
   anomalyCount: number;
+  failedProductIds: string[];
+  failedProductTotalCount: number;
   emailAlertSent: boolean;
   priceReportSent: boolean;
   dailySpendCap: BitrefillDailySpendStatus;
@@ -171,6 +175,7 @@ export async function notifyBitrefillPriceSyncSummary(input: {
   adjustments: BitrefillPriceAdjustment[];
   stockAdjustments?: BitrefillStockAdjustment[];
   anomalies?: BitrefillCostAnomaly[];
+  failedProductIds?: string[];
   dailySpendCap?: BitrefillDailySpendStatus | null;
   anomalyCount: number;
 }): Promise<boolean> {
@@ -188,6 +193,7 @@ export async function notifyBitrefillPriceSyncSummary(input: {
       priceAdjustments: input.adjustments,
       stockAdjustments: input.stockAdjustments ?? [],
       anomalies: input.anomalies ?? [],
+      failedProductIds: input.failedProductIds ?? [],
       dailySpendCap: input.dailySpendCap ?? null,
       checkedAt: new Date(),
     });
@@ -783,6 +789,38 @@ export async function syncBitrefillCostsAndRates(
     }
   }
 
+  const allFailedProductIds = Array.from(
+    new Set(
+      [
+        ...Array.from(detailCache.entries())
+          .filter(([, entry]) => Boolean(entry.error || !entry.detail))
+          .map(([pid]) => pid),
+        ...anomalies
+          .filter((a) => a.kind === "UPSTREAM_FETCH_FAILED")
+          .map((a) => a.supplierProductId),
+      ]
+        .map((pid) => String(pid ?? "").trim())
+        .filter((pid) => /^[A-Za-z0-9._-]{1,120}$/.test(pid))
+    )
+  );
+  const failedProductIds = allFailedProductIds.slice(0, 20);
+  const failedProductTotalCount = allFailedProductIds.length;
+
+  console.info("[BitrefillCostSync] summary", {
+    mode,
+    stockOnly,
+    scannedSkus: bitrefillSkus.length,
+    uniqueProducts: uniqueProductIds.length,
+    updatedSkus,
+    retailUpdatedSkus,
+    stockSyncedSkus,
+    outOfStockSkus,
+    restockedSkus,
+    anomalyCount: anomalies.length,
+    failedProductTotalCount,
+    failedProductIds,
+  });
+
   let emailAlertSent = false;
   let priceReportSent = false;
   const shouldSendUnifiedSummary =
@@ -799,6 +837,7 @@ export async function syncBitrefillCostsAndRates(
       adjustments: priceAdjustments,
       stockAdjustments,
       anomalies,
+      failedProductIds,
       dailySpendCap,
       anomalyCount: anomalies.length,
     });
@@ -826,6 +865,8 @@ export async function syncBitrefillCostsAndRates(
     outOfStockSkus,
     restockedSkus,
     anomalyCount: anomalies.length,
+    failedProductIds,
+    failedProductTotalCount,
     emailAlertSent,
     priceReportSent,
     dailySpendCap,

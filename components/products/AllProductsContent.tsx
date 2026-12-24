@@ -182,13 +182,13 @@ function isGiftCardProductRow(product: Product) {
 
 function inferProductCategoryFromRow(row: { category_path?: string | null; slug?: string | null; name?: string | null }): ProductCategory {
   const text = `${row.category_path ?? ""} ${row.slug ?? ""} ${row.name ?? ""}`.toLowerCase();
-  if (/礼品卡|充值卡|gift-?card|recharge-?card|(?:^|[\s-])(?:bitrefill-)?(?:google-play|steam|netflix|playstation|psn|xbox|nintendo|amazon|airbnb|minecraft|blizzard|twitch|itunes|app-store)/i.test(text)) {
+  if (/礼品卡|充值卡|gift-?card|recharge-?card|(?:^|[\s-])(?:bitrefill-)?(?:google-play|steam|netflix|playstation|psn|xbox|nintendo|amazon|airbnb|minecraft|blizzard|twitch|itunes|app-store|openai-gift|roblox|valorant|riot-games|riot-points|uber|doordash|walmart|shopee|nordvpn|nord-vpn|flightgift|flight-gift|discord-nitro|discord-gift)/i.test(text)) {
     return "gift-cards";
   }
   if (/ai\s*会员|chatgpt|claude|gemini|grok|cursor|midjourney/i.test(text)) {
     return "ai-membership";
   }
-  if (/国际\s*sim|sim\s*卡服务|实体卡|电话卡|话费充值|giffgaff|one-?nz|haha-?sim|rakuten-?mobile|t-?mobile|vodafone|orange|movistar|ultra-?mobile|air-?mobile|lucky2|enc-?mobile|lebara|lyca|simple-?mobile|red-?pocket|verizon|atandt|at&t/i.test(text)) {
+  if (/国际\s*sim|sim\s*卡服务|实体卡|电话卡|话费充值|giffgaff|one-?nz|haha-?sim|rakuten-?mobile|t-?mobile|vodafone|telekom|\bo2(?:-|\s)|orange|movistar|ultra-?mobile|air-?mobile|lucky2|enc-?mobile|lebara|lyca|amaysim|kena|simple-?mobile|red-?pocket|verizon|atandt|at&t/i.test(text)) {
     return "sim-cards";
   }
   return "digital-accounts";

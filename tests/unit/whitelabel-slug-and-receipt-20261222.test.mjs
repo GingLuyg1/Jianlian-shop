@@ -565,11 +565,11 @@ test("[P1-3] SIM topup matchers cover short region suffixes (-pin-uk / -pin-gb /
 
   assert.match(
     readRepoFile("components/products/details/SimTopupServiceProductDetails.tsx"),
-    /-pin-\(united-kingdom\|uk\|gb\|usa\|us\)/
+    /-pin-\(united-kingdom\|uk\|gb\|usa\|us(?:\|[^)]+)?\)/
   );
   assert.match(
     readRepoFile("lib/products/sim-brand-presentation.ts"),
-    /-pin-\(united-kingdom\|uk\|gb\|usa\|us\)/
+    /-pin-\(united-kingdom\|uk\|gb\|usa\|us(?:\|[^)]+)?\)/
   );
 });
 

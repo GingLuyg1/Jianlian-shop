@@ -49,6 +49,7 @@ type CarrierKey =
   | "vodafone-uk"
   | "ee-uk"
   | "three-uk"
+  | "o2-uk"
   | "lebara-uk"
   | "lyca-uk"
   | "tmobile-us"
@@ -57,6 +58,16 @@ type CarrierKey =
   | "lyca-us"
   | "simple-mobile-us"
   | "red-pocket-us"
+  | "vodafone-de"
+  | "telekom-de"
+  | "o2-de"
+  | "lebara-de"
+  | "vodafone-au"
+  | "lyca-au"
+  | "amaysim-au"
+  | "lebara-au"
+  | "vodafone-nl"
+  | "kena-it"
   | "generic";
 
 type CarrierTheme = {
@@ -225,6 +236,118 @@ const DEFAULT_HIGHLIGHTS = (carrier: string, dialPrefix: string): Array<{ tag: s
   { tag: "保号利器", title: `稳保 ${dialPrefix} 原生号码`, desc: "及时补充预付费余额并维持账户活跃周期，防止长期无消费导致号码休眠或被回收。" },
   { tag: "免交密码", title: "独立 PIN 全程私密", desc: "无需提供您的手机号密码或短信验证码，收到官方卡密后全程自主在官方页面核销。" },
 ];
+
+function buildRegionalPinCarrierProfile(config: {
+  key: CarrierKey;
+  carrierName: string;
+  englishBadge: string;
+  networkBadge: string;
+  countryName: string;
+  countryCode: string;
+  dialPrefix: string;
+  currencyCode: string;
+  currencySymbol: string;
+  tagline: string;
+  keepAliveTip: string;
+  pinFormatLabel: string;
+  pinSample: string;
+  ussdCommand: string;
+  officialUrl: string;
+  officialHref: string;
+  officialChannelLabel: string;
+  accountRequirement: string;
+  isolationWarning: string;
+  theme: CarrierTheme;
+}): CarrierProfile {
+  return {
+    key: config.key,
+    carrierName: config.carrierName,
+    englishBadge: config.englishBadge,
+    networkBadge: config.networkBadge,
+    countryName: config.countryName,
+    countryCode: config.countryCode,
+    dialPrefix: config.dialPrefix,
+    currencyCode: config.currencyCode,
+    currencySymbol: config.currencySymbol,
+    tagline: config.tagline,
+    intro: `专为${config.countryName} ${config.carrierName}（${config.dialPrefix} / ${config.currencyCode}）预付费实体卡与 eSIM 提供的正规官方充值 PIN 卡密。支付后 7×24h 全自动秒发，免绑当地银行卡，通过运营商官网、官方 App 或拨号指令即可自助入账。`,
+    keepAliveTip: config.keepAliveTip,
+    pinFormatLabel: config.pinFormatLabel,
+    pinSample: config.pinSample,
+    pinAnatomy: [
+      "① 官方原装充值 PIN",
+      `② 仅限${config.countryName} ${config.dialPrefix}`,
+      "③ 免交密码自主核销",
+      "④ 7×24h 支付后秒发",
+    ],
+    ussdCommand: config.ussdCommand,
+    officialUrl: config.officialUrl,
+    officialHref: config.officialHref,
+    officialChannelLabel: config.officialChannelLabel,
+    accountRequirement: config.accountRequirement,
+    theme: config.theme,
+    highlights: DEFAULT_HIGHLIGHTS(config.carrierName, config.dialPrefix),
+    useCases: [
+      {
+        title: `${config.countryName}原生号码长期保号`,
+        badge: "防休眠销号",
+        items: [
+          { name: `续延 ${config.dialPrefix} 账户活跃周期`, desc: `按期补充 ${config.currencyCode} 预付费余额，防止长期未充值导致号码休眠或被运营商回收。` },
+          { name: "稳定接收国际短信验证码", desc: "保持预付费卡状态有效，随时应对银行、电邮、社媒与工作平台核验。" },
+        ],
+      },
+      {
+        title: "免当地银行卡自助续费",
+        badge: "零支付风控",
+        items: [
+          { name: `跳过${config.countryName}账单地址校验`, desc: "支持支付宝、微信、站内余额与 USDT 结算，绕开海外官网对国内双币卡的拒付。" },
+          { name: "多档官方面额灵活匹配", desc: "轻量保号与大流量月套餐续订均可按需选购，支持多张卡密叠加充值。" },
+        ],
+      },
+      {
+        title: "留学落地与海外商旅上网",
+        badge: "随用随开包",
+        items: [
+          { name: "余额自由兑换当地流量套餐", desc: `到账后在 ${config.carrierName} 官方 App 按需选购通话短信与高速 5G 流量包。` },
+          { name: "7×24h 随时应急补话费", desc: "落地前或旅途中随时在线补码，几秒出 PIN 即刻恢复通讯与流量。" },
+        ],
+      },
+      {
+        title: "独立 PIN 码私密安全",
+        badge: "免交密码",
+        items: [
+          { name: "全程无需透露运营商账号密码", desc: "系统交付纯数字官方卡密，完全由您本人在运营商官网或手机端输入。" },
+          { name: "支持远程帮海外亲友续费", desc: `身处国内也能通过 ${config.officialUrl} 轻松为留学生或家人号码充值。` },
+        ],
+      },
+    ],
+    webSteps: [
+      { step: "01", title: `打开 ${config.officialUrl} 或官方 App`, desc: `登录您的${config.countryName} ${config.carrierName}（${config.dialPrefix}）预付费账号或进入官网 Voucher 充值入口。` },
+      { step: "02", title: "选择 Voucher / PIN 卡密充值", desc: "在支付/充值方式中选择「Voucher / Aufladecode / Recharge PIN」选项。" },
+      { step: "03", title: "粘贴本站自动发放的 PIN 码", desc: "完整复制「我的订单」内发放的纯数字 PIN（去除多余空格），核对手机号码后提交。" },
+      { step: "04", title: `查收 ${config.currencyCode} 余额入账短信`, desc: "通常数秒至 1 分钟内完成入账，刷新官方 App 即可看到最新余额或续订套餐。" },
+    ],
+    dialSteps: [
+      { step: "01", title: `确认手机已插入 ${config.carrierName} 卡`, desc: `在${config.countryName}本地网络覆盖下使用本机拨号盘操作（国内漫游请优先使用左侧官网方式）。` },
+      { step: "02", title: "输入官方 USSD 或拨打充值短号", desc: `按官方指令操作：${config.ussdCommand}。` },
+      { step: "03", title: "核对完整 PIN 码提交确认", desc: "按屏幕或语音提示键入全部数字并确认提交，勿遗漏数字。" },
+      { step: "04", title: "等待运营商入账回执短信", desc: `入账完成后手机将收到 ${config.currencyCode} 余额更新通知短信。` },
+    ],
+    warnings: [
+      { title: `严格按国家与运营商隔离（仅限${config.countryName} ${config.dialPrefix}）`, desc: config.isolationWarning },
+      { title: "仅限 Prepaid 预付费号码使用", desc: `${config.accountRequirement}，后付费月结账单（Postpaid）通常不支持使用此 PIN 卡密抵扣。` },
+      { title: "确认号码未超期被回收注销", desc: "若您的 SIM 卡已因长期未保号处于停机销号状态，卡密将无法核销入账，请先核实号码有效。" },
+      { title: "一次性数字卡密发码不退换", desc: "官方唯一 PIN 码实时出码后无法回收，不支持无理由退换；请于发码后 24 小时内完成充值核验。" },
+    ],
+    faqs: [
+      { q: `人在中国大陆可以给${config.countryName} ${config.carrierName} 充值吗？`, a: `可以！收到官方 PIN 卡密后直接登录 ${config.officialUrl} 或运营商官方 App 远程兑换即可，国内漫游无需拨打当地短号。` },
+      { q: `其他国家的同名运营商卡能用这张 ${config.countryName} (${config.currencyCode}) PIN 吗？`, a: `绝对不可以！${config.isolationWarning}` },
+      { q: "下单支付后多久能拿到 PIN 码？", a: "7×24h 全自动直连官方正版库存出码，付款成功后通常 3–15 秒自动展示在「我的订单」详情页并同步发至联系邮箱。" },
+      { q: "可以购买多张 PIN 码叠加充入同一个号码吗？", a: "可以，依次在官网或 App 提交多张官方卡密即可累加至预付费账户余额。" },
+      { q: "兑换时提示卡密无效或报错怎么办？", a: "请先确认输入无空格且号码确为该国预付费在网状态；如首次兑换仍异常，请保留官方报错截图与订单号在 24 小时内联系在线客服核查。" },
+    ],
+  };
+}
 
 const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
   "giffgaff-uk": {
@@ -1266,6 +1389,248 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { q: "兑换提示报错怎么售后？", a: "请核对线路状态与输入无空格，如仍异常请 24 小时内截图联系在线客服核查。" },
     ],
   },
+  "o2-uk": buildRegionalPinCarrierProfile({
+    key: "o2-uk",
+    carrierName: "O2 英国",
+    englishBadge: "O2 UK Pay As You Go PIN",
+    networkBadge: "🇬🇧 英国 O2 原生大网 · Big Bundle",
+    countryName: "英国",
+    countryCode: "UK / GB",
+    dialPrefix: "+44",
+    currencyCode: "GBP",
+    currencySymbol: "£",
+    tagline: "英国 O2 官方 E-TopUp 充值卡密 · 支持官网/App 与 4444 语音直充",
+    keepAliveTip: "国家隔离提示：本卡密专供【英国 O2 UK（+44 / GBP）】Pay As You Go 预付费号码，严禁用于德国 O2 DE（+49 / EUR）！",
+    pinFormatLabel: "16 位英国 O2 官方充值卡密（Top-up Voucher）",
+    pinSample: "4910 - 8273 - 6501 - 3842",
+    ussdCommand: "英国本地免费拨打 4444 按语音提示输入 16 位卡密",
+    officialUrl: "o2.co.uk/topup",
+    officialHref: "https://www.o2.co.uk/topup",
+    officialChannelLabel: "My O2 App / 官网 o2.co.uk/topup 或英国本地免费拨打 4444",
+    accountRequirement: "仅限英国 O2 UK（+44）Pay As You Go 预付费号码",
+    isolationWarning: "本商品仅支持英国 O2 UK（+44 / 英镑 GBP），与德国 O2 DE（+49 / 欧元 EUR）或 Giffgaff 完全不互通！",
+    theme: THEMES.sky,
+  }),
+  "vodafone-de": buildRegionalPinCarrierProfile({
+    key: "vodafone-de",
+    carrierName: "Vodafone 德国 (CallYa)",
+    englishBadge: "Vodafone DE CallNow PIN",
+    networkBadge: "🇩🇪 德国沃达丰 CallYa 5G 原生大网",
+    countryName: "德国",
+    countryCode: "DE",
+    dialPrefix: "+49",
+    currencyCode: "EUR",
+    currencySymbol: "€",
+    tagline: "德国沃达丰官方 CallNow 充值码 · 支持 *100*PIN# 与 MeinVodafone 秒充",
+    keepAliveTip: "快捷充值：德国本地手机拨号输入 *100*<16位CallNow码># 按拨出键即可 5 秒到账；国内漫游请登录 MeinVodafone App 核销！",
+    pinFormatLabel: "16 位德国 Vodafone CallNow 官方充值码",
+    pinSample: "5839 - 2041 - 7692 - 1408",
+    ussdCommand: "本机拨号输入 *100*<16位CallNow码># 拨出，或免费拨打 22922",
+    officialUrl: "vodafone.de/callya",
+    officialHref: "https://www.vodafone.de/privat/callya-prepaid-karte/callya-guthaben-aufladen.html",
+    officialChannelLabel: "MeinVodafone App / 官网或拨号 *100*<PIN># / 22922",
+    accountRequirement: "仅限德国 Vodafone CallYa（+49）预付费号码",
+    isolationWarning: "本卡密仅适用于德国 Vodafone DE CallYa（+49 / 欧元 EUR），严禁用于英国 (+44)、荷兰 (+31)、澳洲 (+61) 或西班牙 (+34) 沃达丰！",
+    theme: THEMES.crimson,
+  }),
+  "telekom-de": buildRegionalPinCarrierProfile({
+    key: "telekom-de",
+    carrierName: "Telekom 德国电信",
+    englishBadge: "Telekom DE CashCode PIN",
+    networkBadge: "🇩🇪 德国第一覆盖 D1 网络 · MagentaMobil",
+    countryName: "德国",
+    countryCode: "DE",
+    dialPrefix: "+49",
+    currencyCode: "EUR",
+    currencySymbol: "€",
+    tagline: "德国电信官方 CashCode 充值码 · 支持 *101*PIN# 与 MeinMagenta 秒到账",
+    keepAliveTip: "快捷充值：在德国本地使用本机拨号输入 *101*<13位CashCode># 拨出即刻入账，或登录 MeinMagenta App 选择 Aufladecode 核销！",
+    pinFormatLabel: "13 位德国 Telekom 官方 CashCode 充值码",
+    pinSample: "4821 - 9037 - 5612 - 8",
+    ussdCommand: "本机拨号输入 *101*<13位CashCode># 拨出，或免费拨打 2000",
+    officialUrl: "telekom.de/aufladen",
+    officialHref: "https://www.telekom.de/unterwegs/tarife-und-optionen/prepaid-tarife/prepaid-guthaben-aufladen",
+    officialChannelLabel: "MeinMagenta App / 官网或拨号 *101*<PIN># / 2000",
+    accountRequirement: "仅限德国 Telekom MagentaMobil Prepaid（+49）预付费号码",
+    isolationWarning: "本卡密仅支持德国 Telekom DE（+49 / 欧元 EUR），与美国 T-Mobile US（+1 / 美元 USD）完全独立、不可跨国混用！",
+    theme: THEMES.magenta,
+  }),
+  "o2-de": buildRegionalPinCarrierProfile({
+    key: "o2-de",
+    carrierName: "O2 德国 (Prepaid)",
+    englishBadge: "O2 DE Aufladecode PIN",
+    networkBadge: "🇩🇪 德国 O2 原生网络 · Loop / Prepaid",
+    countryName: "德国",
+    countryCode: "DE",
+    dialPrefix: "+49",
+    currencyCode: "EUR",
+    currencySymbol: "€",
+    tagline: "德国 O2 官方 16 位 Aufladecode 充值码 · 支持 *103*PIN# 秒级到账",
+    keepAliveTip: "快捷充值：德国本地手机拨号输入 *103*<16位Aufladecode># 拨出秒入账，或发送短信至 5667 / 登录 Mein o2 App 兑换！",
+    pinFormatLabel: "16 位德国 O2 官方 Aufladecode 充值码",
+    pinSample: "7204 - 5198 - 3620 - 8415",
+    ussdCommand: "本机拨号输入 *103*<16位Aufladecode># 拨出，或免费拨打 5667",
+    officialUrl: "o2online.de",
+    officialHref: "https://www.o2online.de/service/guthaben-aufladen/",
+    officialChannelLabel: "Mein o2 App / 官网或拨号 *103*<PIN># / 5667",
+    accountRequirement: "仅限德国 O2 Prepaid / Loop（+49）预付费号码",
+    isolationWarning: "本卡密专供德国 O2 DE（+49 / 欧元 EUR）预付费账户，严禁用于英国 O2 UK（+44 / 英镑 GBP）！",
+    theme: THEMES.sky,
+  }),
+  "lebara-de": buildRegionalPinCarrierProfile({
+    key: "lebara-de",
+    carrierName: "Lebara 德国",
+    englishBadge: "Lebara DE Prepaid PIN",
+    networkBadge: "🇩🇪 德国 O2/Telefónica 合作网络 · 国际长途省钱",
+    countryName: "德国",
+    countryCode: "DE",
+    dialPrefix: "+49",
+    currencyCode: "EUR",
+    currencySymbol: "€",
+    tagline: "德国 Lebara 官方充值卡密 · 支持 *131*PIN# 与 MyLebara DE 秒入账",
+    keepAliveTip: "快捷充值：德国本地拨号输入 *131*<16位PIN># 拨出，或登录 lebara.de / MyLebara App 输入 Voucher 码即可到账！",
+    pinFormatLabel: "16 位德国 Lebara 官方充值 PIN 卡密",
+    pinSample: "6190 - 4832 - 7504 - 2916",
+    ussdCommand: "本机拨号输入 *131*<16位PIN># 拨出，或拨打 5588",
+    officialUrl: "lebara.de",
+    officialHref: "https://www.lebara.de/en/top-up.html",
+    officialChannelLabel: "MyLebara DE App / lebara.de 或拨号 *131*<PIN>#",
+    accountRequirement: "仅限德国 Lebara DE（+49）预付费号码",
+    isolationWarning: "本卡密仅适用于德国 Lebara DE（+49 / 欧元 EUR），与英国 (+44)、澳洲 (+61) 或西班牙 (+34) Lebara 完全不互通！",
+    theme: THEMES.indigo,
+  }),
+  "vodafone-au": buildRegionalPinCarrierProfile({
+    key: "vodafone-au",
+    carrierName: "Vodafone 澳大利亚",
+    englishBadge: "Vodafone AU Recharge PIN",
+    networkBadge: "🇦🇺 澳洲沃达丰原生大网 · Prepaid Plus",
+    countryName: "澳大利亚",
+    countryCode: "AU",
+    dialPrefix: "+61",
+    currencyCode: "AUD",
+    currencySymbol: "A$",
+    tagline: "澳洲 Vodafone 官方 Recharge Voucher · 留学保号与大流量包续订",
+    keepAliveTip: "国家隔离提示：本卡密仅支持【澳大利亚 Vodafone AU（+61 / 澳元 AUD）】，跨国无法用于英国、德国或荷兰沃达丰！",
+    pinFormatLabel: "12 / 16 位澳洲 Vodafone 官方 Recharge PIN",
+    pinSample: "8420 - 5193 - 7064",
+    ussdCommand: "澳洲本地拨打 1511 或打开 My Vodafone AU App 输入 Recharge PIN",
+    officialUrl: "vodafone.com.au/recharge",
+    officialHref: "https://www.vodafone.com.au/prepaid/recharge",
+    officialChannelLabel: "My Vodafone AU App / vodafone.com.au/recharge 或拨打 1511",
+    accountRequirement: "仅限澳大利亚 Vodafone AU（+61）Prepaid 预付费号码",
+    isolationWarning: "本卡密专供澳大利亚 Vodafone AU（+61 / 澳元 AUD），严禁用于英国 (+44)、德国 (+49)、荷兰 (+31) 或新西兰号码！",
+    theme: THEMES.crimson,
+  }),
+  "lyca-au": buildRegionalPinCarrierProfile({
+    key: "lyca-au",
+    carrierName: "Lycamobile 澳大利亚",
+    englishBadge: "Lycamobile AU Voucher PIN",
+    networkBadge: "🇦🇺 澳洲 Telstra 合作网络 · 华人留学常用",
+    countryName: "澳大利亚",
+    countryCode: "AU",
+    dialPrefix: "+61",
+    currencyCode: "AUD",
+    currencySymbol: "A$",
+    tagline: "澳洲莱卡 Lycamobile 官方充值 PIN · 支持 *131*PIN# 与官网秒充",
+    keepAliveTip: "快捷充值：澳洲本地拨号输入 *131*<PIN># 拨出，或国内漫游访问 lycamobile.com.au 选择 Quick Top-Up 兑换！",
+    pinFormatLabel: "12 / 16 位澳洲 Lycamobile 官方充值 PIN",
+    pinSample: "3914 - 8025 - 6471",
+    ussdCommand: "本机拨号输入 *131*<PIN># 拨出，或拨打 131 按提示输入",
+    officialUrl: "lycamobile.com.au",
+    officialHref: "https://www.lycamobile.com.au/en/quick-top-up/",
+    officialChannelLabel: "lycamobile.com.au / App 或澳洲本地拨号 *131*<PIN>#",
+    accountRequirement: "仅限澳大利亚 Lycamobile AU（+61）预付费号码",
+    isolationWarning: "本卡密仅支持澳大利亚 Lycamobile AU（+61 / 澳元 AUD），严禁用于英国 (+44) 或美国 (+1) Lycamobile 号码！",
+    theme: THEMES.teal,
+  }),
+  "amaysim-au": buildRegionalPinCarrierProfile({
+    key: "amaysim-au",
+    carrierName: "Amaysim 澳大利亚",
+    englishBadge: "Amaysim AU Voucher PIN",
+    networkBadge: "🇦🇺 澳洲 Optus 4G/5G 网络 · 超值保号神卡",
+    countryName: "澳大利亚",
+    countryCode: "AU",
+    dialPrefix: "+61",
+    currencyCode: "AUD",
+    currencySymbol: "A$",
+    tagline: "澳洲 Amaysim 官方 Voucher 充值码 · 支持 PAYG 保号与长效流量包",
+    keepAliveTip: "保号神器：Amaysim 是澳洲热门低成本 365 天保号卡，收到官方 PIN 码后登录 My amaysim App 或官网即可轻松续期！",
+    pinFormatLabel: "澳洲 Amaysim 官方充值 Voucher PIN 码",
+    pinSample: "7412 - 9580 - 3164",
+    ussdCommand: "登录 My amaysim App / amaysim.com.au → Redeem Voucher 输入 PIN",
+    officialUrl: "amaysim.com.au",
+    officialHref: "https://www.amaysim.com.au/my-account/my-amaysim",
+    officialChannelLabel: "My amaysim App / amaysim.com.au 官网兑换 Voucher",
+    accountRequirement: "仅限澳大利亚 Amaysim（+61）预付费号码",
+    isolationWarning: "本卡密专供澳大利亚 Amaysim（+61 / 澳元 AUD）账号，不可用于 Optus 直营、Vodafone 或其他澳洲运营商！",
+    theme: THEMES.orange,
+  }),
+  "lebara-au": buildRegionalPinCarrierProfile({
+    key: "lebara-au",
+    carrierName: "Lebara 澳大利亚",
+    englishBadge: "Lebara AU Voucher PIN",
+    networkBadge: "🇦🇺 澳洲 Vodafone 覆盖网络 · 中澳国际通话省钱",
+    countryName: "澳大利亚",
+    countryCode: "AU",
+    dialPrefix: "+61",
+    currencyCode: "AUD",
+    currencySymbol: "A$",
+    tagline: "澳洲 Lebara 官方充值 PIN 码 · 支持官网/App 与 *123*PIN# 秒充",
+    keepAliveTip: "快捷充值：澳洲本地拨号输入 *123*<PIN># 拨出，或身处国内访问 lebara.com.au / MyLebara AU App 粘贴兑换！",
+    pinFormatLabel: "澳洲 Lebara 官方充值 Voucher PIN 码",
+    pinSample: "5283 - 9017 - 4628",
+    ussdCommand: "本机拨号输入 *123*<PIN># 拨出，或拨打 126123 按提示输入",
+    officialUrl: "lebara.com.au",
+    officialHref: "https://www.lebara.com.au/recharge/",
+    officialChannelLabel: "MyLebara AU App / lebara.com.au/recharge 或拨号 *123*<PIN>#",
+    accountRequirement: "仅限澳大利亚 Lebara AU（+61）预付费号码",
+    isolationWarning: "本卡密仅适用于澳大利亚 Lebara AU（+61 / 澳元 AUD），与英国 (+44)、德国 (+49) 或欧洲其他国家 Lebara 不通用！",
+    theme: THEMES.indigo,
+  }),
+  "vodafone-nl": buildRegionalPinCarrierProfile({
+    key: "vodafone-nl",
+    carrierName: "Vodafone 荷兰",
+    englishBadge: "Vodafone NL Opwaardeer PIN",
+    networkBadge: "🇳🇱 荷兰沃达丰 5G 原生大网 · Prepaid",
+    countryName: "荷兰",
+    countryCode: "NL",
+    dialPrefix: "+31",
+    currencyCode: "EUR",
+    currencySymbol: "€",
+    tagline: "荷兰沃达丰官方 Opwaardeercode 充值码 · 支持 *102*PIN# 与官网秒充",
+    keepAliveTip: "快捷充值：荷兰本地拨号输入 *102*<14位充值码># 拨出即可到账；国内漫游登录 vodafone.nl/opwaarderen 或 My Vodafone NL 兑换！",
+    pinFormatLabel: "14 位荷兰 Vodafone 官方 Opwaardeercode",
+    pinSample: "6924 - 1830 - 5712 - 94",
+    ussdCommand: "本机拨号输入 *102*<14位充值码># 拨出，或免费拨打 1200",
+    officialUrl: "vodafone.nl/opwaarderen",
+    officialHref: "https://www.vodafone.nl/abonnement/prepaid/opwaarderen",
+    officialChannelLabel: "My Vodafone NL App / 官网或拨号 *102*<PIN># / 1200",
+    accountRequirement: "仅限荷兰 Vodafone NL（+31）Prepaid 预付费号码",
+    isolationWarning: "本卡密专供荷兰 Vodafone NL（+31 / 欧元 EUR），严禁用于德国 (+49)、英国 (+44)、西班牙 (+34) 或澳洲 (+61) 沃达丰！",
+    theme: THEMES.crimson,
+  }),
+  "kena-it": buildRegionalPinCarrierProfile({
+    key: "kena-it",
+    carrierName: "Kena Mobile 意大利",
+    englishBadge: "Kena Mobile IT Ricarica PIN",
+    networkBadge: "🇮🇹 意大利 TIM 底层网络 · 高性价比预付卡",
+    countryName: "意大利",
+    countryCode: "IT",
+    dialPrefix: "+39",
+    currencyCode: "EUR",
+    currencySymbol: "€",
+    tagline: "意大利 Kena Mobile 官方 Ricarica 充值卡密 · 40181 与官网秒入账",
+    keepAliveTip: "保号与续费：收到 16 位 Ricarica PIN 后可通过 MyKena App / kenamobile.it 或意大利本地拨打 40181 完成话费余额续期！",
+    pinFormatLabel: "16 位意大利 Kena Mobile 官方 Ricarica PIN",
+    pinSample: "8104 - 2937 - 5618 - 4029",
+    ussdCommand: "意大利本地免费拨打 40181 按语音提示输入 16 位 Ricarica PIN",
+    officialUrl: "kenamobile.it",
+    officialHref: "https://www.kenamobile.it/ricarica/",
+    officialChannelLabel: "MyKena App / kenamobile.it/ricarica 或拨打 40181",
+    accountRequirement: "仅限意大利 Kena Mobile（+39）预付费号码",
+    isolationWarning: "本卡密仅适用于意大利 Kena Mobile（+39 / 欧元 EUR），不支持 TIM 主品牌、WindTre 或其他意大利运营商直接核销！",
+    theme: THEMES.orange,
+  }),
   generic: {
     key: "generic",
     carrierName: "海外运营商话费充值",
@@ -1368,19 +1733,41 @@ export function resolveSimTopupCarrier(product: SimTopupDetailProduct): CarrierK
   const isSimTopup =
     categoryId === SIM_SERVICE_CATEGORY_ID ||
     categorySlug === "balance" ||
-    /sim\s*卡服务|话费充值卡|pin\s*卡密|topup-pin|-pin-(united-kingdom|uk|gb|usa|us)(?:$|[^a-z])/.test(combined) ||
-    (name.includes("充值") && /(giffgaff|vodafone|ee|three|lebara|lyca|t-mobile|at&t|atandt|verizon|simple mobile|red pocket)/i.test(combined));
+    /sim\s*卡服务|话费充值卡|pin\s*卡密|topup-pin|-pin-(united-kingdom|uk|gb|usa|us|germany|de|australia|au|netherlands|nl|italy|it)(?:$|[^a-z])/.test(combined) ||
+    (name.includes("充值") && /(giffgaff|vodafone|telekom|\bo2\b|ee|three|lebara|lyca|amaysim|kena|t-mobile|at&t|atandt|verizon|simple mobile|red pocket)/i.test(combined));
 
   if (!isSimTopup) return null;
 
+  const isDe = /(germany|德国|(?<![a-z])de(?![a-z]))/.test(combined);
+  const isAu = /(australia|澳洲|澳大利亚|(?<![a-z])au(?![a-z]))/.test(combined);
+  const isNl = /(netherlands|holland|荷兰|(?<![a-z])nl(?![a-z]))/.test(combined);
+  const isUs = /(usa|美国|\bus\b)/.test(combined);
+
   if (/giff\s*-?\s*gaff/.test(combined)) return "giffgaff-uk";
-  if (/vodafone/.test(combined)) return "vodafone-uk";
+  if (/vodafone/.test(combined)) {
+    if (isDe) return "vodafone-de";
+    if (isAu) return "vodafone-au";
+    if (isNl) return "vodafone-nl";
+    return "vodafone-uk";
+  }
+  if (/telekom/.test(combined) || (/t-?mobile/.test(combined) && isDe)) return "telekom-de";
+  if (/(bitrefill-o2-|(?:^|[\s-])o2(?:$|[\s-])|\bo2\s*(?:英国|德国|uk|de))/.test(combined)) {
+    return isDe ? "o2-de" : "o2-uk";
+  }
   if (/(bitrefill-ee-|(?:^|\s)ee-|\bee\b|\bee\s*英国)/.test(combined)) return "ee-uk";
   if (/(bitrefill-3-pin|(?:^|\s)3-pin|\bthree\b|three\s*\(3\))/.test(combined)) return "three-uk";
-  if (/lebara/.test(combined)) return "lebara-uk";
-  if (/lyca/.test(combined)) {
-    return /(usa|美国|\bus\b)/.test(combined) ? "lyca-us" : "lyca-uk";
+  if (/lebara/.test(combined)) {
+    if (isDe) return "lebara-de";
+    if (isAu) return "lebara-au";
+    return "lebara-uk";
   }
+  if (/lyca/.test(combined)) {
+    if (isUs) return "lyca-us";
+    if (isAu) return "lyca-au";
+    return "lyca-uk";
+  }
+  if (/amaysim/.test(combined)) return "amaysim-au";
+  if (/kena/.test(combined)) return "kena-it";
   if (/t-?mobile/.test(combined)) return "tmobile-us";
   if (/(at&t|atandt|\batt\b)/.test(combined)) return "att-us";
   if (/verizon/.test(combined)) return "verizon-us";

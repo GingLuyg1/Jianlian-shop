@@ -6,6 +6,10 @@ export type BitrefillWebhookEnvelope = {
 export const MAX_BITREFILL_PACKAGES: 512;
 
 export function isPlainRecord(value: unknown): value is Record<string, unknown>;
+export function detectBitrefillExternalLinkRisk(rawProduct: unknown): {
+  externalLinkWarning: boolean;
+  matchedSignals: string[];
+};
 export function parseBitrefillProduct(value: unknown): Record<string, unknown> | null;
 export function parseBitrefillProductsResponse(value: unknown): { products: Array<Record<string, unknown>>; meta: Record<string, unknown> } | null;
 export function parseBitrefillProductResponse(value: unknown): Record<string, unknown> | null;

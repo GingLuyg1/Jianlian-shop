@@ -177,8 +177,12 @@ test("[468 Cleanup] 4-tier deterministic raster resolver enforces L1 -> L2 -> L3
     "/assets/ai-claude-icon.jpg"
   );
   assert.equal(
-    resolveStructuredDataProductImagePath("", { slug: "mystery-gift", name: "礼品卡" }, "zh-CN", "礼品卡"),
+    resolveStructuredDataProductImagePath("", { slug: "apple-usa", name: "美区 Apple 礼品卡" }, "zh-CN", "礼品卡"),
     "/assets/apple-gift-card-icon.jpg"
+  );
+  assert.equal(
+    resolveStructuredDataProductImagePath("", { slug: "mystery-gift", name: "礼品卡" }, "zh-CN", "礼品卡"),
+    "/assets/jianlian-brand-logo-v2.png"
   );
   assert.equal(
     resolveStructuredDataProductImagePath(null, { slug: "account-pro", name: "数字账号" }, "zh-CN", "数字账号"),

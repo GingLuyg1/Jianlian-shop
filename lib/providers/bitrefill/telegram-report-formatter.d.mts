@@ -33,6 +33,7 @@ export function formatBitrefillSyncTelegramHtml(input: {
     currentRetailCny: number;
     detail?: string;
   }>;
+  failedProductIds?: string[];
   dailySpendCap?: {
     dailyLimitUsd: number | null;
     spentTodayUsd: number;

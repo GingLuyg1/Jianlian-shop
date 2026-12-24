@@ -76,14 +76,14 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
     queryParam: "country",
     breadcrumbNameZh: "国际 SIM 卡",
     breadcrumbNameEn: "International SIM Cards",
-    titleZh: "国际 SIM 卡与海外话费充值卡（PIN 卡密）| 英国美国保号充值 - 简联 Jianlian",
+    titleZh: "国际 SIM 卡与海外话费充值卡（PIN 卡密）| 英美德澳保号充值 - 简联 Jianlian",
     descriptionZh:
-      "提供英国（Giffgaff、Vodafone、EE、Three、Lebara、Lyca Mobile）与美国（T-Mobile、AT&T、Verizon）等官方话费充值卡 PIN 卡密，以及香港、新西兰、西班牙、日本、新加坡等多国海外实体 SIM 卡服务，支持按国家筛选，支付后自动发放并附中文使用指引。",
+      "提供英、美、德、澳、荷、意等官方话费充值卡 PIN 卡密（Giffgaff、Vodafone、O2、Telekom、EE、AT&T 等）及多国海外实体 SIM 卡，7×24h 自动发码并附中文指引。",
     h1Zh: "SIM 卡服务：国际 SIM 卡与海外话费充值",
     titleEn:
-      "International SIM Cards & Overseas Top-Up PINs | UK Giffgaff & US Carriers - Jianlian Shop",
+      "Global SIM Cards & Top-Up PINs | UK, US, DE, AU & EU - Jianlian Shop",
     descriptionEn:
-      "Official UK (Giffgaff, Vodafone, EE, Three, Lebara) & US (T-Mobile, AT&T, Verizon) top-up PINs plus international physical SIM cards with instant delivery.",
+      "Official UK, US, Germany, Australia, Netherlands & Italy mobile top-up PINs (Giffgaff, Vodafone, O2, Telekom, AT&T) plus global SIM cards.",
     h1En: "International SIM Cards & Overseas Mobile Top-Up PINs",
   },
   "gift-cards": {
@@ -95,17 +95,17 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
     titleZh:
       "海外礼品卡与官方充值卡 PIN 卡密 | Apple / Google Play / Steam / PSN 即时发卡 - 简联 Jianlian",
     descriptionZh:
-      "提供 Apple Gift Card（美区/日区/港台等）、Google Play 礼品卡、Steam 充值卡及 PlayStation、Xbox、Nintendo、Roblox 等官方礼品卡 PIN 卡密，7×24h 即时自动发卡并附中文兑换指引。",
+      "提供 Apple Gift Card、Google Play、Steam、PSN、Xbox、Nintendo、OpenAI、Roblox、Valorant、Uber、Walmart 等多国官方礼品卡 PIN 卡密，7×24h 即时自动发卡并附中文指引。",
     h1Zh: "礼品卡与充值卡：Apple / Google Play / Steam 官方卡密",
     introZh:
-      "涵盖美/日/港台 Apple Gift Card、Google Play、Steam、PlayStation、Xbox、Nintendo 与 Roblox 官方礼品卡 PIN 卡密，支付后自动发货并附中文兑换指引。",
+      "涵盖 Apple、Google Play、Steam、PlayStation、Xbox、Nintendo、OpenAI、Roblox、Valorant、Uber 与 Walmart 等多国官方礼品卡 PIN 卡密，自动发货附中文指引。",
     titleEn:
-      "Apple, Google Play, Steam & PSN Gift Cards | Instant PINs - Jianlian Shop",
+      "Apple, Steam, OpenAI & Global Gift Cards | Instant PINs - Jianlian Shop",
     descriptionEn:
-      "Buy Apple Gift Cards (US/JP/HK/TW), Google Play, Steam, PlayStation, Xbox, Nintendo eShop & Roblox official PIN codes with 24/7 instant auto-delivery.",
+      "Buy Apple, Google Play, Steam, PSN, Xbox, Nintendo, OpenAI, Roblox, Valorant, Uber & Walmart official gift card PINs with 24/7 instant delivery.",
     h1En: "Global Gift Cards: Apple, Google Play, Steam & Console PINs",
     introEn:
-      "Official multi-region PIN codes for Apple Gift Card, Google Play, Steam, PlayStation, Xbox, Nintendo eShop, and Roblox with instant automated delivery.",
+      "Official multi-region PIN codes for Apple, Google Play, Steam, PlayStation, Xbox, Nintendo, OpenAI, Roblox, Valorant, Uber, and Walmart.",
   },
   "ai-membership": {
     path: "/products/ai-membership",

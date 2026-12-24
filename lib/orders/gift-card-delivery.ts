@@ -20,10 +20,10 @@ export type ParsedGiftCardItem = {
 };
 
 const GIFT_CARD_PATTERN =
-  /礼品卡|充值卡|gift\s*card|google\s*play|app\s*store|itunes|apple\s*gift|steam|playstation|\bpsn\b|xbox|game\s*pass|nintendo|eshop|amazon|亚马逊|netflix|airbnb|爱彼迎|minecraft|blizzard|战网|twitch/i;
+  /礼品卡|充值卡|gift\s*card|google\s*play|app\s*store|itunes|apple\s*gift|steam|playstation|\bpsn\b|xbox|game\s*pass|nintendo|eshop|amazon|亚马逊|netflix|airbnb|爱彼迎|minecraft|blizzard|战网|twitch|openai[\s-]*(?:gift|card|pin)|roblox|罗布乐思|valorant|无畏契约|瓦罗兰特|riot[\s-]*(?:pin|points|gift)|拳头点卡|\buber\b|uber\s*eats|优步|doordash|多达外卖|walmart|沃尔玛|shopee|虾皮|nord\s*vpn|flight\s*gift|discord[\s-]*(?:nitro|gift|card)/i;
 
 const EXCLUDE_NON_GIFT_CARD_PATTERN =
-  /api[\s-]?otp|接码|临时号码|temp[\s-]?phone|sim\s*卡|esim|giffgaff|haha\s*sim|rakuten|vodafone|apple\s*id|谷歌邮箱|gmail|代充|会员代订/i;
+  /api[\s-]?otp|接码|临时号码|temp[\s-]?phone|sim\s*卡|esim|giffgaff|haha\s*sim|rakuten|vodafone|telekom|amaysim|kena|apple\s*id|谷歌邮箱|gmail|代充|会员代订|成品号|独享号|白号|老号/i;
 
 export function isGiftCardOrderProduct(input: {
   productName?: string | null;
@@ -128,6 +128,136 @@ export function resolveGiftCardBrand(productName: string): GiftCardBrandMeta {
       accentFrom: "#FF385C",
       accentTo: "#E11D48",
       redeemHint: "访问 airbnb.com/gift 并登录账号，点击「兑换礼品卡」输入卡密即可。",
+    };
+  }
+  if (/minecraft|我的世界|minecoin/.test(text)) {
+    return {
+      brandKey: "minecraft",
+      brandName: "Minecraft",
+      iconSrc: "/assets/giftcard-minecraft.svg",
+      accentFrom: "#15803D",
+      accentTo: "#166534",
+      redeemHint: "访问 minecraft.net/redeem 登录微软账号，输入 25 位激活码即可兑换。",
+    };
+  }
+  if (/blizzard|battle\.?net|暴雪|战网/.test(text)) {
+    return {
+      brandKey: "blizzard",
+      brandName: "Blizzard Battle.net",
+      iconSrc: "/assets/giftcard-blizzard.svg",
+      accentFrom: "#0074E0",
+      accentTo: "#1E40AF",
+      redeemHint: "登录 account.battle.net/overview，在「兑换代码」栏粘贴卡密即可充入战网余额。",
+    };
+  }
+  if (/twitch/.test(text)) {
+    return {
+      brandKey: "twitch",
+      brandName: "Twitch",
+      iconSrc: "/assets/digital-twitch.svg",
+      accentFrom: "#9146FF",
+      accentTo: "#6D28D9",
+      redeemHint: "访问 twitch.tv/redeem 并登录账号，粘贴礼品卡兑换码即可充入钱包余额。",
+    };
+  }
+  if (/openai|chatgpt/.test(text)) {
+    return {
+      brandKey: "openai",
+      brandName: "OpenAI / ChatGPT",
+      iconSrc: "/assets/giftcard-openai.svg",
+      accentFrom: "#10A37F",
+      accentTo: "#047857",
+      redeemHint: "登录对应区域 chatgpt.com 账号 → 账单/订阅设置 → 礼品卡兑换入口，粘贴官方纯兑换码即可。",
+    };
+  }
+  if (/roblox|罗布乐思|robux/.test(text)) {
+    return {
+      brandKey: "roblox",
+      brandName: "Roblox",
+      iconSrc: "/assets/giftcard-roblox.svg",
+      accentFrom: "#334155",
+      accentTo: "#0F172A",
+      redeemHint: "使用浏览器访问 roblox.com/redeem 并登录国际服账号，输入 PIN 码入账后再转换为 Robux。",
+    };
+  }
+  if (/valorant|无畏契约|瓦罗兰特|riot|拳头/.test(text)) {
+    return {
+      brandKey: "valorant",
+      brandName: "Valorant / Riot",
+      iconSrc: "/assets/giftcard-valorant.svg",
+      accentFrom: "#FF4655",
+      accentTo: "#BE123C",
+      redeemHint: "打开国际服 Valorant 客户端 → 右上角 VP 商店 → 选择「Prepaid Cards & Codes」粘贴 PIN 码即可到账。",
+    };
+  }
+  if (/\buber\b|uber\s*eats|优步/.test(text)) {
+    return {
+      brandKey: "uber",
+      brandName: "Uber / Uber Eats",
+      iconSrc: "/assets/giftcard-uber.svg",
+      accentFrom: "#27272A",
+      accentTo: "#09090B",
+      redeemHint: "打开对应国家 Uber 或 Uber Eats App → Account → Wallet → Add Gift Card 输入纯 PIN 码即可。",
+    };
+  }
+  if (/doordash|多达外卖/.test(text)) {
+    return {
+      brandKey: "doordash",
+      brandName: "DoorDash",
+      iconSrc: "/assets/giftcard-doordash.svg",
+      accentFrom: "#FF3008",
+      accentTo: "#B91C1C",
+      redeemHint: "打开对应国家 DoorDash App → Account → Gift Card → Redeem Gift Card 粘贴兑换码即可。",
+    };
+  }
+  if (/walmart|沃尔玛/.test(text)) {
+    return {
+      brandKey: "walmart",
+      brandName: "Walmart",
+      iconSrc: "/assets/giftcard-walmart.svg",
+      accentFrom: "#0071CE",
+      accentTo: "#004C91",
+      redeemHint: "登录对应国家 Walmart 官网 → Account → Wallet → Add Gift Card，分别填入 16 位卡号与 4 位 PIN 即可。",
+    };
+  }
+  if (/shopee|虾皮/.test(text)) {
+    return {
+      brandKey: "shopee",
+      brandName: "Shopee",
+      iconSrc: "/assets/giftcard-shopee.svg",
+      accentFrom: "#EE4D2D",
+      accentTo: "#C2410C",
+      redeemHint: "打开对应国家 Shopee App → Me → My Vouchers 或结账页输入官方兑换码即可抵扣。",
+    };
+  }
+  if (/nord\s*vpn/.test(text)) {
+    return {
+      brandKey: "nordvpn",
+      brandName: "NordVPN",
+      iconSrc: "/assets/giftcard-nordvpn.svg",
+      accentFrom: "#4687FF",
+      accentTo: "#1E40AF",
+      redeemHint: "访问 my.nordaccount.com/activate 并登录个人邮箱账号，粘贴官方激活码并完成邮箱验证即可生效。",
+    };
+  }
+  if (/flight\s*gift/.test(text)) {
+    return {
+      brandKey: "flightgift",
+      brandName: "Flightgift",
+      iconSrc: "/assets/giftcard-flightgift.svg",
+      accentFrom: "#0EA5E9",
+      accentTo: "#0369A1",
+      redeemHint: "访问 flightgift.com/en/redeem/ 选择航班，在结账页输入官方礼品卡代码即可抵扣机票款。",
+    };
+  }
+  if (/discord/.test(text)) {
+    return {
+      brandKey: "discord",
+      brandName: "Discord Nitro",
+      iconSrc: "/assets/digital-discord.png",
+      accentFrom: "#5865F2",
+      accentTo: "#3730A3",
+      redeemHint: "打开 PC/网页版 Discord → 用户设置 → 礼物库存（Gift Inventory），粘贴官方 Nitro 兑换码即可激活。",
     };
   }
   return {

@@ -111,7 +111,13 @@ const BRAND_TRANSLATIONS: Array<[RegExp, string]> = [
   [/\bplaystation\b|\bpsn\b/i, "PlayStation (PSN) 游戏充值卡"],
   [/\bxbox\b/i, "Xbox 微软游戏充值卡 / 会员"],
   [/\bnintendo\b/i, "Nintendo 任天堂 eShop 充值卡"],
-  [/\broblox\b/i, "Roblox 游戏充值卡"],
+  [/\bopenai\b|\bchatgpt\b/i, "OpenAI / ChatGPT 官方礼品卡"],
+  [/\broblox\b/i, "Roblox 罗布乐思游戏充值卡"],
+  [/\bvalorant\b|\briot\b/i, "Valorant 无畏契约 / Riot 拳头点卡"],
+  [/\bdiscord\b/i, "Discord Nitro 官方礼品卡"],
+  [/\bnord\s*vpn\b/i, "NordVPN 官方订阅激活码"],
+  [/\bshopee\b/i, "Shopee 虾皮购物礼品卡"],
+  [/\bflight\s*gift\b/i, "Flightgift 全球机票礼品卡"],
   [/\bamazon\b/i, "Amazon 亚马逊购物礼品卡"],
   [/\bairbnb\b/i, "Airbnb 爱彼迎全球民宿礼品卡"],
   [/\bminecraft\b/i, "Minecraft 我的世界国际版激活码/点卡"],
@@ -181,10 +187,13 @@ const BRAND_TRANSLATIONS: Array<[RegExp, string]> = [
   [/\btotal\s*by\s*verizon\b|\btotal\s*wireless\b/i, "Total Wireless 预付话费充值"],
   [/\bpage\s*plus\b/i, "Page Plus 预付话费充值"],
   [/\bvodafone\b/i, "Vodafone 沃达丰话费充值卡"],
-  [/\bo2\b/i, "O2 英国移动话费充值卡"],
+  [/\btelekom\b/i, "Telekom 德国电信话费充值卡"],
+  [/\bo2\b/i, "O2 移动话费充值卡"],
   [/\bthree\b|\b3\s*uk\b/i, "Three (3 UK) 移动话费充值卡"],
   [/\bee\b\s*(?:uk|top|pin|mobile)?/i, "EE 英国移动话费充值卡"],
   [/\blebara\b/i, "Lebara 移动话费充值卡"],
+  [/\bamaysim\b/i, "Amaysim 澳洲移动话费充值卡"],
+  [/\bkena\b/i, "Kena Mobile 意大利移动话费充值卡"],
   [/\btESCO\s*mobile\b/i, "Tesco Mobile 乐购移动话费充值"],
 ];
 
@@ -368,10 +377,14 @@ export async function GET(request: Request) {
       const result = await manager.detail(id);
       const satsPerUsd = calibrateSatsPerUsd([result.product]);
 
-      // Also attempt MCP USD detail read for authoritative displayPriceUsd per package
+      // Also attempt MCP USD detail read for authoritative displayPriceUsd & recipientType
       const mcpUsdByFaceValue = new Map<string, number>();
+      let mcpRecipientType: string | null = null;
       try {
         const mcpDetail = await readonlyMcp().readProductDetails(id);
+        if (typeof mcpDetail.recipientType === "string" && mcpDetail.recipientType.trim()) {
+          mcpRecipientType = mcpDetail.recipientType.trim().toLowerCase();
+        }
         for (const pkg of mcpDetail.packages ?? []) {
           const usd = Number(pkg.displayPriceUsd);
           if (Number.isFinite(usd) && usd > 0) {
@@ -381,6 +394,11 @@ export async function GET(request: Request) {
       } catch {
         // Fallback to calibrated satoshi-to-USD conversion if MCP detail is unavailable
       }
+      const resolvedRecipientType = mcpRecipientType ?? result.product.recipientType ?? "unknown";
+      const externalLinkWarning = Boolean(result.product.externalLinkWarning);
+      const externalLinkSignals = Array.isArray(result.product.externalLinkSignals)
+        ? result.product.externalLinkSignals
+        : [];
 
       const mapped = mapProduct(result.product, satsPerUsd, usdtCnyRate);
       const skuVariants = result.product.packages.map((entry) => {
@@ -418,6 +436,10 @@ export async function GET(request: Request) {
         product: {
           ...mapped,
           isSku: result.product.packages.length > 1,
+          recipientType: resolvedRecipientType,
+          supportsAutoPinFulfillment: resolvedRecipientType === "none",
+          externalLinkWarning,
+          externalLinkSignals,
           description: `${mapped.titleZh}${result.product.categories?.length ? ` · 官方分类：${result.product.categories.join(" / ")}` : ""} · 地区：${result.product.country} · 当前汇率：1 USD ≈ ¥${usdtCnyRate.toFixed(2)}`,
           minQty: 1,
           maxQty: 1,

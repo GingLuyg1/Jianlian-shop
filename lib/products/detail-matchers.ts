@@ -36,6 +36,7 @@ export type SimTopupCarrierKey =
   | "vodafone-uk"
   | "ee-uk"
   | "three-uk"
+  | "o2-uk"
   | "lebara-uk"
   | "lyca-uk"
   | "tmobile-us"
@@ -44,6 +45,16 @@ export type SimTopupCarrierKey =
   | "lyca-us"
   | "simple-mobile-us"
   | "red-pocket-us"
+  | "vodafone-de"
+  | "telekom-de"
+  | "o2-de"
+  | "lebara-de"
+  | "vodafone-au"
+  | "lyca-au"
+  | "amaysim-au"
+  | "lebara-au"
+  | "vodafone-nl"
+  | "kena-it"
   | "generic";
 
 export function isMuseInviteBoostProduct(
@@ -113,19 +124,41 @@ export function resolveSimTopupCarrier(product: SimTopupDetailProduct): SimTopup
   const isSimTopup =
     categoryId === SIM_SERVICE_CATEGORY_ID ||
     categorySlug === "balance" ||
-    /sim\s*卡服务|话费充值卡|pin\s*卡密|topup-pin|-pin-(united-kingdom|uk|gb|usa|us)(?:$|[^a-z])/.test(combined) ||
-    (name.includes("充值") && /(giffgaff|vodafone|ee|three|lebara|lyca|t-mobile|at&t|atandt|verizon|simple mobile|red pocket)/i.test(combined));
+    /sim\s*卡服务|话费充值卡|pin\s*卡密|topup-pin|-pin-(united-kingdom|uk|gb|usa|us|germany|de|australia|au|netherlands|nl|italy|it)(?:$|[^a-z])/.test(combined) ||
+    (name.includes("充值") && /(giffgaff|vodafone|telekom|\bo2\b|ee|three|lebara|lyca|amaysim|kena|t-mobile|at&t|atandt|verizon|simple mobile|red pocket)/i.test(combined));
 
   if (!isSimTopup) return null;
 
+  const isDe = /(germany|德国|(?<![a-z])de(?![a-z]))/.test(combined);
+  const isAu = /(australia|澳洲|澳大利亚|(?<![a-z])au(?![a-z]))/.test(combined);
+  const isNl = /(netherlands|holland|荷兰|(?<![a-z])nl(?![a-z]))/.test(combined);
+  const isUs = /(usa|美国|\bus\b)/.test(combined);
+
   if (/giff\s*-?\s*gaff/.test(combined)) return "giffgaff-uk";
-  if (/vodafone/.test(combined)) return "vodafone-uk";
+  if (/vodafone/.test(combined)) {
+    if (isDe) return "vodafone-de";
+    if (isAu) return "vodafone-au";
+    if (isNl) return "vodafone-nl";
+    return "vodafone-uk";
+  }
+  if (/telekom/.test(combined) || (/t-?mobile/.test(combined) && isDe)) return "telekom-de";
+  if (/(bitrefill-o2-|(?:^|[\s-])o2(?:$|[\s-])|\bo2\s*(?:英国|德国|uk|de))/.test(combined)) {
+    return isDe ? "o2-de" : "o2-uk";
+  }
   if (/(bitrefill-ee-|(?:^|\s)ee-|\bee\b|\bee\s*英国)/.test(combined)) return "ee-uk";
   if (/(bitrefill-3-pin|(?:^|\s)3-pin|\bthree\b|three\s*\(3\))/.test(combined)) return "three-uk";
-  if (/lebara/.test(combined)) return "lebara-uk";
-  if (/lyca/.test(combined)) {
-    return /(usa|美国|\bus\b)/.test(combined) ? "lyca-us" : "lyca-uk";
+  if (/lebara/.test(combined)) {
+    if (isDe) return "lebara-de";
+    if (isAu) return "lebara-au";
+    return "lebara-uk";
   }
+  if (/lyca/.test(combined)) {
+    if (isUs) return "lyca-us";
+    if (isAu) return "lyca-au";
+    return "lyca-uk";
+  }
+  if (/amaysim/.test(combined)) return "amaysim-au";
+  if (/kena/.test(combined)) return "kena-it";
   if (/t-?mobile/.test(combined)) return "tmobile-us";
   if (/(at&t|atandt|\batt\b)/.test(combined)) return "att-us";
   if (/verizon/.test(combined)) return "verizon-us";
@@ -149,7 +182,17 @@ export type GiftCardBrandKey =
   | "twitch"
   | "google_play"
   | "steam"
-  | "netflix";
+  | "netflix"
+  | "openai"
+  | "roblox"
+  | "valorant"
+  | "uber"
+  | "doordash"
+  | "walmart"
+  | "shopee"
+  | "nordvpn"
+  | "flightgift"
+  | "discord";
 
 export interface GiftCardDetailProduct {
   id?: string;
@@ -176,6 +219,16 @@ const GIFT_CARD_BRAND_KEYS = new Set<GiftCardBrandKey>([
   "google_play",
   "steam",
   "netflix",
+  "openai",
+  "roblox",
+  "valorant",
+  "uber",
+  "doordash",
+  "walmart",
+  "shopee",
+  "nordvpn",
+  "flightgift",
+  "discord",
 ]);
 
 const CATEGORY_ID_TO_BRAND: Record<string, GiftCardBrandKey> = {
@@ -204,6 +257,18 @@ const CATEGORY_SLUG_TO_BRAND: Record<string, GiftCardBrandKey> = {
   "google-play-gift-card": "google_play",
   "steam-gift-card": "steam",
   "netflix-gift-card": "netflix",
+  "openai-gift-card": "openai",
+  "roblox-gift-card": "roblox",
+  "valorant-gift-card": "valorant",
+  "riot-gift-card": "valorant",
+  "uber-gift-card": "uber",
+  "uber-eats-gift-card": "uber",
+  "doordash-gift-card": "doordash",
+  "walmart-gift-card": "walmart",
+  "shopee-gift-card": "shopee",
+  "nordvpn-gift-card": "nordvpn",
+  "flightgift-gift-card": "flightgift",
+  "discord-gift-card": "discord",
 };
 
 export function resolveGiftCardBrand(
@@ -227,6 +292,16 @@ export function resolveGiftCardBrand(
   const joined = `${id} ${slug} ${spid}`;
 
   const catPath = String(product.metadata?.category_path ?? "").toLowerCase();
+  const hasExplicitGiftCardWord = /礼品卡|gift\s*card|充值卡/i.test(name);
+  const isAiMembershipProduct =
+    product.category === "ai-membership" ||
+    catPath.startsWith("ai-membership") ||
+    id.startsWith("ai-") ||
+    slug.startsWith("ai-") ||
+    /代充|会员代订|成品号|独享号|共享号/.test(name) ||
+    (!hasExplicitGiftCardWord &&
+      /(?:chatgpt|openai)/i.test(`${joined} ${nameLower}`) &&
+      /(?:^|[\s_-])(?:plus|pro|team)(?:$|[\s_-])|订阅|月卡|年卡/i.test(`${joined} ${nameLower}`));
   const looksLikeGiftCard =
     product.category === "gift-cards" ||
     slug.startsWith("bitrefill-") ||
@@ -251,6 +326,33 @@ export function resolveGiftCardBrand(
   if (/google-play/.test(joined) || /google\s*play/i.test(nameLower)) return "google_play";
   if (/bitrefill-steam|\bsteam-/.test(joined) || (nameLower.includes("steam") && /礼品卡|充值卡|钱包|gift/i.test(name))) return "steam";
   if (/netflix/.test(joined) || /netflix|奈飞/i.test(nameLower)) return "netflix";
+
+  // OpenAI / ChatGPT gift card: strictly scoped to gift-cards or explicit bitrefill-openai / openai-(gift|card|pin|<region>) slugs;
+  // NEVER matches ai-membership ChatGPT recharges, subscriptions, or accounts (even when category is omitted).
+  if (
+    !isAiMembershipProduct &&
+    (
+      /(?:^|\s)(?:bitrefill-openai|openai-(?:gift|card|pin|us|usa|uk|gb|eu|ca|au|jp|de|fr|es|it|nl|sg|hk|tw|kr|tr|br|mx|in))(?:-|\s|$)/.test(joined) ||
+      (product.category === "gift-cards" && (/openai|chatgpt/i.test(joined) || /openai|chatgpt/i.test(nameLower))) ||
+      (/openai|chatgpt/i.test(nameLower) && /礼品卡|充值卡|gift\s*card/i.test(name))
+    )
+  ) {
+    return "openai";
+  }
+  if (/roblox/.test(joined) || /roblox|罗布乐思|robux/i.test(nameLower)) return "roblox";
+  if (/valorant|riot-games|riot-points|league-of-legends/.test(joined) || /valorant|无畏契约|瓦罗兰特|riot\s*(?:pin|points|gift)|拳头点卡/i.test(nameLower)) return "valorant";
+  if (/\buber(?:-|$)|uber-eats/.test(joined) || /\buber\b|uber\s*eats|优步/i.test(nameLower)) return "uber";
+  if (/doordash/.test(joined) || /doordash|多达外卖/i.test(nameLower)) return "doordash";
+  if (/walmart/.test(joined) || /walmart|沃尔玛/i.test(nameLower)) return "walmart";
+  if (/shopee/.test(joined) || /shopee|虾皮/i.test(nameLower)) return "shopee";
+  if (/nordvpn|nord-vpn/.test(joined) || /nord\s*vpn/i.test(nameLower)) return "nordvpn";
+  if (/flightgift|flight-gift/.test(joined) || /flight\s*gift/i.test(nameLower)) return "flightgift";
+  if (
+    /bitrefill-discord|\bdiscord-(?:nitro|gift|card|us|usa|eu|uk|ca|au)/.test(joined) ||
+    (nameLower.includes("discord") && /礼品卡|充值卡|nitro|gift\s*card/i.test(name) && !/账号|成品号|白号|老号/.test(name))
+  ) {
+    return "discord";
+  }
 
   return null;
 }
@@ -285,7 +387,7 @@ const GIFFGAFF_SIM_SLUGS = new Set([
 const ENC_MOBILE_EXACT_SLUGS = new Set(["sim-enc-mobile", "sch-183-sim", "183-sim"]);
 
 const NON_PHYSICAL_SIM_CONTENT_RE =
-  /outlook|hotmail|gmail|facebook|instagram|twitter|tiktok|telegram|apple\s*id|chatgpt|openai|claude|gemini|grok|muse|xbox|playstation|\bpsn\b|nintendo|eshop|steam|amazon|airbnb|minecraft|blizzard|battle\.?net|twitch|netflix|google\s*play|itunes|app\s*store|邮箱|微软|社媒|账号|成品号|会员|礼品卡|充值卡|点卡|游戏/i;
+  /outlook|hotmail|gmail|facebook|instagram|twitter|tiktok|telegram|apple\s*id|chatgpt|openai|claude|gemini|grok|muse|xbox|playstation|\bpsn\b|nintendo|eshop|steam|amazon|airbnb|minecraft|blizzard|battle\.?net|twitch|netflix|google\s*play|itunes|app\s*store|roblox|valorant|\briot\b|\buber\b|doordash|walmart|shopee|nord\s*vpn|flight\s*gift|discord|邮箱|微软|社媒|账号|成品号|会员|礼品卡|充值卡|点卡|游戏/i;
 
 function normalizeDetailTargetFields(product: ProductDetailMatchTarget | null | undefined) {
   const id = String(product?.id ?? "").trim().toLowerCase();

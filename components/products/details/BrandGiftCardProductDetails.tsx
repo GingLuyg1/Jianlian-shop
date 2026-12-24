@@ -393,7 +393,7 @@ export default function BrandGiftCardProductDetails({
                 不确定账号所属区域，或需要批量/其他面额采购？
               </h4>
               <p className="mt-1 text-xs text-slate-300 sm:text-sm">
-                本站已覆盖全球 12 大主流数字品牌数百个国家和地区官方礼品卡，任何选区或兑换疑问可随时联系在线客服。
+                本站已覆盖全球多国主流数字品牌与数百个国家和地区官方礼品卡，任何选区或兑换疑问可随时联系在线客服。
               </p>
             </div>
           </div>

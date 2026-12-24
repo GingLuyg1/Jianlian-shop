@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="wmt-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0071CE"/>
+      <stop offset="100%" stop-color="#004C91"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#wmt-bg)"/>
+  <g stroke="#FFC220" stroke-width="5" stroke-linecap="round">
+    <line x1="32" y1="13" x2="32" y2="23"/>
+    <line x1="32" y1="41" x2="32" y2="51"/>
+    <line x1="15.5" y1="22.5" x2="24.2" y2="27.5"/>
+    <line x1="39.8" y1="36.5" x2="48.5" y2="41.5"/>
+    <line x1="48.5" y1="22.5" x2="39.8" y2="27.5"/>
+    <line x1="24.2" y1="36.5" x2="15.5" y2="41.5"/>
+  </g>
+</svg>

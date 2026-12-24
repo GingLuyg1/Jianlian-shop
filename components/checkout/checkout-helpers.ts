@@ -260,6 +260,13 @@ export function getProductImage(product: Product) {
     return resolveProductImageSrc(brandImg, product);
   }
   const name = product.name.toLowerCase();
+  const slugLower = String(product.slug ?? product.id ?? "").toLowerCase();
+  const isGiftCardOpenAi =
+    (product.category === "gift-cards" || slugLower.startsWith("bitrefill-openai") || slugLower.startsWith("openai-gift")) &&
+    (name.includes("openai") || name.includes("chatgpt") || slugLower.includes("openai"));
+  if (isGiftCardOpenAi) {
+    return "/assets/giftcard-openai.svg";
+  }
   if (
     product.id === GPT_RECHARGE_PRODUCT_ID ||
     product.id === "ai-001" ||
@@ -318,7 +325,25 @@ export function getProductImage(product: Product) {
   if (name.includes("blizzard") || name.includes("战网") || name.includes("暴雪")) return "/assets/giftcard-blizzard.svg";
   if (name.includes("google play")) return "/assets/giftcard-google-play-v2.png";
   if (name.includes("netflix") || name.includes("奈飞")) return "/assets/giftcard-netflix-v2.png";
-  if (product.category === "gift-cards") return "/assets/apple-gift-card-icon.jpg";
+  if (name.includes("roblox") || name.includes("罗布乐思") || slugLower.includes("roblox")) return "/assets/giftcard-roblox.svg";
+  if (name.includes("valorant") || name.includes("无畏契约") || name.includes("瓦罗兰特") || name.includes("拳头") || slugLower.includes("valorant") || slugLower.includes("riot")) return "/assets/giftcard-valorant.svg";
+  if (/\buber\b|uber\s*eats|优步/.test(name) || slugLower.startsWith("uber") || slugLower.includes("-uber")) return "/assets/giftcard-uber.svg";
+  if (name.includes("doordash") || name.includes("多达") || slugLower.includes("doordash")) return "/assets/giftcard-doordash.svg";
+  if (name.includes("walmart") || name.includes("沃尔玛") || slugLower.includes("walmart")) return "/assets/giftcard-walmart.svg";
+  if (name.includes("shopee") || name.includes("虾皮") || slugLower.includes("shopee")) return "/assets/giftcard-shopee.svg";
+  if (name.includes("nordvpn") || name.includes("nord vpn") || slugLower.includes("nordvpn")) return "/assets/giftcard-nordvpn.svg";
+  if (name.includes("flightgift") || name.includes("flight gift") || slugLower.includes("flightgift")) return "/assets/giftcard-flightgift.svg";
+  if (name.includes("discord") || slugLower.includes("discord")) return "/assets/digital-discord.png";
+  if (product.category === "gift-cards") {
+    if (name.includes("apple") || name.includes("苹果") || name.includes("itunes") || name.includes("app store") || slugLower.includes("apple") || slugLower.includes("itunes")) {
+      return "/assets/apple-gift-card-icon.jpg";
+    }
+    return "/assets/jianlian-brand-logo-v2.png";
+  }
+  if (name.includes("telekom") || slugLower.includes("telekom")) return "/assets/carriers/telekom.svg";
+  if (/(?:^|[\s_-])o2(?:$|[\s_-])/.test(`${name} ${slugLower}`)) return "/assets/carriers/o2.svg";
+  if (name.includes("amaysim") || slugLower.includes("amaysim")) return "/assets/carriers/amaysim.svg";
+  if (name.includes("kena") || slugLower.includes("kena")) return "/assets/carriers/kena-mobile.webp";
   if (name.includes("ultra") && name.includes("橙卡")) return "/assets/carriers/ultra-mobile-orange.webp";
   if (name.includes("ultra")) return "/assets/ultra-mobile-icon.svg";
   if (name.includes("z&m")) return "/assets/carriers/zm-mobile.webp";

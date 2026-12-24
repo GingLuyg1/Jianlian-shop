@@ -69,6 +69,15 @@ const SEARCH_ALIAS_GROUPS: string[][] = [
   ["爱彼迎", "airbnb", "民宿"],
   ["我的世界", "mc", "minecraft"],
   ["老鼠台", "图奇", "twitch"],
+  ["罗布乐思", "roblox", "robux", "乐高游戏"],
+  ["无畏契约", "瓦罗兰特", "瓦", "拳头", "拳头点卡", "valorant", "riot", "vp点券"],
+  ["优步", "uber", "uber eats", "ubereats", "优步外卖"],
+  ["多达", "多达外卖", "doordash", "door dash"],
+  ["沃尔玛", "walmart", "wmt"],
+  ["虾皮", "shopee", "虾皮购物"],
+  ["nordvpn", "nord vpn", "诺德"],
+  ["flightgift", "flight gift", "机票卡", "全球机票"],
+  ["discord", "dc", "nitro", "discord nitro"],
 
   // AI 会员 & 数字社媒账号
   ["gpt", "chatgpt", "openai", "gpt4", "gpt5", "plus", "pro"],
@@ -93,7 +102,11 @@ const SEARCH_ALIAS_GROUPS: string[][] = [
 
   // 国际 SIM 卡 & 运营商 & 话费充值
   ["giffgaff", "gg卡", "蛋卡"],
-  ["vodafone", "沃达丰"],
+  ["vodafone", "沃达丰", "callya"],
+  ["telekom", "德国电信", "德电"],
+  ["o2", "o2英国", "o2德国"],
+  ["amaysim", "澳洲保号"],
+  ["kena", "kena mobile", "意大利kena"],
   ["orange", "橘子卡", "橙卡"],
   ["movistar"],
   ["rakuten", "乐天"],

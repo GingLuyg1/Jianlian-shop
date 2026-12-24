@@ -7,6 +7,9 @@ export type CatalogProduct = {
   categories: string[];
   available: boolean;
   stockQuantity: null;
+  recipientType?: string;
+  externalLinkWarning?: boolean;
+  externalLinkSignals?: string[];
   packages: {
     packageId: string;
     faceValue: string | number | null;
@@ -59,6 +62,9 @@ export type RawCatalogSourceProduct = {
   type?: string | null;
   categories?: string[];
   inStock?: boolean;
+  recipientType?: string;
+  externalLinkWarning?: boolean;
+  externalLinkSignals?: string[];
   packages: Array<{
     packageId: string;
     value: string | number | null;

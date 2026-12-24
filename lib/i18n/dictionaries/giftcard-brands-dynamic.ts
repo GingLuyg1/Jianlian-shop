@@ -140,6 +140,16 @@ const GIFT_BRAND_NAME_EN: Record<string, string> = {
   "Google Play 谷歌商店": "Google Play",
   "Steam 钱包充值卡": "Steam Wallet",
   "Netflix 奈飞礼品卡": "Netflix",
+  "OpenAI / ChatGPT 官方礼品卡": "OpenAI / ChatGPT Gift Card",
+  "Roblox 罗布乐思": "Roblox",
+  "Valorant / Riot 拳头点卡": "Valorant / Riot Games",
+  "Uber / Uber Eats 优步": "Uber / Uber Eats",
+  "DoorDash 外卖礼品卡": "DoorDash",
+  "Walmart 沃尔玛礼品卡": "Walmart",
+  "Shopee 虾皮礼品卡": "Shopee",
+  "NordVPN 官方订阅激活码": "NordVPN",
+  "Flightgift 全球机票礼品卡": "Flightgift",
+  "Discord Nitro 官方礼品卡": "Discord Nitro",
 };
 
 function trBrandName(raw: string): string {
@@ -880,5 +890,55 @@ export const GIFTCARD_BRANDS_DYNAMIC_PATTERNS: ReadonlyArray<DynamicPatternRule>
   {
     pattern: /^(.+?)\s*\(([A-Z]{2})\)\s*—\s*仅限账单货币为\s*([A-Z]{3})\s*的 Netflix 账号$/,
     replace: (m) => `${trRegion(m[1])} (${m[2]}) — Only for Netflix accounts billed in ${m[3]}`,
+  },
+  {
+    pattern: /^适用于\s*(.+?)区\s*\(([A-Z]{3})\)\s*OpenAI \/ ChatGPT 个人账号官方自助充值。.*$/,
+    replace: (m) =>
+      `Official self-redemption gift card for ${trRegion(m[1])} (${m[2]}) OpenAI / ChatGPT accounts — no foreign credit card or password sharing required.`,
+  },
+  {
+    pattern: /^适用于\s*(.+?)区\s*\(([A-Z]{3})\)\s*Roblox 账号自助充值。.*$/,
+    replace: (m) =>
+      `Official Roblox PIN for ${trRegion(m[1])} (${m[2]}) accounts — redeem for Roblox Credit, Robux, or Roblox Premium online.`,
+  },
+  {
+    pattern: /^适用于\s*(.+?)区\s*\(([A-Z]{3})\)\s*Riot Games 国际服账号客户端自助充值。.*$/,
+    replace: (m) =>
+      `Official Riot Games prepaid PIN for ${trRegion(m[1])} (${m[2]}) accounts — redeem directly in the Valorant client for VP.`,
+  },
+  {
+    pattern: /^适用于\s*(.+?)区\s*\(([A-Z]{3})\)\s*Uber 与 Uber Eats 官方 App 账户充值。.*$/,
+    replace: (m) =>
+      `Official Uber & Uber Eats gift card for ${trRegion(m[1])} (${m[2]}) — adds permanent Uber Cash balance for rides and food delivery.`,
+  },
+  {
+    pattern: /^适用于\s*(.+?)区\s*\(([A-Z]{3})\)\s*DoorDash 官方账号外卖与商超配送消费。.*$/,
+    replace: (m) =>
+      `Official DoorDash gift card for ${trRegion(m[1])} (${m[2]}) — redeem to DoorDash Credit for restaurants, groceries, and essentials.`,
+  },
+  {
+    pattern: /^适用于\s*(.+?)区\s*\(([A-Z]{3})\)\s*Walmart 沃尔玛官网.*$/,
+    replace: (m) =>
+      `Official Walmart eGift Card (Card Number + 4-digit PIN) for ${trRegion(m[1])} (${m[2]}) online & in-store shopping.`,
+  },
+  {
+    pattern: /^适用于\s*(.+?)区\s*\(([A-Z]{3})\)\s*Shopee 虾皮官方站点消费抵扣。.*$/,
+    replace: (m) =>
+      `Official Shopee digital voucher PIN for ${trRegion(m[1])} (${m[2]}) storefront checkout.`,
+  },
+  {
+    pattern: /^适用于 NordVPN 官方个人账号激活与续期（(.+?)\s*\/\s*([A-Z]{3})\s*版本）。.*$/,
+    replace: (m) =>
+      `Official NordVPN activation code (${trRegion(m[1])} / ${m[2]}) for personal accounts — zero automatic credit card renewal.`,
+  },
+  {
+    pattern: /^适用于 Flightgift 官方网站预订全球 400\+ 航司直飞及中转机票（(.+?)\s*\/\s*([A-Z]{3})\s*面额）。.*$/,
+    replace: (m) =>
+      `Official Flightgift airline travel gift card (${trRegion(m[1])} / ${m[2]}) valid across 400+ global airlines for up to 2 years.`,
+  },
+  {
+    pattern: /^适用于\s*(.+?)区\s*\(([A-Z]{3})\)\s*Discord 个人账号自助开通\/续费 Nitro 会员。.*$/,
+    replace: (m) =>
+      `Official Discord Nitro gift code for ${trRegion(m[1])} (${m[2]}) accounts — unlock HD streaming, 500MB uploads, and Server Boosts.`,
   },
 ];

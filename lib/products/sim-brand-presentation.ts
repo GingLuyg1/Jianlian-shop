@@ -20,6 +20,7 @@ const LOCAL_CARRIER_FILES = new Set([
   "1mobile.webp",
   "3hk.webp",
   "airtel.webp",
+  "amaysim.svg",
   "att.svg",
   "boom-mobile.webp",
   "canada-sim.webp",
@@ -55,6 +56,7 @@ const LOCAL_CARRIER_FILES = new Set([
   "masmovil.webp",
   "mint-mobile.webp",
   "nck.webp",
+  "o2.svg",
   "optima.webp",
   "ortel-mobile.webp",
   "philippines-sim.webp",
@@ -67,6 +69,7 @@ const LOCAL_CARRIER_FILES = new Set([
   "smartone.webp",
   "t-mobile-white.webp",
   "telcel.webp",
+  "telekom.svg",
   "telkomsel.webp",
   "tesco-mobile.webp",
   "three.svg",
@@ -162,6 +165,9 @@ export function resolveSimCarrierBrandIcon(target: SimBrandTarget): string | nul
   if (rawName.includes("白T") || rawName.includes("白t") || slug === "sch-181-sim" || slug === "181-sim") return "/assets/carriers/t-mobile-white.webp";
   if (token.includes("t-mobile") || token.includes("tmobile")) return "/assets/products/3663b7a6-6b8b-49db-9f87-2a7372a25be6.png";
   if (token.includes("verizon")) return "/assets/carriers/verizon.webp";
+  if (token.includes("telekom")) return "/assets/carriers/telekom.svg";
+  if (/(?:^|[\s_-])o2(?:$|[\s_-])/.test(token)) return "/assets/carriers/o2.svg";
+  if (token.includes("amaysim")) return "/assets/carriers/amaysim.svg";
   if (token.includes("at&t") || token.includes("atandt")) return "/assets/carriers/att.svg";
   if (token.includes("simple mobile") || token.includes("simple-mobile")) return "/assets/carriers/simple-mobile.svg";
   if (token.includes("redpocket") || token.includes("red pocket") || token.includes("red-pocket") || rawName.includes("红包卡")) {
@@ -308,9 +314,9 @@ function resolveSimCountryPrefixes(target: SimBrandTarget): string[] | null {
   const slug = String(target.slug ?? target.metadata?.slug ?? target.id ?? "").toLowerCase();
   const rawName = String(target.name ?? "");
 
-  // Never strip country names from "SIM 卡服务" top-up PIN cards (mixed UK/US carriers under one tab)
+  // Never strip country names from "SIM 卡服务" top-up PIN cards (mixed UK/US/DE/AU/NL/IT carriers under one tab)
   if (
-    /sim\s*卡服务|\bbalance\b|话费充值|pin\s*卡密|-pin-(united-kingdom|uk|gb|usa|us)(?:$|[^a-z])/i.test(`${categoryText} ${rawName} ${slug}`) ||
+    /sim\s*卡服务|\bbalance\b|话费充值|pin\s*卡密|-pin-(united-kingdom|uk|gb|usa|us|germany|de|australia|au|netherlands|nl|italy|it)(?:$|[^a-z])/i.test(`${categoryText} ${rawName} ${slug}`) ||
     slug.startsWith("bitrefill-")
   ) {
     return null;

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="nvpn-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4687FF"/>
+      <stop offset="100%" stop-color="#1E40AF"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#nvpn-bg)"/>
+  <path fill="#FFFFFF" d="M13 44.5c0-10.5 8.5-19 19-19s19 8.5 19 19H43l-6.2-10.5-3.2 5.4-4.2-7.4L21 44.5h-8Z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" d="M14.5 41.5A18 18 0 1 1 49.5 41.5"/>
+</svg>

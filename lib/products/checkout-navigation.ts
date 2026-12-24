@@ -27,6 +27,16 @@ type Evidence = { id?: string; slug?: string | null; name: string; category?: st
 
 export function resolveRechargeProductFamily(product: Evidence): "chatgpt" | "claude" | "gemini" | "grok" | "muse" | "other" {
   if (product.category && product.category !== "ai-membership") return "other";
+  const slugLower = String(product.slug ?? product.id ?? "").toLowerCase();
+  const nameLower = String(product.name ?? "").toLowerCase();
+  if (
+    slugLower.startsWith("bitrefill-") ||
+    slugLower.startsWith("gift-") ||
+    slugLower.includes("gift-card") ||
+    /礼品卡|gift\s*card/i.test(nameLower)
+  ) {
+    return "other";
+  }
   const metadata = product.metadata ?? {};
   const evidence = [metadata.category_path, metadata.category_slug, metadata.subcategory_slug, product.slug, metadata.slug, product.id, product.name];
   for (const value of evidence) {
@@ -57,7 +67,7 @@ export function resolveCheckoutCategory(product: Evidence, source?: string | nul
     /apple\s*id|苹果\s*id|成品号|白号|老号/i.test(product.name);
   const isWhiteLabelGiftCardSlug =
     !isAccountSlugOrName &&
-    /^(?:gift-|bitrefill-|google-play(?:-|$)|itunes(?:-|$)|app-store(?:-|$)|apple-(?:gift|card|store|us|usa|jp|japan|uk|gb|united-kingdom|ca|canada|au|australia|de|germany|fr|france|kr|korea|hk|hong-kong|tw|taiwan|sg|singapore|tr|turkey|in|india|nl|netherlands|es|spain|it|italy|br|brazil|mx|mexico|pl|poland|ch|switzerland|nz|new-zealand|indonesia|my|malaysia|th|thailand|vn|vietnam)(?:-|$)|xbox(?:-|$)|playstation(?:-|$)|psn(?:-|$)|nintendo(?:-|$)|amazon(?:-|$)|airbnb(?:-|$)|minecraft(?:-|$)|blizzard(?:-|$)|netflix(?:-|$)|steam-|twitch-)/i.test(
+    /^(?:gift-|bitrefill-|google-play(?:-|$)|itunes(?:-|$)|app-store(?:-|$)|apple-(?:gift|card|store|us|usa|jp|japan|uk|gb|united-kingdom|ca|canada|au|australia|de|germany|fr|france|kr|korea|hk|hong-kong|tw|taiwan|sg|singapore|tr|turkey|in|india|nl|netherlands|es|spain|it|italy|br|brazil|mx|mexico|pl|poland|ch|switzerland|nz|new-zealand|indonesia|my|malaysia|th|thailand|vn|vietnam)(?:-|$)|xbox(?:-|$)|playstation(?:-|$)|psn(?:-|$)|nintendo(?:-|$)|amazon(?:-|$)|airbnb(?:-|$)|minecraft(?:-|$)|blizzard(?:-|$)|netflix(?:-|$)|steam-|twitch-|openai-(?:gift|card|us|usa|pin)(?:-|$)|roblox(?:-|$)|valorant(?:-|$)|riot-(?:games|points|pin|gift)(?:-|$)|uber(?:-|$)|doordash(?:-|$)|walmart(?:-|$)|shopee(?:-|$)|nordvpn(?:-|$)|nord-vpn(?:-|$)|flightgift(?:-|$)|flight-gift(?:-|$)|discord-(?:nitro|gift|card|us|usa|eu|uk)(?:-|$))/i.test(
       slug
     );
   if (isWhiteLabelGiftCardSlug || /礼品卡|充值卡|gift\s*card/i.test(product.name)) {
