@@ -94,38 +94,57 @@ test("[Audit-5] /products/ai-membership bilingual metadata only advertises live 
   assert.doesNotMatch(aiBlock, /Grok|Midjourney|Cursor/i);
 });
 
-test("[Audit-6] /tickets hosts Ticket Center, /faq renders true SSR FAQ + FAQPage JSON-LD with legacy query redirects, and nav/robots/sitemap are synchronized", () => {
+test("[Audit-6] Standalone FAQ Center is cleanly removed, /faq safely redirects to /tickets, and Ticket Center / nav / robots / sitemap are synchronized", () => {
+  assert.equal(fs.existsSync(path.join(root, "components/support/FaqCenterClient.tsx")), false);
+  assert.equal(fs.existsSync(path.join(root, "lib/seo/faq-content.ts")), false);
+  assert.equal(fs.existsSync(path.join(root, "app/faq/layout.tsx")), false);
+
   const faqPage = read("app/faq/page.tsx");
-  const faqLayout = read("app/faq/layout.tsx");
-  const faqClient = read("components/support/FaqCenterClient.tsx");
-  const faqContent = read("lib/seo/faq-content.ts");
   const ticketsPage = read("app/tickets/page.tsx");
   const ticketsLayout = read("app/tickets/layout.tsx");
+  const ticketsClient = read("components/support/TicketsCenterClient.tsx");
   const sidebar = read("components/layout/PublicSidebar.tsx");
   const mobileMenu = read("components/layout/MobileMenu.tsx");
+  const publicLayout = read("components/layout/PublicLayout.tsx");
+  const flagshipHome = read("components/home/FlagshipHomeExperience.tsx");
+  const requiredReading = read("components/account/RequiredReadingTutorial.tsx");
+  const slidingList = read("components/layout/SidebarSlidingList.tsx");
+  const pageTransition = read("lib/motion/storefront-page-transition.ts");
   const robots = read("app/robots.ts");
   const sitemap = read("app/sitemap.ts");
 
-  assert.match(faqPage, /redirect\(/);
-  assert.match(faqPage, /\/tickets/);
-  assert.match(faqPage, /buildFaqPageJsonLd/);
-  assert.match(faqLayout, /noIndex:\s*false/);
-  assert.match(faqClient, /<details\b/);
-  assert.match(faqClient, /href="\/tickets"/);
-  assert.match(faqContent, /"@type": "FAQPage"/);
+  // /faq is a pure server redirect to /tickets without any FAQ UI or JSON-LD
+  assert.match(faqPage, /permanentRedirect\("\/tickets"\)/);
+  assert.match(faqPage, /redirect\(`\/tickets\?\$\{queryString\}`\)/);
+  assert.doesNotMatch(faqPage, /FaqCenterClient|buildFaqPageJsonLd|FAQPage|application\/ld\+json/);
 
+  // /tickets remains intact and noIndex
   assert.match(ticketsPage, /TicketsCenterClient/);
   assert.match(ticketsLayout, /noIndex:\s*true/);
   assert.match(ticketsLayout, /path:\s*"\/tickets"/);
+  assert.doesNotMatch(ticketsClient, /href="\/faq"/);
+  assert.doesNotMatch(ticketsClient, /常见问题 FAQ/);
 
-  assert.match(sidebar, /label:\s*"常见问题",\s*href:\s*"\/faq"/);
+  // Navigation, footers, tutorials, sliding indicator, and transitions have zero /faq entries while keeping /tickets
+  assert.doesNotMatch(sidebar, /href:\s*"\/faq"/);
   assert.match(sidebar, /label:\s*"工单中心",\s*href:\s*"\/tickets"/);
-  assert.match(mobileMenu, /label:\s*"常见问题",\s*href:\s*"\/faq"/);
+  assert.doesNotMatch(mobileMenu, /href:\s*"\/faq"/);
   assert.match(mobileMenu, /label:\s*"工单中心",\s*href:\s*"\/tickets"/);
+  assert.doesNotMatch(publicLayout, /href="\/faq"/);
+  assert.match(publicLayout, /href="\/tickets"/);
+  assert.doesNotMatch(flagshipHome, /href="\/faq"/);
+  assert.match(flagshipHome, /href="\/tickets"/);
+  assert.doesNotMatch(requiredReading, /href="\/faq"/);
+  assert.doesNotMatch(requiredReading, /常见问题中心/);
+  assert.match(requiredReading, /href="\/tickets"/);
+  assert.doesNotMatch(slidingList, /activeKey === "\/faq"/);
+  assert.match(slidingList, /activeKey === "\/tickets"/);
+  assert.doesNotMatch(pageTransition, /"\/faq"/);
 
-  assert.match(robots, /"\/faq"/);
+  // robots.ts must omit /faq from both allow and disallow (so crawlers can see the 308 permanentRedirect to /tickets) and keep /tickets disallowed; sitemap must exclude /faq
+  assert.doesNotMatch(robots, /"\/faq"/);
   assert.match(robots, /disallow:[\s\S]*"\/tickets"/);
-  assert.match(sitemap, /path:\s*"\/faq"/);
+  assert.doesNotMatch(sitemap, /path:\s*"\/faq"/);
 });
 
 test("[Audit-9] Home external secondary CTAs carry aria-label and PublicLayout omits hidden duplicate footer on immersiveHome", () => {
@@ -239,11 +258,12 @@ test("[Audit-11] Review fixes: hidden carrier slug/product guard (incl. metadata
   const mall = read("components/products/SupabaseMallContent.tsx");
   assert.match(mall, /className=\{cn\("relative z-30 shrink-0", isMobile && "ml-auto"\)\}/);
 
-  // P2-1 /faq 307 redirect strictly filters LEGACY_TICKET_QUERY_KEYS allowlist and caps value length at 200
+  // P2-1 /faq redirects strictly filter LEGACY_TICKET_QUERY_KEYS allowlist, cap value length at 200, and permanentRedirect when empty/junk-only
   const faqPage = read("app/faq/page.tsx");
   assert.match(faqPage, /const MAX_LEGACY_QUERY_VALUE_LENGTH = 200;/);
   assert.match(faqPage, /for \(const key of LEGACY_TICKET_QUERY_KEYS\)/);
   assert.match(faqPage, /\.slice\(0, MAX_LEGACY_QUERY_VALUE_LENGTH\)/);
+  assert.match(faqPage, /permanentRedirect\("\/tickets"\)/);
   assert.doesNotMatch(faqPage, /Object\.entries\(params/);
 
   // P2-2 Legacy logo path mapped to v2 in og:image helpers

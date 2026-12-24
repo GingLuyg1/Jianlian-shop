@@ -55,7 +55,6 @@ export default function SidebarSlidingList({ activeKey, layoutKey, children }: {
       if (window.location.pathname !== activeKey || destination !== activeKey) return null;
       const heading = document.querySelector("main h1")?.textContent?.trim();
       if (activeKey === "/tutorials") return document.querySelector('[data-testid="tutorial-workspace"]') ? activeKey : null;
-      if (activeKey === "/faq") return document.querySelector('[data-testid="faq-center-page"]') || heading?.includes("常见问题") ? activeKey : null;
       if (activeKey === "/tickets") return document.querySelector('[data-testid="faq-glass-page"]') || heading?.includes("工单中心") ? activeKey : null;
       if (activeKey === "/tools") return document.querySelector('[data-testid="tools-center-page"]') ? activeKey : null;
       if (activeKey === "/api-otp") return document.querySelector('[data-testid="api-otp-page"]') ? activeKey : null;

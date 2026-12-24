@@ -649,10 +649,6 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                 订单查询
               </Link>
               <span aria-hidden="true" className="text-[#c9b8a8]">·</span>
-              <Link href="/faq" className="transition-colors hover:text-primary">
-                常见问题
-              </Link>
-              <span aria-hidden="true" className="text-[#c9b8a8]">·</span>
               <Link href="/tickets" className="transition-colors hover:text-primary">
                 工单中心
               </Link>

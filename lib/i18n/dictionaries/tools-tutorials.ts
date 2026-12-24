@@ -532,9 +532,8 @@ export const TOOLS_TUTORIALS_EN_MAP: Record<string, string> = {
   "强烈建议先看": "Must Read",
   "库存为 0、需要批量采购，或拿不准该选哪个规格？":
     "Out of stock, buying in bulk, or unsure which tier fits?",
-  "联系在线客服可协助确认库存、批次价格、适用地区与专属交付方案；也可先查阅工单与常见问题中心。":
-    "Contact Live Support for live stock checks, bulk pricing, region matching, or browse Support Tickets & FAQ.",
-  "工单与常见问题": "Support Tickets & FAQ",
+  "联系在线客服可协助确认库存、批次价格、适用地区与专属交付方案；也可直接前往工单中心提交在线工单。":
+    "Contact Live Support for live stock checks, bulk pricing, region matching, or open the Ticket Center to submit a ticket.",
 
   // Tools, FAQ, Promotion & Auth Remaining Labels
   "API 批量接码": "API Bulk OTP",

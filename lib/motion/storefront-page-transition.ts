@@ -31,7 +31,6 @@ const ANIMATED_PAGE_PREFIXES = [
   "/api-docs",
   "/temp-phone",
   "/tutorials",
-  "/faq",
   "/tickets",
   "/tools",
   "/promotion",
@@ -76,7 +75,6 @@ export function getStorefrontPageTransitionGroup(pathname: string | null | undef
   if (clean === "/api-docs" || clean.startsWith("/api-docs/")) return "api-docs";
   if (clean === "/temp-phone" || clean.startsWith("/temp-phone/")) return "temp-phone";
   if (clean === "/tutorials" || clean.startsWith("/tutorials/")) return "tutorials";
-  if (clean === "/faq" || clean.startsWith("/faq/")) return "faq";
   if (clean === "/tickets" || clean.startsWith("/tickets/")) return "tickets";
   if (clean === "/tools" || clean.startsWith("/tools/")) return "tools";
   if (clean === "/promotion" || clean.startsWith("/promotion/")) return "promotion";
@@ -99,8 +97,7 @@ function getStorefrontSidebarRank(pathname: string | null | undefined): number {
   if (clean === "/temp-phone" || clean.startsWith("/temp-phone/")) return 7;
   if (clean === "/api-docs" || clean.startsWith("/api-docs/")) return 8;
   if (clean === "/tutorials" || clean.startsWith("/tutorials/")) return 10;
-  if (clean === "/faq" || clean.startsWith("/faq/")) return 11;
-  if (clean === "/tickets" || clean.startsWith("/tickets/")) return 12;
+  if (clean === "/tickets" || clean.startsWith("/tickets/")) return 11;
   if (clean === "/tools" || clean.startsWith("/tools/")) return 12;
   if (clean === "/products/account-recharge" || clean.startsWith("/products/account-recharge/")) return 20;
   if (clean === "/promotion" || clean.startsWith("/promotion/")) return 21;

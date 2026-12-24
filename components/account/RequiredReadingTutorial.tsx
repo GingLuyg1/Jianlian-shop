@@ -557,17 +557,10 @@ export default function RequiredReadingTutorial({
             库存为 0、需要批量采购，或拿不准该选哪个规格？
           </div>
           <p className="text-xs text-slate-600">
-            联系在线客服可协助确认库存、批次价格、适用地区与专属交付方案；也可先查阅工单与常见问题中心。
+            联系在线客服可协助确认库存、批次价格、适用地区与专属交付方案；也可直接前往工单中心提交在线工单。
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Link
-            href="/faq"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50 hover:text-primary"
-          >
-            <span>常见问题</span>
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
           <Link
             href="/tickets"
             className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50 hover:text-primary"

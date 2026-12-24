@@ -4005,9 +4005,6 @@ export default function FlagshipHomeExperience({
               <Link href={localizeStorefrontHref("/tutorials", locale)} onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/tutorials", locale))} className="transition hover:text-[#241B15]">
                 使用指南
               </Link>
-              <Link href="/faq" onClick={(e) => onNavigateClick(e, "/faq")} className="transition hover:text-[#241B15]">
-                常见问题
-              </Link>
               <Link href="/tickets" onClick={(e) => onNavigateClick(e, "/tickets")} className="transition hover:text-[#241B15]">
                 工单中心
               </Link>

@@ -4,7 +4,6 @@ import { useTicketReceipts } from "@/hooks/use-ticket-receipts";
 import { isUnreadMessage } from "@/lib/tickets/types";
 
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
@@ -20,7 +19,6 @@ import {
   FileSpreadsheet,
   FileText,
   Headphones,
-  HelpCircle,
   Image as ImageIcon,
   LifeBuoy,
   MessageCircle,
@@ -341,7 +339,7 @@ export default function TicketsCenterClient() {
     void loadUserTickets();
   }, [loadUserTickets]);
 
-  // 支持从历史 /faq?... 重定向或站内深链预填工单参数（ticket / compose / order / subject）
+  // 支持从历史工单旧路径重定向或站内深链预填工单参数（ticket / compose / order / subject）
   const appliedQueryRef = useRef<string>("");
   useEffect(() => {
     const qs = searchParams?.toString() ?? "";
@@ -775,16 +773,6 @@ export default function TicketsCenterClient() {
 
             {/* 顶部可点击快捷状态筛选标签 */}
             <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-              <Link
-                href="/faq"
-                className={cn(
-                  glass.inset,
-                  "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 transition-all hover:border-orange-200 hover:bg-orange-50/80 hover:text-primary active:scale-95"
-                )}
-              >
-                <HelpCircle className="h-3.5 w-3.5 text-primary" />
-                <span>常见问题 FAQ</span>
-              </Link>
               <button
                 type="button"
                 onClick={() => setActiveTabFilter((prev) => (prev === "unread" ? "all" : "unread"))}
