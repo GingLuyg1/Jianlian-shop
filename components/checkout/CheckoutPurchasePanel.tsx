@@ -10,6 +10,7 @@ import { MarqueePlaceholderInput } from "@/components/ui/MarqueePlaceholderInput
 import MuseInviteCodeInput from "@/components/checkout/MuseInviteCodeInput";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 import ExternalCashierFeeSummary from "@/components/payments/ExternalCashierFeeSummary";
+import { isClaudeManualVerificationProduct } from "@/lib/products/claude-manual-catalog.mjs";
 import { isMuseInviteBoostProduct } from "@/lib/products/detail-matchers";
 import { expectedSiteFeeRateForChannel, isOnlineFiatChannel } from "@/lib/payments/online-payment-policy.mjs";
 import type { Product } from "@/lib/types";
@@ -281,7 +282,11 @@ export function CheckoutPurchasePanel({
               <MarqueePlaceholderInput
                 value={customerNote}
                 onChange={(event) => setCustomerNote(event.target.value)}
-                placeholder={settings.default_order_note_hint}
+                placeholder={
+                  isClaudeManualVerificationProduct(product)
+                    ? "建议留 Telegram 用户名或微信方便客服对接（勿填密码或证件信息）"
+                    : settings.default_order_note_hint
+                }
                 className="h-9 rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm"
                 overlayClassName="text-xs md:text-sm"
               />

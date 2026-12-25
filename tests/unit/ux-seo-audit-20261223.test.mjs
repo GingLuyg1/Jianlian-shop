@@ -27,7 +27,7 @@ test("[Audit-1 & 7 & 8] Catalog toolbar wraps cleanly without right overflow, gi
 
   // 8. Shortened search placeholders + non-clipping tutorials filter tablist
   assert.match(mall, /placeholder="搜索商品或规格"/);
-  assert.match(allProducts, /"搜索商品、国家或平台"/);
+  assert.match(allProducts, /"搜商品、国家或平台"/);
   assert.match(tutorialsPage, /placeholder="搜索教程关键词"/);
   assert.match(requiredTutorial, /className="flex flex-wrap items-center justify-between gap-3"/);
   assert.match(requiredTutorial, /pr-1\.5/);

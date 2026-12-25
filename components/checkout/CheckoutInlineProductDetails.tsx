@@ -25,6 +25,7 @@ import ChatGptRechargeMethodComparison from "@/components/products/ChatGptRechar
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { GEMINI_RECHARGE_PRODUCT_IDS } from "@/components/checkout/checkout-helpers";
+import { resolveClaudeManualVariant, type ClaudeManualVariant } from "@/lib/products/claude-manual-catalog.mjs";
 import { resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
@@ -3128,19 +3129,152 @@ export function GeminiRechargeDetails({ product }: { product: Product }) {
 }
 
 export function ClaudeManualServiceDetails({ product }: { product: Product }) {
-  const slug = String(product.metadata?.slug ?? "").toLowerCase();
-  const name = String(product.name ?? "");
+  const variant = resolveClaudeManualVariant(product);
+  const isVerificationChannel =
+    variant === "kyc_us" ||
+    variant === "portal_us" ||
+    variant === "cvp_us" ||
+    variant === "kyc_kr" ||
+    variant === "portal_kr";
+  const showLargePaymentHint = variant === "cvp_us" || variant === "portal_us";
 
-  const variant: "kyc" | "portal_uu" | "pro_no_kyc" | "pro_kyc_24h" =
-    slug === "claude-portal-verify-uu" || name.includes("门户验证") || name.includes("UU远程")
-      ? "portal_uu"
-      : slug === "claude-pro-premade-kyc-24h" || (name.includes("已过") && name.includes("KYC"))
-        ? "pro_kyc_24h"
-        : slug === "claude-pro-premade-no-kyc" || name.includes("免KYC") || name.includes("免 KYC")
-          ? "pro_no_kyc"
-          : "kyc";
-
-  const configMap = {
+  const configMap: Record<
+    ClaudeManualVariant,
+    {
+      badges: string[];
+      subtitle: string;
+      preOrderWarn: string;
+      paymentHint?: { title: string; text: string };
+      highlights: Array<{ icon: typeof ShieldCheck; title: string; text: string }>;
+      steps: Array<[string, string]>;
+      notices: string[];
+    }
+  > = {
+    kyc_us: {
+      badges: ["人工发货", "美国真人人脸", "预计 10–30 分钟", "秒封不收费"],
+      subtitle:
+        "人工一对一协助完成 Claude KYC 身份核验（美国渠道，真人人脸）。付费充值过或遇到 iOS 充值不到账的用户强烈建议选择美国渠道，可明显降低封号风险。",
+      preOrderWarn:
+        "本商品为全人工发货服务（非自动发码）。下单备注建议留 Telegram 用户名或微信方便对接；支付完成后请携带订单号联系在线客服或 TG 客服安排办理。验证当场秒封不收费。",
+      highlights: [
+        { icon: ShieldCheck, title: "美国真人人脸通道", text: "充过值或 iOS 充值不到账的账号首选美国渠道，稳定性更高、封号风险更低。" },
+        { icon: Clock3, title: "预计 10–30 分钟", text: "支付完成后凭订单号对接在线客服或 TG 客服，按序一对一快速推进。" },
+        { icon: Zap, title: "秒封不收费保障", text: "验证当场出现秒封情况不收费，流程透明省心。" },
+      ],
+      steps: [
+        ["第一步：确认验证类型与账号状态", "请先确认当前需要办理的是普通 KYC（而非门户验证），且切勿提前自行选择国家。"],
+        ["第二步：下单支付并留联系方式", "建议在订单备注中留下您的 Telegram 用户名或微信（请勿填写密码或证件信息）。"],
+        ["第三步：凭订单号联系在线客服 / TG 客服", "支付完成后复制订单编号，联系在线客服或 TG 客服一对一安排美国真人人脸 KYC 办理。"],
+        ["第四步：核验通过后保持环境稳定", "通过后请固定干净稳定的海外节点独享使用，避免频繁切区或共享账号。"],
+      ],
+      notices: [
+        "本商品为人工发货服务，预计办理耗时 10–30 分钟；下单后请主动联系在线客服或 TG 客服处理。",
+        "质保说明：美国渠道验证当场秒封不收费；后续因个人代理环境、共享或违规操作引发的风控不在质保范围。",
+        "隐私安全红线：切勿在订单备注或工单中发送证件照片、账号密码、验证码或个人验证链接。",
+      ],
+    },
+    portal_us: {
+      badges: ["人工发货", "美国真人人脸", "预计 10–30 分钟", "秒封不收费"],
+      subtitle:
+        "人工一对一协助完成 Claude 门户验证（美国渠道，真人人脸）。针对门户核验项目复杂场景，可配合网易 UU 远程全程可视化操作，充过值 / iOS 充值不到账账号首选。",
+      preOrderWarn:
+        "本商品为全人工发货服务。请先确认账号确实触发的是「门户验证」；下单后请提前准备好网易 UU 远程，并携带订单号联系在线客服或 TG 客服预约办理。验证当场秒封不收费。",
+      paymentHint: {
+        title: "支付限额温馨提示（¥440 档位）",
+        text: "游客单笔支付宝/微信限额为 ¥300。购买本商品请先注册登录账户后再选择支付宝/微信支付，或直接选择 USDT / 账户余额付款。",
+      },
+      highlights: [
+        { icon: ShieldCheck, title: "美国真人人脸 · 门户专办", text: "针对充过值或 iOS 充值不到账的门户验证账号，采用高稳美国真人人脸渠道办理。" },
+        { icon: Clock3, title: "预计 10–30 分钟", text: "可配合网易 UU 远程在您电脑前全程实时观看操作，验证完即断开连接。" },
+        { icon: Zap, title: "秒封不收费保障", text: "验证当场出现秒封不收费，售后规则清晰透明。" },
+      ],
+      steps: [
+        ["第一步：确认属于门户验证并准备工具", "从 Claude 官网核对确实为门户验证（Portal），并提前下载安装好「网易 UU 远程」。"],
+        ["第二步：下单支付并留联系方式", "建议在订单备注填写 Telegram 用户名或微信方便排期（请勿填写密码或证件信息）。"],
+        ["第三步：凭订单号联系在线客服 / TG 客服", "发送订单编号预约办理时段，按客服指引开启远程协助完成美国真人人脸核验。"],
+        ["第四步：当场验收结果并断开远程", "在 Claude 官网确认验证通过后立即结束远程，保持纯净网络环境使用。"],
+      ],
+      notices: [
+        "本商品为人工发货服务，预计办理耗时 10–30 分钟；下单后请主动联系在线客服或 TG 客服处理。",
+        "质保说明：美国渠道验证当场秒封不收费；后续个人网络环境波动、共享或违规导致的封号不保。",
+        "隐私安全红线：切勿在订单备注或工单中发送证件照片、账号密码、验证码或个人验证链接。",
+      ],
+    },
+    cvp_us: {
+      badges: ["人工发货", "美国真人人脸", "CVP 专项核验", "预计 10–30 分钟"],
+      subtitle:
+        "人工一对一协助完成 Claude CVP 专项核验（美国渠道，真人人脸）。收到官方 CVP 通知后，请先核对通知中的资质要求、适用地区与截止日期，再联系客服确认排期后下单。",
+      preOrderWarn:
+        "本商品为高客单人工专项服务，拍前请务必先核对官方 CVP 通知中的资质要求、适用地区与截止日期。下单后请立即携带订单号联系在线客服或 TG 客服一对一排单处理；验证当场秒封不收费。",
+      paymentHint: {
+        title: "大额支付指引（¥1300 档位 · 防撞风控限额）",
+        text: "为保障交易安全，全站支付宝/微信通道对游客及新注册/普通账号设有单笔限额。本商品 ¥1300 建议优先使用「USDT」或「账户余额」直接付款；如需使用支付宝/微信，请注册登录后联系在线客服开通大额白名单。",
+      },
+      highlights: [
+        { icon: ShieldCheck, title: "CVP 美国真人人脸专项", text: "面向高难度 CVP 核验通知，专属人工一对一沟通核对材料与地区条件。" },
+        { icon: Clock3, title: "预计 10–30 分钟", text: "条件确认就绪后按排期快速推进，全程进度透明可查。" },
+        { icon: Zap, title: "秒封不收费保障", text: "验证当场出现秒封情况不收费，减少大额下单顾虑。" },
+      ],
+      steps: [
+        ["第一步：核对官方 CVP 通知要求", "先自行核对收到的官方通知资质要求、适用地区与截止时间，切勿将原始通知上传至商城。"],
+        ["第二步：选择大额支付方式下单", "优先选择 USDT 或账户余额支付；如用支付宝/微信请先注册并联系客服开通白名单。"],
+        ["第三步：凭订单号联系在线客服 / TG 客服", "订单备注可留 Telegram 用户名或微信，支付后发送订单编号对接一对一办理。"],
+        ["第四步：官网核验结果与稳态使用", "在 Claude 官网确认核验状态通过后，请固定纯净海外网络独享使用。"],
+      ],
+      notices: [
+        "本商品为人工发货服务，预计办理耗时 10–30 分钟；下单后请务必联系在线客服或 TG 客服对接。",
+        "质保说明：美国渠道验证当场秒封不收费；后续因账号历史违规或个人代理环境引发的封禁不在质保范围。",
+        "隐私安全红线：切勿在订单备注或工单中发送身份证件、资质文件、原始通知、账号密码或验证码。",
+      ],
+    },
+    kyc_kr: {
+      badges: ["人工发货", "韩国高性价比渠道", "预计 1–3 分钟", "5 分钟内秒封可退"],
+      subtitle:
+        "人工一对一协助完成 Claude 普通 KYC 身份核验（韩国渠道）。流程快捷、性价比高，适合尚未在验证页面提前选择国家且非门户验证的账号。",
+      preOrderWarn:
+        "重要前提：下单前请确认您的账号「尚未在 KYC 界面提前选择国家」，且验证类型为「普通 KYC（非门户验证）」。已选过国家的账号无法通过。支付后请携带订单号联系在线客服或 TG 客服办理。",
+      highlights: [
+        { icon: Zap, title: "预计 1–3 分钟极速处理", text: "韩国渠道响应快、流程精简，适合急需完成普通 KYC 的账号。" },
+        { icon: Target, title: "严守未选国家前提", text: "办理前切勿自行点击选国家；确认为普通 KYC 而非门户验证后再下单。" },
+        { icon: ShieldCheck, title: "5 分钟内秒封可退", text: "通过后 5 分钟内发生秒封可申请退款，后续封号无任何质保。" },
+      ],
+      steps: [
+        ["第一步：核对账号未选国家且非门户", "进入 Claude 官方验证提示确认是普通 KYC（非门户），且绝对不要提前自行选择国家。"],
+        ["第二步：下单支付并留联系方式", "建议在订单备注中留下您的 Telegram 用户名或微信（勿填密码或证件信息）。"],
+        ["第三步：凭订单号联系在线客服 / TG 客服", "支付后复制订单编号联系客服，按指引完成韩国渠道 KYC 验证（约 1–3 分钟）。"],
+        ["第四步：核验结果并注意质保时间窗", "验证通过后请立即查看账号状态，5 分钟内秒封请第一时间带单号联系客服处理。"],
+      ],
+      notices: [
+        "本商品为人工发货服务，下单后请主动联系在线客服或 TG 客服安排办理。",
+        "若您此前已经在 KYC 页面自行选择了国家，或实际为门户验证，将无法通过韩国 KYC 渠道办理。",
+        "质保说明：仅保障「5 分钟内秒封可退」，超过 5 分钟后的后续封号无任何质保。",
+        "隐私安全红线：切勿在订单备注或工单中发送证件照片、账号密码、验证码或个人验证链接。",
+      ],
+    },
+    portal_kr: {
+      badges: ["人工发货", "韩国门户渠道", "预计约 10 分钟", "过完秒封可退"],
+      subtitle:
+        "人工一对一协助完成 Claude 门户验证（韩国渠道）。需要配合「网易 UU 远程」全程可视化操作，预计约 10 分钟完成。",
+      preOrderWarn:
+        "重要前提：下单前请确认当前账号确实为「门户验证（非普通 KYC）」，并在电脑端提前下载安装「网易 UU 远程」。支付后请携带订单号联系在线客服或 TG 客服预约对接。",
+      highlights: [
+        { icon: Clock3, title: "预计约 10 分钟办理", text: "确认属于门户验证后按序排单，通常约 10 分钟即可完成人工核验。" },
+        { icon: ShieldCheck, title: "网易 UU 远程全程可视", text: "在您本机屏幕实时操作，看得见每一步，核验完成立即断开远程。" },
+        { icon: Zap, title: "过完秒封可退保障", text: "完成验证当场发生秒封可退，后续使用期间封号无任何质保。" },
+      ],
+      steps: [
+        ["第一步：确认属于门户验证并装好工具", "从 Claude 官网核对确为门户验证，并在电脑端提前下载安装与登录「网易 UU 远程」。"],
+        ["第二步：下单支付并留联系方式", "建议在订单备注填写 Telegram 用户名或微信方便快速对接（勿填密码或证件信息）。"],
+        ["第三步：凭订单号联系在线客服 / TG 客服", "发送订单编号预约时段，按指引配合完成韩国渠道门户验证。"],
+        ["第四步：当场验收并断开远程连接", "确认通过后立即结束远程；若过完当场秒封请立即联系客服处理。"],
+      ],
+      notices: [
+        "本商品为人工发货服务，下单后请主动联系在线客服或 TG 客服预约办理。",
+        "请确保提前安装好网易 UU 远程与稳定海外网络环境，避免影响对接效率。",
+        "质保说明：仅保障「过完秒封可退」，后续日常使用导致的封号无任何质保。",
+        "隐私安全红线：切勿在订单备注或工单中发送证件照片、账号密码、验证码或个人验证链接。",
+      ],
+    },
     kyc: {
       badges: ["人工专属代过", "一对一客服对接", "下单前请先联系客服"],
       subtitle:
@@ -3233,7 +3367,9 @@ export function ClaudeManualServiceDetails({ product }: { product: Product }) {
         "首登验收完成后请务必固定纯净节点独享使用，避免频繁换 IP 或违规调用；后续个人环境引起的风控封号不保。",
       ],
     },
-  }[variant];
+  };
+
+  const activeConfig = configMap[variant];
 
   return (
     <div className="mt-8 w-full space-y-5">
@@ -3243,14 +3379,25 @@ export function ClaudeManualServiceDetails({ product }: { product: Product }) {
           <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
           人工发货 · 拍前必读提醒
         </div>
-        <p className="mt-2.5 text-sm leading-6 text-amber-950/90">{configMap.preOrderWarn}</p>
+        <p className="mt-2.5 text-sm leading-6 text-amber-950/90">{activeConfig.preOrderWarn}</p>
       </section>
+
+      {/* 大额支付与风控限额指引（¥440 / ¥1300 档位醒目展示） */}
+      {showLargePaymentHint && activeConfig.paymentHint ? (
+        <section className="rounded-2xl border border-sky-200 bg-sky-50/80 p-5">
+          <div className="flex items-center gap-2 text-base font-bold text-sky-900">
+            <KeyRound className="h-5 w-5 shrink-0 text-sky-600" />
+            {activeConfig.paymentHint.title}
+          </div>
+          <p className="mt-2 text-sm leading-6 text-sky-950/90">{activeConfig.paymentHint.text}</p>
+        </section>
+      ) : null}
 
       {/* 主头图卡片 */}
       <section className="overflow-hidden rounded-2xl border border-orange-200 bg-white">
         <div className="bg-gradient-to-br from-[#2b1d15] via-[#7c3b1d] to-[#c96432] px-6 py-7 text-white">
           <div className="flex flex-wrap items-center gap-2">
-            {configMap.badges.map((badge) => (
+            {activeConfig.badges.map((badge) => (
               <span
                 key={badge}
                 className="inline-flex rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-semibold text-orange-50"
@@ -3262,21 +3409,21 @@ export function ClaudeManualServiceDetails({ product }: { product: Product }) {
           <h2 className="mt-3.5 text-balance text-2xl font-black tracking-tight sm:text-3xl">
             {formatDetailBannerHeading(product.name, "Claude 人工专属服务")}
           </h2>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-orange-50/90">{configMap.subtitle}</p>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-orange-50/90">{activeConfig.subtitle}</p>
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => openPublicSupport()}
               className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-orange-50"
             >
-              联系在线客服咨询 / 对接订单
+              联系在线客服 / TG 客服对接订单
               <ArrowRight className="h-3.5 w-3.5 text-orange-600" />
             </button>
           </div>
         </div>
 
         <div className="grid gap-3 p-4 sm:grid-cols-3">
-          {configMap.highlights.map((item) => {
+          {activeConfig.highlights.map((item) => {
             const Icon = item.icon;
             return (
               <div
@@ -3294,6 +3441,30 @@ export function ClaudeManualServiceDetails({ product }: { product: Product }) {
         </div>
       </section>
 
+      {/* 选区与类型判断指南（5 款验证渠道统一展示） */}
+      {isVerificationChannel ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+            <HelpCircle className="h-5 w-5 text-orange-600" />
+            选区与验证类型判断指南
+          </h3>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-orange-100 bg-orange-50/40 p-4">
+              <div className="text-sm font-bold text-slate-900">美国渠道 vs 韩国渠道怎么选？</div>
+              <p className="mt-1.5 text-xs leading-5 text-slate-600">
+                付费充值过、或遇到 iOS 充值不到账的账号，建议优先选<strong>美国渠道（真人人脸）</strong>，可大幅降低封号率且秒封不收费；未充过值、追求快与性价比且未选过国家的普通账号可选<strong>韩国渠道</strong>。
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+              <div className="text-sm font-bold text-slate-900">KYC / 门户 / CVP 怎么区分？</div>
+              <p className="mt-1.5 text-xs leading-5 text-slate-600">
+                <strong>KYC</strong>：订阅触发的常规身份核验（切勿提前自行选国家）；<strong>门户验证</strong>：进入特定门户页面完成的核验（常需网易 UU 远程）；<strong>CVP</strong>：收到官方专项资质核验通知，须先核对通知要求后再拍。
+              </p>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {/* 办理 / 交付流程 */}
       <section className="rounded-2xl border border-orange-200/80 bg-white p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
@@ -3301,7 +3472,7 @@ export function ClaudeManualServiceDetails({ product }: { product: Product }) {
           人工办理与交付流程
         </h3>
         <div className="mt-4 space-y-3">
-          {configMap.steps.map(([title, text]) => (
+          {activeConfig.steps.map(([title, text]) => (
             <div
               key={title}
               className="rounded-xl border border-orange-100 bg-orange-50/30 px-4 py-3"
@@ -3320,7 +3491,7 @@ export function ClaudeManualServiceDetails({ product }: { product: Product }) {
           质保范围与拍前须知
         </h3>
         <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
-          {configMap.notices.map((item) => (
+          {activeConfig.notices.map((item) => (
             <li key={item} className="flex gap-2">
               <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
               <span>{item}</span>

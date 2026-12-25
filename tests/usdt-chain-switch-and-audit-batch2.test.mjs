@@ -78,12 +78,12 @@ test("/admin/finance delegates aggregation to server-side /api/admin/finance/sum
   assert.doesNotMatch(pageSrc, /fetchAllClientRows/);
 });
 
-test("DatabaseStatusClient separates live schema integrity check from app_migration_history registry", () => {
+test("DatabaseStatusClient focuses on live schema integrity and active core table checks", () => {
   const src = read("components/admin/system/DatabaseStatusClient.tsx");
   assert.match(src, /实时结构完整性检查/);
-  assert.match(src, /应用升级登记表（仅供参考）/);
-  assert.match(src, /未登记 ≠ 未执行/);
-  assert.match(src, /app_migration_history/);
+  assert.match(src, /数据库 RPC 探测/);
+  assert.match(src, /现役核心业务表/);
+  assert.match(src, /现役核心业务表实时只读自检/);
 });
 
 test("promotion service_role compat migration preserves SECURITY DEFINER, search_path, and checks session role", () => {
