@@ -186,6 +186,13 @@ export const GmailAccountProductDetails = wrapPreloadableDetail(
     loading: () => <InlineDetailLoadingCard />,
   })
 );
+export const SteamAccountProductDetails = wrapPreloadableDetail(
+  "steam-account",
+  () => import("@/components/products/details/SteamAccountProductDetails"),
+  dynamic(() => import("@/components/products/details/SteamAccountProductDetails"), {
+    loading: () => <InlineDetailLoadingCard />,
+  })
+);
 
 export function preloadProductDetailChunk(product: Product): Promise<void> {
   const family = resolveRechargeProductFamily(product);
@@ -221,5 +228,14 @@ export function preloadProductDetailChunk(product: Product): Promise<void> {
   if (isMovistarSimProduct(product)) return MovistarSimProductDetails.preload();
   if (isEuropeanSimProduct(product)) return EuropeanSimProductDetails.preload();
   if (isRakutenMobileProduct(product)) return RakutenMobileProductDetails.preload();
+  const steamName = String(product.name ?? "").toLowerCase();
+  const steamSlug = String(product.slug ?? "").toLowerCase();
+  const isSteamGiftCardOrKey = /礼品卡|充值卡|gift\s*card|\bkey\b/i.test(`${steamName} ${steamSlug}`);
+  if (
+    !isSteamGiftCardOrKey &&
+    (String(product.metadata?.categorySlug ?? "").toLowerCase() === "steam" || steamSlug.startsWith("steam-"))
+  ) {
+    return SteamAccountProductDetails.preload();
+  }
   return Promise.resolve();
 }

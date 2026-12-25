@@ -53,6 +53,7 @@ const GeminiRechargeDetails = dynamic(() =>
   import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GeminiRechargeDetails)
 );
 const GmailAccountProductDetails = dynamic(() => import("@/components/products/details/GmailAccountProductDetails"));
+const SteamAccountProductDetails = dynamic(() => import("@/components/products/details/SteamAccountProductDetails"));
 const GptPremadeAccountDetails = dynamic(() =>
   import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GptPremadeAccountDetails)
 );
@@ -737,6 +738,8 @@ function ProductDetailContent() {
                         <RakutenMobileProductDetails product={product} />
                       ) : detailComponentKey === "gmail-account" ? (
                         <GmailAccountProductDetails product={checkoutProduct ?? (product as unknown as Product)} />
+                      ) : detailComponentKey === "steam-account" ? (
+                        <SteamAccountProductDetails product={checkoutProduct ?? (product as unknown as Product)} />
                       ) : (
                         <>
                           <Card>

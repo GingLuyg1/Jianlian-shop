@@ -35,7 +35,6 @@ export const UNIFIED_SUPPLIER_ORDER = Object.freeze([
   { key: "fivemail", label: "5mail 接码", timeoutMs: 4 * 60_000 },
   { key: "simcardhome", label: "国际 SIM 卡", timeoutMs: 6 * 60_000 },
   { key: "fivesim", label: "5SIM 全球接码", timeoutMs: 8 * 60_000 },
-  { key: "kuajingzy", label: "跨境之源", timeoutMs: 12 * 60_000 },
   { key: "bitrefill", label: "Bitrefill 礼品卡", timeoutMs: 30 * 60_000 },
 ]);
 

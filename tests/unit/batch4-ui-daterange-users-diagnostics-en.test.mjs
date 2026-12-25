@@ -92,11 +92,12 @@ test("Batch 4 [B3]: no fake merged balance in users list/detail and safe super-a
   assert.match(detailPage, /merge_same_email_guests/);
 });
 
-test("Batch 4 [B4]: 7 suppliers registered with super-admin read-only APIs, workers multi-task observability, database live core tables", () => {
+test("Batch 4 [B4]: 6 active suppliers registered (kuajingzy retired) with super-admin read-only APIs, workers multi-task observability, database live core tables", () => {
   const registry = read("components/admin/suppliers/supplier-ui-registry.ts");
-  for (const code of ["didipifa", "xingxuan", "kuajingzy", "bitrefill", "fivemail", "fivesim", "daju"]) {
+  for (const code of ["didipifa", "xingxuan", "bitrefill", "fivemail", "fivesim", "daju"]) {
     assert.match(registry, new RegExp(`code:\\s*"${code}"`));
   }
+  assert.doesNotMatch(registry, /code:\s*"kuajingzy"/);
   for (const file of [
     "app/api/admin/suppliers/fivemail/route.ts",
     "app/api/admin/suppliers/fivesim/route.ts",

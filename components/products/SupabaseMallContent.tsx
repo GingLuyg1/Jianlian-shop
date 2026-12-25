@@ -971,9 +971,23 @@ function SupabaseMallContentInner({
     Record<string, Array<{ name: string; slug: string; sort_order: number }>>
   >({});
 
+  const isUnfilteredCategoryView = Boolean(
+    resolvedCategory?.id &&
+      !isLoadingProducts &&
+      !effectiveSubcategory &&
+      !filters.inStockOnly &&
+      !filters.search.trim()
+  );
+
   const availableSubcategories = useMemo(() => {
     const configured = resolvedCategory?.metadata?.subcategories ?? [];
     const cached = resolvedCategory?.id ? (discoveredSubcategoriesByCategory[resolvedCategory.id] ?? []) : [];
+    const populatedLower = new Set<string>();
+    for (const prod of products) {
+      const label = extractProductSubcategoryLabel(prod);
+      const norm = normalizeSubcategoryMatch(label);
+      if (norm) populatedLower.add(norm);
+    }
     const seenLower = new Set<string>();
     const list: Array<{ name: string; slug: string; sort_order: number }> = [];
     const appendUnique = (item: { name: string; slug: string; sort_order: number }) => {
@@ -983,6 +997,20 @@ function SupabaseMallContentInner({
       seenLower.add(lower);
       list.push({ ...item, name });
     };
+    if (isUnfilteredCategoryView) {
+      for (const item of configured) {
+        if (populatedLower.has(normalizeSubcategoryMatch(item.name))) {
+          appendUnique(item);
+        }
+      }
+      for (const prod of products) {
+        const label = extractProductSubcategoryLabel(prod);
+        if (label) {
+          appendUnique({ name: label, slug: label, sort_order: (list.length + 1) * 10 });
+        }
+      }
+      return list;
+    }
     for (const item of configured) appendUnique(item);
     for (const item of cached) appendUnique(item);
     for (const prod of products) {
@@ -992,7 +1020,13 @@ function SupabaseMallContentInner({
       }
     }
     return list;
-  }, [resolvedCategory?.id, resolvedCategory?.metadata?.subcategories, discoveredSubcategoriesByCategory, products]);
+  }, [
+    resolvedCategory?.id,
+    resolvedCategory?.metadata?.subcategories,
+    discoveredSubcategoriesByCategory,
+    products,
+    isUnfilteredCategoryView,
+  ]);
 
   const filteredProducts = useMemo(() => {
     const isPinnedAllSub = (prod: Product) =>
@@ -1036,7 +1070,22 @@ function SupabaseMallContentInner({
   }, [products, effectiveSubcategory, availableSubcategories]);
 
   useEffect(() => {
-    if (!resolvedCategory?.id || availableSubcategories.length === 0) return;
+    if (!resolvedCategory?.id) return;
+    if (isUnfilteredCategoryView) {
+      setDiscoveredSubcategoriesByCategory((prev) => {
+        const existing = prev[resolvedCategory.id];
+        if (
+          existing &&
+          existing.length === availableSubcategories.length &&
+          existing.every((item, idx) => normalizeSubcategoryMatch(item.name) === normalizeSubcategoryMatch(availableSubcategories[idx]?.name ?? ""))
+        ) {
+          return prev;
+        }
+        return { ...prev, [resolvedCategory.id]: availableSubcategories };
+      });
+      return;
+    }
+    if (availableSubcategories.length === 0) return;
     setDiscoveredSubcategoriesByCategory((prev) => {
       const existing = prev[resolvedCategory.id] ?? [];
       const seen = new Set(existing.map((item) => normalizeSubcategoryMatch(item.name)));
@@ -1052,7 +1101,7 @@ function SupabaseMallContentInner({
       if (!changed) return prev;
       return { ...prev, [resolvedCategory.id]: merged };
     });
-  }, [resolvedCategory?.id, availableSubcategories]);
+  }, [resolvedCategory?.id, availableSubcategories, isUnfilteredCategoryView]);
 
   const [quickCheckoutProduct, setQuickCheckoutProduct] = useState<string | null>(() => {
     const initial = localParams.get("p") || localParams.get("product") || "";
@@ -1440,10 +1489,10 @@ function CategoryPanel({
             ) : categories.length > 0 ? categories.map((category, index) => {
               const isSelected = visualSelectionId === category.id;
               const cachedSubItems = discoveredSubcategoriesByCategory[category.id];
-              const subItems = isSelected
-                ? (activeCategorySubcategories.length > 0 ? activeCategorySubcategories : (cachedSubItems ?? category.metadata?.subcategories ?? []))
-                : (cachedSubItems ?? category.metadata?.subcategories ?? []);
-              // Only show expandable sub-directory when a category has 2 or more subcategories.
+              const subItems = isSelected && !isLoadingProducts
+                ? activeCategorySubcategories
+                : (cachedSubItems !== undefined ? cachedSubItems : (category.metadata?.subcategories ?? []));
+              // Only show expandable sub-directory when a category has 2 or more populated subcategories.
               const hasSubcategories = subItems.length >= 2;
               const isExpanded = hasSubcategories && expandedCategoryIds.includes(category.id);
               return (

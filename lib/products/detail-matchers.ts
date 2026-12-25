@@ -658,6 +658,7 @@ export type ProductPageDetailComponentKey =
   | "european-sim"
   | "rakuten-mobile"
   | "gmail-account"
+  | "steam-account"
   | "generic";
 
 export function resolveProductPageDetailComponentKey(
@@ -760,6 +761,15 @@ export function resolveProductPageDetailComponentKey(
       (/^【google】|gmail/i.test(name) && !nameLower.includes("gemini") && !nameLower.includes("play")))
   ) {
     return "gmail-account";
+  }
+
+  const isSteamGiftCardOrKey = /礼品卡|充值卡|gift\s*card|\bkey\b/i.test(`${nameLower} ${slugLower}`);
+  if (
+    !isCustom &&
+    !isSteamGiftCardOrKey &&
+    (catSlug === "steam" || slugLower.startsWith("steam-") || /steam/i.test(name))
+  ) {
+    return "steam-account";
   }
 
   return "generic";

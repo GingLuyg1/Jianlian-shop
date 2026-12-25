@@ -14,7 +14,7 @@ import {
 import { resolveOnlineStockStatus } from "../../scripts/ops/sync-xingxuan-stock-snapshots.mjs";
 import { formatTelegramNotificationMessage } from "../../lib/notifications/telegram-core.mjs";
 
-test("Unified supplier stock audit runs active suppliers serially, excludes deprecated daju, and isolates failures", async () => {
+test("Unified supplier stock audit runs active suppliers serially, excludes deprecated daju and retired kuajingzy, and isolates failures", async () => {
   const keys = UNIFIED_SUPPLIER_ORDER.map((s) => s.key);
   assert.deepEqual(keys, [
     "didipifa",
@@ -22,10 +22,10 @@ test("Unified supplier stock audit runs active suppliers serially, excludes depr
     "fivemail",
     "simcardhome",
     "fivesim",
-    "kuajingzy",
     "bitrefill",
   ]);
   assert.ok(!keys.includes("daju"), "Deprecated daju must not be scheduled");
+  assert.ok(!keys.includes("kuajingzy"), "Retired kuajingzy must not be scheduled");
 
   const executed = [];
   let inFlight = 0;
@@ -233,7 +233,7 @@ test("Unified supplier stock audit reports persistent failure transparently afte
 
 test("Unified supplier stock audit accurately summarizes bitrefill failures and delivers Resend fallback email + snapshot when Telegram fails", async () => {
   const summary = await runUnifiedSupplierStockAudit({
-    suppliers: [UNIFIED_SUPPLIER_ORDER[6]],
+    suppliers: [UNIFIED_SUPPLIER_ORDER[5]],
     delayMs: 0,
     retryFailed: false,
     executeSupplier: async () => ({

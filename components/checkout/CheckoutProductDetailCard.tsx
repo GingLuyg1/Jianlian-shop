@@ -45,6 +45,7 @@ import {
   EuropeanSimProductDetails,
   GiffgaffSimProductDetails,
   GmailAccountProductDetails,
+  SteamAccountProductDetails,
   HahaSimProductDetails,
   Lucky2ProductDetails,
   MovistarSimProductDetails,
@@ -379,6 +380,19 @@ export function ProductDetailCard({
             );
           })() ? (
           <GmailAccountProductDetails product={product} />
+        ) : (() => {
+            const catSlug = String(product.metadata?.categorySlug ?? "").trim().toLowerCase();
+            const slugLower = String(product.metadata?.slug ?? product.slug ?? "").trim().toLowerCase();
+            const nameLower = String(product.name ?? "").toLowerCase();
+            const isCustom = nameLower.includes("定制") || slugLower.includes("custom");
+            const isSteamGiftCardOrKey = /礼品卡|充值卡|gift\s*card|\bkey\b/i.test(`${nameLower} ${slugLower}`);
+            return !isCustom && !isSteamGiftCardOrKey && (
+              catSlug === "steam" ||
+              slugLower.startsWith("steam-") ||
+              /steam/i.test(product.name)
+            );
+          })() ? (
+          <SteamAccountProductDetails product={product} />
         ) : (
           <div className="mt-8 w-full">
             <h2 className="mb-3 text-base font-semibold">商品详情</h2>

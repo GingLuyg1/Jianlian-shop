@@ -23,13 +23,6 @@ export const supplierUiRegistry: readonly SupplierUiDefinition[] = [
     supportsProducts: true,
   },
   {
-    code: "kuajingzy",
-    name: "跨境资源网",
-    capabilities: ["余额读取", "有界商品搜索", "商品详情", "SKU 绑定", "自动采购履约（已启用）"],
-    adminEndpoint: "/api/admin/suppliers/kuajingzy",
-    supportsProducts: true,
-  },
-  {
     code: "bitrefill",
     name: "Bitrefill",
     capabilities: ["余额读取", "商品目录", "商品详情", "生产采购代码已接入（发布门禁关闭）", "独立目录后台"],
