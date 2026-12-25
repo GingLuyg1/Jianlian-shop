@@ -975,7 +975,6 @@ function SupabaseMallContentInner({
     resolvedCategory?.id &&
       !isLoadingProducts &&
       !effectiveSubcategory &&
-      !filters.inStockOnly &&
       !filters.search.trim()
   );
 
