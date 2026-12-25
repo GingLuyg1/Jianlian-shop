@@ -1,5 +1,12 @@
 # Jianlian Shop 仓库协作规则
 
+## 商品上架与默认 SKU 绑定铁律（2026-12-25）
+
+- **凡通过脚本、SQL 或接口新增任何商品（哪怕单规格或 `manual` 人工发货），必须同步创建并绑定至少 1 条 `status = 'active'` 的 `product_skus` 记录，并将 `products.has_skus` 设为 `true`**。
+- 默认 SKU 必须与商品本体保持一致：`sku_code` 与 `combination_key` 使用唯一规范编码（如 `slug`），`sku_title`、`price`、`stock`、`delivery_type`、`image_url` 与 `products` 同步，并通过 `applyVersionedCostToMetadata` 将成本价同步写入 `product_skus.metadata`（兼容后台编辑弹窗读取 `cost_price` / `cost_price_cny`）。
+- 未完成默认 SKU 绑定并在后台「编辑商品」弹窗核验回显前，**严禁宣称商品已上架完成**。
+- 分类管理页右侧保留「分类下商品排序」（拖拽 / 上下移自动调用 `reorderProducts`），但不允许重复挂载商品编辑弹窗，商品编辑与 SKU 管理统一收口至「商品列表」。
+
 ## 旗舰首页、移动端重构与生产构建基线（2026-12-14 · 已上线）
 
 - 当前线上基线：`bf92eba6af705a983f2379f5a4956950684f7c03` 及后续首页残留清理提交（含 `f6e0d6d` 首页 `F/G` 精简保留 `C/E`、GSC Soft 404 与 robots/SSR 修复；回滚锚点 `/www/releases/jianlian-shop-bf92eba6af705a983f2379f5a4956950684f7c03`）；详细交接见 `docs/HANDOFF_20261214_FLAGSHIP_HOME.md`。

@@ -124,6 +124,25 @@ async function main() {
   );
   const toRetire = existingList.filter((row) => isLegacyClaudeVerificationToRetire(row));
 
+  const existingProductIds = existingList.map((row) => row.id).filter(Boolean);
+  let existingSkus = [];
+  if (existingProductIds.length > 0) {
+    const { data: skuRows, error: skuErr } = await supabase
+      .from("product_skus")
+      .select(
+        "id,product_id,sku_code,sku_title,combination_key,price,original_price,stock,status,delivery_type,image_url,sort_order,metadata,updated_at,created_at"
+      )
+      .in("product_id", existingProductIds);
+    if (skuErr) throw new Error(`读取 product_skus 失败: ${skuErr.message}`);
+    existingSkus = skuRows ?? [];
+  }
+  const existingSkusByProductId = new Map();
+  for (const sku of existingSkus) {
+    const pid = String(sku.product_id ?? "");
+    if (!existingSkusByProductId.has(pid)) existingSkusByProductId.set(pid, []);
+    existingSkusByProductId.get(pid).push(sku);
+  }
+
   const upsertPlan = CLAUDE_MANUAL_PRODUCTS.map((spec) => {
     const existing = existingBySlug.get(spec.slug) ?? null;
     const baseMeta =
@@ -155,18 +174,68 @@ async function main() {
       image_url: CLAUDE_MANUAL_DEFAULT_IMAGE_URL,
       price: spec.priceCny,
       stock: spec.stock,
-      has_skus: false,
+      has_skus: true,
       delivery_type: "manual",
       status: "active",
       sort_order: spec.sortOrder,
       metadata: nextMeta,
     };
 
+    const existingProductSkus = existing?.id ? existingSkusByProductId.get(String(existing.id)) ?? [] : [];
+    const matchedSku =
+      existingProductSkus.find((sku) => String(sku.sku_code ?? "").trim().toLowerCase() === spec.slug) ?? null;
+    const conflictingSkus = existingProductSkus.filter(
+      (sku) => String(sku.sku_code ?? "").trim().toLowerCase() !== spec.slug
+    );
+    if (conflictingSkus.length > 0) {
+      throw new Error(
+        `安全拦截：商品 ${spec.slug} 已存在非预期 SKU 记录（${conflictingSkus
+          .map((s) => s.sku_code || s.id)
+          .join(", ")}），请人工核验后再执行。`
+      );
+    }
+
+    const baseSkuMeta =
+      matchedSku?.metadata && typeof matchedSku.metadata === "object" && !Array.isArray(matchedSku.metadata)
+        ? { ...matchedSku.metadata }
+        : {};
+    const nextSkuMeta = applyVersionedCostToMetadata(
+      {
+        ...baseSkuMeta,
+        service_kind: spec.serviceKind,
+        service_region: spec.region,
+        eta_label: spec.etaLabel,
+        manual_support_required: true,
+        slug: spec.slug,
+      },
+      spec.costCny,
+      {
+        effectiveMode: matchedSku ? "future_only" : "retroactive",
+        updatedBy: "ops:upsert-claude-manual-catalog-20261225",
+      }
+    );
+
+    const skuPayload = {
+      sku_code: spec.slug,
+      sku_title: spec.name,
+      combination_key: spec.slug,
+      price: spec.priceCny,
+      stock: spec.stock,
+      delivery_type: "manual",
+      status: "active",
+      sort_order: 0,
+      image_url: CLAUDE_MANUAL_DEFAULT_IMAGE_URL,
+      metadata: nextSkuMeta,
+    };
+
     return {
       action: existing ? "update" : "insert",
       existingId: existing?.id ?? null,
+      skuAction: matchedSku ? "update" : "insert",
+      existingSkuId: matchedSku?.id ?? null,
       spec,
       payload,
+      skuPayload,
     };
   });
 
@@ -191,13 +260,27 @@ async function main() {
         toUpsert: upsertPlan.map((item) => ({
           action: item.action,
           existingId: item.existingId,
+          skuAction: item.skuAction,
+          existingSkuId: item.existingSkuId,
           slug: item.spec.slug,
           name: item.spec.name,
           priceCny: item.spec.priceCny,
           costCny: item.spec.costCny,
           grossMarginCny: item.spec.priceCny - item.spec.costCny,
           stock: item.spec.stock,
+          hasSkus: item.payload.has_skus,
           deliveryType: item.payload.delivery_type,
+        })),
+        skuPlan: upsertPlan.map((item) => ({
+          skuAction: item.skuAction,
+          existingSkuId: item.existingSkuId,
+          skuCode: item.skuPayload.sku_code,
+          skuTitle: item.skuPayload.sku_title,
+          priceCny: item.skuPayload.price,
+          costCny: item.skuPayload.metadata?.cost_price_cny ?? null,
+          stock: item.skuPayload.stock,
+          deliveryType: item.skuPayload.delivery_type,
+          status: item.skuPayload.status,
         })),
       },
       null,
@@ -218,6 +301,7 @@ async function main() {
     projectRef: detectedRef,
     targetCategory,
     existingClaudeProducts: existingList,
+    existingClaudeProductSkus: existingSkus,
     retireIds: toRetire.map((r) => r.id),
     newSlugs: CLAUDE_MANUAL_PRODUCTS.map((p) => p.slug),
   };
@@ -241,27 +325,59 @@ async function main() {
     console.log(`已下架旧商品: ${row.slug} (${row.name}) -> inactive`);
   }
 
-  // 2. Idempotent upsert of the 5 new Claude manual verification products
+  // 2. Idempotent upsert of the 5 new Claude manual verification products and default active SKUs
   for (const item of upsertPlan) {
-    if (item.existingId) {
+    let productId = item.existingId;
+    if (productId) {
       const { error } = await supabase
         .from("products")
         .update(item.payload)
-        .eq("id", item.existingId);
+        .eq("id", productId);
       if (error) {
         throw new Error(`更新商品失败 (${item.spec.slug}): ${error.message}`);
       }
-      console.log(`已更新商品: ${item.spec.slug} (¥${item.spec.priceCny}, 成本 ¥${item.spec.costCny})`);
+      console.log(`已更新商品: ${item.spec.slug} (has_skus=true, ¥${item.spec.priceCny}, 成本 ¥${item.spec.costCny})`);
     } else {
-      const { error } = await supabase.from("products").insert(item.payload);
-      if (error) {
-        throw new Error(`新增商品失败 (${item.spec.slug}): ${error.message}`);
+      const { data: inserted, error } = await supabase
+        .from("products")
+        .insert(item.payload)
+        .select("id")
+        .single();
+      if (error || !inserted?.id) {
+        throw new Error(`新增商品失败 (${item.spec.slug}): ${error?.message ?? "未返回商品 ID"}`);
       }
-      console.log(`已新增商品: ${item.spec.slug} (¥${item.spec.priceCny}, 成本 ¥${item.spec.costCny})`);
+      productId = inserted.id;
+      console.log(`已新增商品: ${item.spec.slug} (has_skus=true, ¥${item.spec.priceCny}, 成本 ¥${item.spec.costCny})`);
+    }
+
+    if (item.existingSkuId) {
+      const { error: skuErr } = await supabase
+        .from("product_skus")
+        .update({
+          ...item.skuPayload,
+          product_id: productId,
+        })
+        .eq("id", item.existingSkuId)
+        .eq("product_id", productId);
+      if (skuErr) {
+        throw new Error(`更新默认 SKU 失败 (${item.spec.slug}): ${skuErr.message}`);
+      }
+      console.log(`已更新默认 SKU: ${item.spec.slug} (status=active, delivery=manual, ¥${item.spec.priceCny}, 成本 ¥${item.spec.costCny})`);
+    } else {
+      const { error: skuErr } = await supabase
+        .from("product_skus")
+        .insert({
+          ...item.skuPayload,
+          product_id: productId,
+        });
+      if (skuErr) {
+        throw new Error(`新增默认 SKU 失败 (${item.spec.slug}): ${skuErr.message}`);
+      }
+      console.log(`已新增默认 SKU: ${item.spec.slug} (status=active, delivery=manual, ¥${item.spec.priceCny}, 成本 ¥${item.spec.costCny})`);
     }
   }
 
-  console.log("APPLY 全部完成：0 DELETE，保留全部成品号与历史订单。");
+  console.log("APPLY 全部完成：5 款商品均已绑定默认 active SKU（has_skus=true），0 DELETE，保留全部成品号与历史订单。");
 }
 
 main().catch((err) => {

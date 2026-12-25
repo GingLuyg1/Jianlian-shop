@@ -20,10 +20,13 @@ import {
   deleteCategory,
   isCategoryEnabled,
   listCategoriesWithCounts,
+  listProducts,
   reorderCategories,
+  reorderProducts,
   setCategoryStatus,
   updateCategory,
   type AdminCategory,
+  type AdminProduct,
   type CategoryPayload,
 } from "@/lib/supabase/admin-catalog";
 import { cn } from "@/lib/utils";
@@ -104,6 +107,17 @@ function getErrorText(error: unknown, fallback = "操作失败，请稍后重试
   return (error as { message?: string } | null | undefined)?.message ?? fallback;
 }
 
+const PRODUCT_STATUS_LABELS: Record<string, { label: string; className: string }> = {
+  active: { label: "已上架", className: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+  sold_out: { label: "售罄", className: "border-amber-200 bg-amber-50 text-amber-700" },
+  inactive: { label: "已下架", className: "border-slate-200 bg-slate-100 text-slate-500" },
+  draft: { label: "草稿", className: "border-slate-200 bg-slate-50 text-slate-500" },
+};
+
+function getProductStatusBadge(status: string) {
+  return PRODUCT_STATUS_LABELS[status] ?? { label: status || "未知", className: "border-slate-200 bg-slate-50 text-slate-500" };
+}
+
 function getCategoryPath(categoryId: string | null, categoryMap: Map<string, AdminCategory>) {
   if (!categoryId) return "未设置";
   const category = categoryMap.get(categoryId);
@@ -140,10 +154,18 @@ function AdminCategoriesPageInner() {
   const [reorderingCategories, setReorderingCategories] = useState(false);
   const [draggedCategoryId, setDraggedCategoryId] = useState<string | null>(null);
   const [dragOverCategoryId, setDragOverCategoryId] = useState<string | null>(null);
+  const [categoryProducts, setCategoryProducts] = useState<AdminProduct[]>([]);
+  const [categoryProductTotal, setCategoryProductTotal] = useState(0);
+  const [loadingProducts, setLoadingProducts] = useState(false);
+  const [productsError, setProductsError] = useState("");
+  const [reorderingProducts, setReorderingProducts] = useState(false);
+  const [draggedProductId, setDraggedProductId] = useState<string | null>(null);
+  const [dragOverProductId, setDragOverProductId] = useState<string | null>(null);
   const [categoryForm, setCategoryForm] = useState<CategoryForm | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const selectedRootIdRef = useRef(selectedRootId);
   const selectedChildIdRef = useRef(selectedChildId);
+  const productLoadRequestIdRef = useRef(0);
   selectedRootIdRef.current = selectedRootId;
   selectedChildIdRef.current = selectedChildId;
   const setNotice = (message: string) => {
@@ -212,6 +234,97 @@ function AdminCategoriesPageInner() {
   useEffect(() => {
     void loadCategories();
   }, [loadCategories]);
+
+  const loadCategoryProducts = useCallback(async (categoryId: string) => {
+    const requestId = productLoadRequestIdRef.current + 1;
+    productLoadRequestIdRef.current = requestId;
+    if (!categoryId) {
+      setCategoryProducts([]);
+      setCategoryProductTotal(0);
+      setProductsError("");
+      setLoadingProducts(false);
+      return;
+    }
+    setLoadingProducts(true);
+    setProductsError("");
+    try {
+      const result = await listProducts({
+        categoryId,
+        status: "all",
+        sortBy: "sort_order",
+        page: 1,
+        pageSize: 100,
+        lite: true,
+      });
+      if (productLoadRequestIdRef.current !== requestId) return;
+      setCategoryProducts(result.products);
+      setCategoryProductTotal(result.count);
+    } catch (loadError) {
+      if (productLoadRequestIdRef.current !== requestId) return;
+      setCategoryProducts([]);
+      setCategoryProductTotal(0);
+      setProductsError(getErrorText(loadError, "分类商品列表读取失败，请稍后重试"));
+    } finally {
+      if (productLoadRequestIdRef.current === requestId) {
+        setLoadingProducts(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCategoryProducts(selectedCategory?.id ?? "");
+  }, [loadCategoryProducts, selectedCategory?.id]);
+
+  const canReorderProducts = Boolean(
+    selectedCategory &&
+      !loadingProducts &&
+      !productsError &&
+      !reorderingProducts &&
+      categoryProducts.length > 1 &&
+      categoryProductTotal <= 100 &&
+      categoryProductTotal === categoryProducts.length
+  );
+
+  async function moveProduct(sourceId: string, targetId: string) {
+    if (!selectedCategory || !canReorderProducts || sourceId === targetId) return;
+    const sourceIndex = categoryProducts.findIndex((product) => product.id === sourceId);
+    const targetIndex = categoryProducts.findIndex((product) => product.id === targetId);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+
+    const targetCategoryId = selectedCategory.id;
+    const requestId = productLoadRequestIdRef.current;
+    const next = [...categoryProducts];
+    const [moved] = next.splice(sourceIndex, 1);
+    next.splice(targetIndex, 0, moved);
+    const optimistic = next.map((product, index) => ({ ...product, sort_order: (index + 1) * 10 }));
+    const previous = categoryProducts;
+    setCategoryProducts(optimistic);
+    setReorderingProducts(true);
+    try {
+      const saved = await reorderProducts(targetCategoryId, optimistic);
+      if (productLoadRequestIdRef.current === requestId) {
+        setCategoryProducts(saved.length > 0 ? saved : optimistic);
+      }
+      toast.success("商品排序已保存");
+    } catch (reorderError) {
+      if (productLoadRequestIdRef.current === requestId) {
+        setCategoryProducts(previous);
+      }
+      toast.error(getErrorText(reorderError, "商品排序保存失败，已恢复原顺序"));
+    } finally {
+      setDraggedProductId(null);
+      setDragOverProductId(null);
+      setReorderingProducts(false);
+    }
+  }
+
+  function moveProductByButton(productId: string, direction: -1 | 1) {
+    if (!canReorderProducts) return;
+    const index = categoryProducts.findIndex((product) => product.id === productId);
+    const target = categoryProducts[index + direction];
+    if (index < 0 || !target) return;
+    void moveProduct(productId, target.id);
+  }
 
   function updateUrl(rootId: string, childId = "") {
     if (typeof window === "undefined") return;
@@ -544,8 +657,16 @@ function AdminCategoriesPageInner() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => void loadCategories()} disabled={loadingCategories}>
-                  <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", loadingCategories && "animate-spin")} />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    void loadCategories();
+                    if (selectedCategory?.id) void loadCategoryProducts(selectedCategory.id);
+                  }}
+                  disabled={loadingCategories || loadingProducts}
+                >
+                  <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", (loadingCategories || loadingProducts) && "animate-spin")} />
                   刷新
                 </Button>
                 {selectedCategory ? (
@@ -592,8 +713,151 @@ function AdminCategoriesPageInner() {
                     </div>
                   </div>
                 ) : null}
-                <div className="rounded-lg border border-amber-200/80 bg-amber-50/60 p-3 text-xs text-amber-800">
-                  本页专注于一/二级分类树、排序与启停维护；商品编辑、SKU 与供应商绑定已统一收口至「商品列表」，避免重复编辑器产生配置漂移。
+                <div className="rounded-lg border border-slate-200/90 bg-white">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-slate-900">分类下商品排序</span>
+                        <Badge variant="outline" className="border-slate-200 bg-white text-[11px] font-medium text-slate-600">
+                          {categoryProductTotal || categoryProducts.length} 个
+                        </Badge>
+                        {reorderingProducts ? (
+                          <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                            保存中…
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        拖拽或点 ↑ ↓ 调整顺序，自动保存至前台；商品编辑与 SKU 管理请前往商品列表。
+                      </p>
+                    </div>
+                  </div>
+
+                  {productsError ? (
+                    <div className="p-3.5">
+                      <AdminErrorState
+                        description={productsError}
+                        onRetry={() => void loadCategoryProducts(selectedCategory.id)}
+                      />
+                    </div>
+                  ) : loadingProducts ? (
+                    <div className="p-3.5">
+                      <AdminTableSkeleton rows={4} />
+                    </div>
+                  ) : categoryProducts.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-slate-500">
+                      当前分类下暂无直接归属商品，请点击左侧二级分类调整商品排序。
+                    </div>
+                  ) : (
+                    <>
+                      {categoryProductTotal > 100 || categoryProductTotal !== categoryProducts.length ? (
+                        <div className="border-b border-amber-200/80 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-800">
+                          {categoryProductTotal > 100
+                            ? `当前分类共 ${categoryProductTotal} 个商品（超过单次排序上限 100 个），已禁用拖拽排序以防止顺序错乱。`
+                            : `当前仅加载了 ${categoryProducts.length} / ${categoryProductTotal} 个商品，已暂停排序以防止遗漏商品。`}
+                        </div>
+                      ) : null}
+                      <div className="divide-y divide-slate-100">
+                        {categoryProducts.map((product, index) => {
+                          const statusBadge = getProductStatusBadge(product.status);
+                          const isDragging = draggedProductId === product.id;
+                          const isDragOver = dragOverProductId === product.id && draggedProductId !== product.id;
+                          return (
+                            <div
+                              key={product.id}
+                              draggable={canReorderProducts}
+                              onDragStart={() => setDraggedProductId(product.id)}
+                              onDragEnter={() => {
+                                if (canReorderProducts) setDragOverProductId(product.id);
+                              }}
+                              onDragOver={(event) => {
+                                if (canReorderProducts) event.preventDefault();
+                              }}
+                              onDragLeave={() =>
+                                setDragOverProductId((current) => (current === product.id ? null : current))
+                              }
+                              onDragEnd={() => {
+                                setDraggedProductId(null);
+                                setDragOverProductId(null);
+                              }}
+                              onDrop={(event) => {
+                                event.preventDefault();
+                                setDragOverProductId(null);
+                                if (draggedProductId) void moveProduct(draggedProductId, product.id);
+                              }}
+                              className={cn(
+                                "flex items-center gap-2.5 px-3 py-2 text-sm transition-colors",
+                                canReorderProducts && "cursor-grab active:cursor-grabbing hover:bg-slate-50/80",
+                                isDragging && "bg-slate-50 opacity-50",
+                                isDragOver && "bg-blue-50/70 ring-1 ring-inset ring-blue-300"
+                              )}
+                            >
+                              <GripVertical
+                                className={cn(
+                                  "h-4 w-4 shrink-0",
+                                  canReorderProducts ? "text-slate-400" : "text-slate-200"
+                                )}
+                              />
+                              <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded bg-slate-100 px-1 text-[11px] font-semibold tabular-nums text-slate-600">
+                                {index + 1}
+                              </span>
+                              <div className="h-8 w-8 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-50">
+                                {product.image_url ? (
+                                  <img
+                                    src={product.image_url}
+                                    alt={product.name}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-full w-full items-center justify-center text-xs font-semibold text-slate-400">
+                                    {product.name.slice(0, 1)}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[13px] font-medium text-slate-900" title={product.name}>
+                                  {product.name}
+                                </div>
+                                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                                  <Badge variant="outline" className={cn("h-4 px-1.5 py-0 text-[10px] font-medium", statusBadge.className)}>
+                                    {statusBadge.label}
+                                  </Badge>
+                                  <span className="tabular-nums">排序 {product.sort_order ?? 0}</span>
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="icon"
+                                  className="h-7 w-7"
+                                  aria-label={`上移 ${product.name}`}
+                                  title="上移"
+                                  disabled={!canReorderProducts || index === 0}
+                                  onClick={() => moveProductByButton(product.id, -1)}
+                                >
+                                  <ArrowUp className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="icon"
+                                  className="h-7 w-7"
+                                  aria-label={`下移 ${product.name}`}
+                                  title="下移"
+                                  disabled={!canReorderProducts || index === categoryProducts.length - 1}
+                                  onClick={() => moveProductByButton(product.id, 1)}
+                                >
+                                  <ArrowDown className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             ) : (

@@ -135,7 +135,7 @@ test("CheckoutPurchasePanel and order-success-guide wire tailored manual guidanc
   assert.match(krKycGuide.manualScript, /尚未提前选择国家/);
 });
 
-test("Ops upsert script enforces fail-closed project confirmation, 0600 backup, and never deletes products", () => {
+test("Ops upsert script enforces fail-closed project confirmation, 0600 backup, default active SKU binding, and never deletes products", () => {
   const script = read("scripts/ops/upsert-claude-manual-catalog-20261225.mjs");
   assert.match(script, /const PRODUCTION_PROJECT_REF = "qvbovrvybirscaurwuov";/);
   assert.match(script, /--confirm-project=/);
@@ -144,5 +144,10 @@ test("Ops upsert script enforces fail-closed project confirmation, 0600 backup, 
   assert.match(script, /applyVersionedCostToMetadata/);
   assert.match(script, /SUPABASE_SECRET_KEY/);
   assert.match(script, /slug\.ilike\.%claude%,name\.ilike\.%claude%/);
+  assert.match(script, /has_skus:\s*true/);
+  assert.doesNotMatch(script, /has_skus:\s*false/);
+  assert.match(script, /\.from\("product_skus"\)/);
+  assert.match(script, /existingClaudeProductSkus/);
+  assert.match(script, /非预期 SKU 记录/);
   assert.doesNotMatch(script, /\.delete\(/);
 });
