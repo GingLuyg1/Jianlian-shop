@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useLocalizedStorefrontHref } from "@/hooks/use-localized-href";
 import {
   ArrowRight,
   BookOpen,
@@ -37,6 +38,7 @@ interface OneNzProductDetailsProps {
 }
 
 export default function OneNzProductDetails({ product }: OneNzProductDetailsProps) {
+  const lh = useLocalizedStorefrontHref();
   const supportedPills = [
     { name: "ChatGPT / OpenAI", cat: "AI 顶流", color: "bg-emerald-50 text-emerald-800 border-emerald-200" },
     { name: "Claude (Anthropic)", cat: "高风控秒过", color: "bg-emerald-50 text-emerald-800 border-emerald-200" },
@@ -258,7 +260,7 @@ export default function OneNzProductDetails({ product }: OneNzProductDetailsProp
           </p>
         </div>
         <Link
-          href="/tutorials?topic=one-nz&guide=usage"
+          href={lh("/tutorials?topic=one-nz&guide=usage")}
           className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-3 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-950/40 transition hover:from-emerald-400 hover:to-teal-400 active:scale-95 sm:text-sm"
         >
           <span>进入 One NZ 完整使用教程</span>

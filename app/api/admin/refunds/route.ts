@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
+import { resolveAdminDateRangeBounds } from "@/lib/admin/date-range";
 import { pickPreferredEmail } from "@/lib/admin/guest-email";
 import { boundedListInteger } from "@/lib/admin/list-pagination.mjs";
 import {
@@ -148,18 +149,22 @@ async function loadProfilesById(supabase: SupabaseClient, rows: Row[]) {
  * 1000-row default cap. Returns `{ ok: false }` on any query error so the caller never silently zeroes cards.
  */
 async function loadAllRefundSummaryRows(
-  supabase: SupabaseClient
+  supabase: SupabaseClient,
+  options?: { startIso?: string; endIso?: string }
 ): Promise<{ ok: true; rows: Row[] } | { ok: false }> {
   const allRows: Row[] = [];
   for (let pageIdx = 0; pageIdx < CURSOR_MAX_PAGES; pageIdx += 1) {
     const batchFrom = pageIdx * CURSOR_BATCH_SIZE;
     const batchTo = batchFrom + CURSOR_BATCH_SIZE - 1;
-    const { data, error } = await supabase
+    let query = supabase
       .from("refund_requests")
       .select("id,status,refund_method,provider_status,reason_code,approved_amount,requested_amount,orders(payment_method)")
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .range(batchFrom, batchTo);
+    if (options?.startIso) query = query.gte("created_at", options.startIso);
+    if (options?.endIso) query = query.lte("created_at", options.endIso);
+    const { data, error } = await query;
     if (error) {
       console.error("[Admin Refunds] summary cursor page failed", { pageIdx, message: error.message });
       return { ok: false };
@@ -253,8 +258,9 @@ export async function GET(request: Request) {
   const q = searchParams.get("q")?.trim();
   const channel = searchParams.get("channel")?.trim();
   const delivered = searchParams.get("delivered")?.trim();
-  const start = searchParams.get("start")?.trim();
-  const end = searchParams.get("end")?.trim();
+  const startRaw = searchParams.get("start")?.trim() || searchParams.get("startDate")?.trim();
+  const endRaw = searchParams.get("end")?.trim() || searchParams.get("endDate")?.trim();
+  const { startIso: start, endIso: end } = resolveAdminDateRangeBounds(startRaw, endRaw);
   const page = boundedListInteger(searchParams.get("page"), 1, 1, 100000);
   const pageSize = boundedListInteger(searchParams.get("pageSize"), 20, 1, 100);
   const from = (page - 1) * pageSize;
@@ -263,7 +269,7 @@ export async function GET(request: Request) {
   try {
     const [matchingRefundIds, summaryResult] = await Promise.all([
       q ? findRefundIdsForSearch(supabase, q) : Promise.resolve(null),
-      loadAllRefundSummaryRows(supabase),
+      loadAllRefundSummaryRows(supabase, { startIso: start, endIso: end }),
     ]);
     const summary = summaryResult.ok ? summarizeRefundLedgerStats(summaryResult.rows) : null;
     const summaryUnavailable = !summaryResult.ok;

@@ -18,6 +18,7 @@ import AdminBep20UnderpaymentPanel from "@/components/admin/payments/AdminBep20U
 import AdminPaymentCallbackPanel from "@/components/admin/payments/AdminPaymentCallbackPanel";
 import AdminReconciliationPanel from "@/components/admin/payments/AdminReconciliationPanel";
 import { AdminConfirmDialog } from "@/components/admin/v2/AdminConfirmDialog";
+import AdminDateRangePicker from "@/components/admin/v2/AdminDateRangePicker";
 import { AdminDetailDrawer } from "@/components/admin/v2/AdminDetail";
 import { AdminInfoGrid, AdminInfoItem } from "@/components/admin/v2/AdminInfoGrid";
 import {
@@ -430,8 +431,15 @@ export default function AdminPaymentRecordsPage({ mode }: Props) {
           </>}
           advanced={<>
             {!isRechargePage ? <select aria-label="业务类型" value={businessType} onChange={(event) => { setBusinessType(event.target.value); setPage(1); }} className={cn(adminListControlClass, "px-3")}><option value="all">全部业务</option><option value="order">商品订单</option><option value="recharge">账户充值</option></select> : null}
-            <Input aria-label="开始日期" type="date" value={startDate} onChange={(event) => { setStartDate(event.target.value); setPage(1); }} className={adminListControlClass} />
-            <Input aria-label="结束日期" type="date" value={endDate} onChange={(event) => { setEndDate(event.target.value); setPage(1); }} className={adminListControlClass} />
+            <AdminDateRangePicker
+              startDate={startDate}
+              endDate={endDate}
+              onChange={(next) => {
+                setStartDate(next.startDate);
+                setEndDate(next.endDate);
+                setPage(1);
+              }}
+            />
             <select aria-label="排序" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }} className={cn(adminListControlClass, "px-3")}><option value="created_desc">最新创建</option><option value="created_asc">最早创建</option><option value="amount_desc">金额从高到低</option><option value="amount_asc">金额从低到高</option></select>
             <Button variant="outline" size="sm" className="h-11 sm:h-9" onClick={resetFilters}>重置</Button>
           </>}

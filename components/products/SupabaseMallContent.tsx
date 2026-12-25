@@ -1178,15 +1178,13 @@ function SupabaseMallContentInner({
           activeCategory={resolvedCategory}
           fallbackHeading={fallbackTitle}
           headingOverride={
-            defaultHeadingOverride &&
-            (!routeCategoryKey ||
-              (productCategory === "sim-cards" && /sim\s*卡服务/i.test(resolvedCategory?.name ?? "")))
-              ? defaultHeadingOverride
-              : filteredHeadingOverride &&
-                  routeCategoryKey &&
-                  initialQueryParamValue &&
-                  normalizeText(routeCategoryKey) === normalizeText(initialQueryParamValue)
-                ? filteredHeadingOverride
+            filteredHeadingOverride &&
+            routeCategoryKey &&
+            initialQueryParamValue &&
+            normalizeText(routeCategoryKey) === normalizeText(initialQueryParamValue)
+              ? filteredHeadingOverride
+              : !resolvedCategory?.name && defaultHeadingOverride
+                ? defaultHeadingOverride
                 : undefined
           }
           introText={
@@ -2282,10 +2280,7 @@ function ProductPanel({
             >
               {currentProducts.map((product, index) => (
                 <div key={`${loadedProductKey || activeCategory?.id || "list"}-${product.id}`} data-analytics-product={product.id} data-wheel-item={product.id} className="catalog-wheel-item">
-                  <div
-                    className={!isMobile && index < 14 ? "catalog-enter-item" : undefined}
-                    style={!isMobile && index < 14 ? { animationDelay: `${Math.min(index * 24, 196)}ms` } : undefined}
-                  >
+                  <div>
                     <ProductRowCompact
                       product={product}
                       category={activeCategory}

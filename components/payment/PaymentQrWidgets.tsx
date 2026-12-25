@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useLocalizedStorefrontHref } from "@/hooks/use-localized-href";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -116,6 +117,7 @@ export function LiuhaoyiRechargePaymentPanel({
   externalSucceeded?: boolean;
   externalExpired?: boolean;
 }) {
+  const lh = useLocalizedStorefrontHref();
   const [session, setSession] = useState<PaymentSession | null>(null);
   const [sessionStatus, setSessionStatus] = useState("");
   const [error, setError] = useState("");
@@ -408,7 +410,7 @@ export function LiuhaoyiRechargePaymentPanel({
                 </Button>
               ) : null}
               <Button variant="outline" size="sm" className="h-8 rounded-xl border-white/80 bg-white/75 px-3 text-xs backdrop-blur-sm hover:bg-white" asChild>
-                <Link href="/products/account-recharge">
+                <Link href={lh("/products/account-recharge")}>
                   <ArrowLeft className="mr-1 h-3.5 w-3.5" />
                   返回
                 </Link>
@@ -417,7 +419,7 @@ export function LiuhaoyiRechargePaymentPanel({
           </div>
 
           {/* 移动端方案 B 居中金额焦点头 */}
-          <div className="flex flex-col items-center text-center lg:hidden">
+          <div data-no-currency-convert="true" className="flex flex-col items-center text-center lg:hidden">
             <span className="text-xs text-slate-500">{`预计扫码实付（充值入账 ¥${principalText}）`}</span>
             <div className="mt-1 text-3xl font-black tracking-tight tabular-nums text-slate-900">
               {`¥${estimatedCustomerTotal}`}
@@ -482,7 +484,7 @@ export function LiuhaoyiRechargePaymentPanel({
         <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/82 via-[#fceddc]/72 to-[#f6e3cc]/68 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
           <div className="space-y-4">
             {/* 桌面端方案 C 突出本金与预计实付 */}
-            <div className="hidden lg:block">
+            <div data-no-currency-convert="true" className="hidden lg:block">
               <div className="text-[11px] font-bold tracking-wider text-[#9a3412]">充值凭证摘要</div>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-3xl font-black tracking-tight tabular-nums text-slate-900">
@@ -510,7 +512,7 @@ export function LiuhaoyiRechargePaymentPanel({
             ) : null}
 
             {/* 统一单号与状态明细磨砂卡片 */}
-            <div className="space-y-3 rounded-2xl border border-white/85 bg-white/65 p-4 text-xs shadow-xs backdrop-blur-md sm:text-sm">
+            <div data-no-currency-convert="true" className="space-y-3 rounded-2xl border border-white/85 bg-white/65 p-4 text-xs shadow-xs backdrop-blur-md sm:text-sm">
               <Info label="充值单号" value={recharge.rechargeNo} copyable onCopy={handleCopyNo} />
               <Info label="支付渠道" value={visual.label} />
               <Info label="申请入账" value={`¥${principalText} CNY`} />
@@ -558,7 +560,7 @@ export function LiuhaoyiRechargePaymentPanel({
             {/* 移动端方案 B 底部双操作按钮 */}
             <div className="flex flex-wrap items-center gap-2 pt-1 lg:hidden">
               <Button variant="outline" size="sm" className="flex-1 rounded-xl border-white/85 bg-white/80 text-xs" asChild>
-                <Link href="/products/account-recharge">返回账户充值</Link>
+                <Link href={lh("/products/account-recharge")}>返回账户充值</Link>
               </Button>
               {!completed && !expired ? (
                 <Button

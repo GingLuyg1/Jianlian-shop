@@ -718,7 +718,7 @@ export default function AccountRechargeContent() {
           </span>
         </label>
         {isFiatOnlineChannel && paymentLimitProfile ? (
-          <span className="rounded-full border border-[#ead8c8] bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-[#7A685B]">
+          <span data-no-currency-convert="true" className="rounded-full border border-[#ead8c8] bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-[#7A685B]">
             {paymentLimitProfile.blockFiatRecharge
               ? "当前账号暂不支持法币在线充值"
               : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveSingleLimitCny}（不含手续费）`}
@@ -731,7 +731,7 @@ export default function AccountRechargeContent() {
       </div>
 
       {/* 快捷充值面额胶囊 */}
-      <div className="flex flex-wrap items-center gap-2" aria-label="快捷充值金额">
+      <div data-no-currency-convert="true" className="flex flex-wrap items-center gap-2" aria-label="快捷充值金额">
         {QUICK_RECHARGE_AMOUNTS.map((preset) => {
           const active = Number(amountText) === preset && amountText.trim() !== "";
           const exceedsFiatCap = isFiatOnlineChannel && preset > effectiveSingleLimitCny;
@@ -807,7 +807,7 @@ export default function AccountRechargeContent() {
       </div>
 
       {(isUsdtCnyRecharge ? minimumComparison !== null : legacyChannelAmount > 0) && !reachesMin ? (
-        <p className="text-xs font-medium text-red-600">
+        <p data-no-currency-convert="true" className="text-xs font-medium text-red-600">
           {isUsdtCnyRecharge ? `当前渠道最低充值金额需折合不少于 ${selectedChannel?.minimumAmount ?? 1} USDT。` : <>当前方式最低充值金额为 {selectedChannel ? formatPaymentAmount(selectedChannel.minimumAmount, selectedChannel.currency) : "—"}。</>}
         </p>
       ) : null}
@@ -831,7 +831,7 @@ export default function AccountRechargeContent() {
             setAmountLimitDialogOpen(true);
           }}
         >
-          <span className="block font-medium">{`当前单笔充值金额上限为 ¥${effectiveSingleLimitCny}（不含手续费）`}</span>
+          <span data-no-currency-convert="true" className="block font-medium">{`当前单笔充值金额上限为 ¥${effectiveSingleLimitCny}（不含手续费）`}</span>
           <span className="block">请拆笔充值、联系客服提额或切换 USDT 渠道</span>
         </button>
       ) : null}
@@ -851,6 +851,7 @@ export default function AccountRechargeContent() {
   const inlineSummaryBarNode = (
     <div
       data-testid="recharge-summary"
+      data-no-currency-convert={isFiatOnlineChannel ? "true" : undefined}
       className="flex flex-col gap-4 rounded-2xl border border-[#ead8c8] bg-[#FAF6F0]/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] xl:flex-row xl:items-center xl:justify-between"
     >
       <div className="grid min-w-0 flex-1 grid-cols-3 divide-x divide-[#e5d2c0]/80 text-xs text-[#7A685B]">

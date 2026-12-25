@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { isSyntheticGuestEmail, resolveGuestContactEmailsByUserIds, sanitizeAdminEmail } from "@/lib/admin/guest-email";
+import { resolveAdminDateRangeBounds } from "@/lib/admin/date-range";
 import { normalizeRiskError, number, requireRiskAdmin, text } from "@/lib/risk/admin-risk";
 import { sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -29,8 +30,10 @@ export async function GET(request: Request) {
     const rule = searchParams.get("rule")?.trim() ?? "";
     const rawSearch = (searchParams.get("search") ?? "").trim().slice(0, 120);
     const search = sanitizeSearch(rawSearch);
-    const startAt = validDate(searchParams.get("startAt"));
-    const endAt = validDate(searchParams.get("endAt"));
+    const { startIso: startAt, endIso: endAt } = resolveAdminDateRangeBounds(
+      searchParams.get("startAt"),
+      searchParams.get("endAt")
+    );
     const requestedSort = searchParams.get("sort")?.trim() ?? "newest";
     const sort = SORTS.has(requestedSort) ? requestedSort : "newest";
 
@@ -182,12 +185,6 @@ function clampInteger(value: string | null, fallback: number, min: number, max: 
 
 function sanitizeSearch(value: string | null) {
   return (value ?? "").trim().replace(/[^a-zA-Z0-9_\-]/g, "").slice(0, 80);
-}
-
-function validDate(value: string | null) {
-  if (!value) return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
 function normalizeRiskEvent(row: Record<string, unknown>, profileMap: Map<string, ProfileLookup>) {

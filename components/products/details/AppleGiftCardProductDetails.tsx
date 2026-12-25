@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useLocalizedStorefrontHref } from "@/hooks/use-localized-href";
 import {
   AlertTriangle,
   ArrowRight,
@@ -488,6 +489,7 @@ export default function AppleGiftCardProductDetails({
   product: AppleGiftCardDetailProduct;
   skus?: AppleGiftCardDetailSku[];
 }) {
+  const lh = useLocalizedStorefrontHref();
   const [deviceTab, setDeviceTab] = useState<"ios" | "mac">("ios");
   const region = resolveRegionProfile(product);
   const denominationText = extractDenominationRange(product, skus);
@@ -901,7 +903,7 @@ export default function AppleGiftCardProductDetails({
                 {`还没有 ${region.regionLabel} Apple ID？站内提供多国全新/老号独享账号`}
               </span>
               <Link
-                href="/products/digital-accounts"
+                href={lh("/products/digital-accounts")}
                 className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700 hover:underline"
               >
                 去选购同区 Apple ID
@@ -1022,7 +1024,7 @@ export default function AppleGiftCardProductDetails({
             配套使用与防风控教程
           </h3>
           <Link
-            href="/tutorials?topic=apple-id&guide=giftcard-purchase-failed"
+            href={lh("/tutorials?topic=apple-id&guide=giftcard-purchase-failed")}
             className="inline-flex items-center gap-1 text-xs font-semibold text-orange-700 hover:underline"
           >
             查看全部 Apple 教程
@@ -1031,7 +1033,7 @@ export default function AppleGiftCardProductDetails({
         </div>
         <div className="mt-3.5 grid gap-3 sm:grid-cols-3">
           <Link
-            href="/tutorials?topic=apple-id&guide=giftcard-purchase-failed"
+            href={lh("/tutorials?topic=apple-id&guide=giftcard-purchase-failed")}
             className="group flex flex-col justify-between rounded-xl border border-orange-200/75 bg-white/95 p-3.5 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
           >
             <div>
@@ -1048,7 +1050,7 @@ export default function AppleGiftCardProductDetails({
             </span>
           </Link>
           <Link
-            href="/tutorials?topic=apple-id&guide=usage"
+            href={lh("/tutorials?topic=apple-id&guide=usage")}
             className="group flex flex-col justify-between rounded-xl border border-orange-200/75 bg-white/95 p-3.5 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
           >
             <div>
@@ -1065,7 +1067,7 @@ export default function AppleGiftCardProductDetails({
             </span>
           </Link>
           <Link
-            href="/tutorials?topic=apple-id&guide=verify-failed"
+            href={lh("/tutorials?topic=apple-id&guide=verify-failed")}
             className="group flex flex-col justify-between rounded-xl border border-orange-200/75 bg-white/95 p-3.5 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
           >
             <div>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
+import { resolveAdminDateRangeBounds } from "@/lib/admin/date-range";
 import { getPromotionSettings } from "@/lib/settings/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -54,6 +55,9 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const statusFilter = String(url.searchParams.get("status") ?? "all").trim();
   const clawbackOnly = url.searchParams.get("clawback") === "pending_review";
+  const startRaw = url.searchParams.get("startDate")?.trim() || url.searchParams.get("start")?.trim();
+  const endRaw = url.searchParams.get("endDate")?.trim() || url.searchParams.get("end")?.trim();
+  const { startIso, endIso } = resolveAdminDateRangeBounds(startRaw, endRaw);
   const page = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
   const pageSize = Math.min(100, Math.max(10, Number.parseInt(url.searchParams.get("pageSize") ?? "30", 10) || 30));
   const from = (page - 1) * pageSize;
@@ -83,6 +87,32 @@ export async function GET(request: Request) {
     if (clawbackOnly) {
       commissionsQuery = commissionsQuery.eq("clawback_status", "pending_review");
     }
+    if (startIso) commissionsQuery = commissionsQuery.gte("created_at", startIso);
+    if (endIso) commissionsQuery = commissionsQuery.lte("created_at", endIso);
+
+    let allStatsQuery = service
+      .from("referral_commissions")
+      .select("status,commission_amount,clawback_status,clawback_amount,clawback_settled_amount")
+      .limit(5000);
+    if (startIso) allStatsQuery = allStatsQuery.gte("created_at", startIso);
+    if (endIso) allStatsQuery = allStatsQuery.lte("created_at", endIso);
+
+    let pendingClawbacksQuery = service
+      .from("referral_commissions")
+      .select("*")
+      .eq("clawback_status", "pending_review")
+      .order("updated_at", { ascending: false })
+      .limit(100);
+    if (startIso) pendingClawbacksQuery = pendingClawbacksQuery.gte("created_at", startIso);
+    if (endIso) pendingClawbacksQuery = pendingClawbacksQuery.lte("created_at", endIso);
+
+    let referralsQuery = service
+      .from("referrals")
+      .select("id,referrer_id,referred_user_id,referral_code,risk_flag,risk_reason,commission_eligible,referrer_ip,referred_ip,created_at,risk_checked_at")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (startIso) referralsQuery = referralsQuery.gte("created_at", startIso);
+    if (endIso) referralsQuery = referralsQuery.lte("created_at", endIso);
 
     const [
       commissionsRes,
@@ -91,21 +121,9 @@ export async function GET(request: Request) {
       referralsRes,
     ] = await Promise.all([
       commissionsQuery,
-      service
-        .from("referral_commissions")
-        .select("status,commission_amount,clawback_status,clawback_amount,clawback_settled_amount")
-        .limit(5000),
-      service
-        .from("referral_commissions")
-        .select("*")
-        .eq("clawback_status", "pending_review")
-        .order("updated_at", { ascending: false })
-        .limit(100),
-      service
-        .from("referrals")
-        .select("id,referrer_id,referred_user_id,referral_code,risk_flag,risk_reason,commission_eligible,referrer_ip,referred_ip,created_at,risk_checked_at")
-        .order("created_at", { ascending: false })
-        .limit(100),
+      allStatsQuery,
+      pendingClawbacksQuery,
+      referralsQuery,
     ]);
 
     if (commissionsRes.error || allStatsRes.error || pendingClawbacksRes.error || referralsRes.error) {

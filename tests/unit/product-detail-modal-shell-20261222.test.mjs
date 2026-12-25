@@ -201,7 +201,8 @@ test("[Modal-SEO 4] Strict single <h1> across live page, SSR fallback, and speci
   // Core checkout & payment invariants untouched
   assert.match(detailPage, /initialSkus:\s*initialSeo\.skus/);
   assert.match(checkoutHook, /const \[confirmed,\s*setConfirmed\] = useState\(false\);/);
-  assert.match(purchasePanel, /data-testid="checkout-fee-breakdown"/);
+  assert.doesNotMatch(purchasePanel, /data-testid="checkout-fee-breakdown"/);
+  assert.match(purchasePanel, /\{submitAmountLabel\}/);
   assert.match(purchasePanel, /TurnstileWidget/);
 });
 

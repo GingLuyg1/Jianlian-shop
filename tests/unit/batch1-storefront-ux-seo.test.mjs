@@ -73,7 +73,8 @@ test("checkout fieldErrors highlight, Muse focus selector, mergeSkuMetadata and 
   assert.match(panelSrc, /data-testid="checkout-error-muse-code"/);
   assert.match(panelSrc, /data-testid="checkout-error-agreement"/);
   assert.match(panelSrc, /data-no-currency-convert="true"/);
-  assert.match(panelSrc, /分步精确到分/);
+  assert.doesNotMatch(panelSrc, /data-testid="checkout-fee-breakdown"/);
+  assert.match(panelSrc, /checkoutFeeSummary/);
   assert.match(panelSrc, /登录正式账号后可按消费记录逐步提升额度/);
 });
 

@@ -12,6 +12,7 @@ import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import AdminOrderDetailDrawer from "@/components/admin/orders/AdminOrderDetailDrawer";
+import AdminDateRangePicker from "@/components/admin/v2/AdminDateRangePicker";
 import {
   AdminFilterBar,
   AdminListPagination,
@@ -97,6 +98,8 @@ export default function AdminOrdersPage() {
   const [hasAddonsFilter, setHasAddonsFilter] = useState(searchParams.get("hasAddons") ?? ALL_VALUE);
   const [hasCouponFilter, setHasCouponFilter] = useState(searchParams.get("hasCoupon") ?? ALL_VALUE);
   const [attention, setAttention] = useState(initialAttention);
+  const [startDate, setStartDate] = useState(searchParams.get("startDate") ?? "");
+  const [endDate, setEndDate] = useState(searchParams.get("endDate") ?? "");
   const [sort, setSort] = useState(searchParams.get("sort") ?? "created_at_desc");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -129,6 +132,8 @@ export default function AdminOrdersPage() {
     setHasAddonsFilter(nextAddons);
     setHasCouponFilter(nextCoupon);
     setAttention(nextAtt);
+    setStartDate(searchParams.get("startDate") ?? "");
+    setEndDate(searchParams.get("endDate") ?? "");
     setPage(1);
   }, [searchParams]);
 
@@ -144,7 +149,9 @@ export default function AdminOrdersPage() {
     deliveryType !== ALL_VALUE ||
     hasAddonsFilter !== ALL_VALUE ||
     hasCouponFilter !== ALL_VALUE ||
-    attention !== ALL_VALUE
+    attention !== ALL_VALUE ||
+    startDate ||
+    endDate
   );
 
   const loadOrders = useCallback(async () => {
@@ -167,6 +174,8 @@ export default function AdminOrdersPage() {
       if (hasAddonsFilter !== ALL_VALUE) params.set("hasAddons", hasAddonsFilter);
       if (hasCouponFilter !== ALL_VALUE) params.set("hasCoupon", hasCouponFilter);
       if (attention !== ALL_VALUE) params.set("attention", attention);
+      if (startDate) params.set("startDate", startDate);
+      if (endDate) params.set("endDate", endDate);
 
       const [sortField, sortDirection] = sort === "amount_desc"
         ? ["total_amount", "desc"]
@@ -190,7 +199,7 @@ export default function AdminOrdersPage() {
     } finally {
       if (seq === ordersReqSeqRef.current && !controller.signal.aborted) setLoading(false);
     }
-  }, [attention, debouncedSearch, deliveryType, hasAddonsFilter, hasCouponFilter, page, pageSize, paymentStatus, sort, status]);
+  }, [attention, debouncedSearch, deliveryType, endDate, hasAddonsFilter, hasCouponFilter, page, pageSize, paymentStatus, sort, startDate, status]);
 
   useEffect(() => {
     void loadOrders();
@@ -209,6 +218,8 @@ export default function AdminOrdersPage() {
     setHasAddonsFilter(ALL_VALUE);
     setHasCouponFilter(ALL_VALUE);
     setAttention(ALL_VALUE);
+    setStartDate("");
+    setEndDate("");
     setSort("created_at_desc");
     setPage(1);
   }
@@ -357,6 +368,15 @@ export default function AdminOrdersPage() {
                 <option value="amount_desc">金额从高到低</option>
                 <option value="amount_asc">金额从低到高</option>
               </NativeSelect>
+              <AdminDateRangePicker
+                startDate={startDate}
+                endDate={endDate}
+                onChange={(next) => {
+                  setStartDate(next.startDate);
+                  setEndDate(next.endDate);
+                  setPage(1);
+                }}
+              />
               <Button variant="ghost" size="sm" className="h-9 whitespace-nowrap px-2.5 text-xs" onClick={resetFilters}>重置</Button>
             </>}
           />

@@ -4,7 +4,7 @@ import { businessTypeLabel, directionLabel, statusLabel, detailLabel } from '@/l
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Copy, CreditCard, RefreshCw, RotateCcw, Save, ScrollText, ShieldAlert, ShieldCheck, ShoppingBag, WalletCards } from "lucide-react";
+import { Copy, CreditCard, GitMerge, RefreshCw, RotateCcw, Save, ScrollText, ShieldAlert, ShieldCheck, ShoppingBag, WalletCards } from "lucide-react";
 import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -12,6 +12,7 @@ import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import AdminUserGovernanceCard from "@/components/admin/users/AdminUserGovernanceCard";
+import { AdminConfirmDialog } from "@/components/admin/v2/AdminConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminDetailBackLink, AdminRelatedLink, AdminTimeline } from "@/components/admin/v2/AdminDetail";
@@ -81,6 +82,9 @@ type UserDetail = {
     lastLoginAt: string | null;
   };
   paymentTrustProfile?: PaymentTrustProfile | null;
+  mergedUserIds?: string[];
+  unmergedGuestBalance?: number;
+  unmergedGuests?: Array<{ id: string; balance: number }>;
   summary: {
     balance: number;
     totalRecharge: number;
@@ -132,6 +136,9 @@ export default function AdminUserDetailPage() {
   const [customSingleLimitText, setCustomSingleLimitText] = useState("");
   const [riskPolicyNote, setRiskPolicyNote] = useState("");
   const [savingRiskPolicy, setSavingRiskPolicy] = useState(false);
+  const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
+  const [mergingGuests, setMergingGuests] = useState(false);
+  const [lastMergeSummary, setLastMergeSummary] = useState<string | null>(null);
 
   const syncRiskPolicyForm = useCallback((trust: PaymentTrustProfile | null | undefined) => {
     const ov = trust?.override;
@@ -225,6 +232,55 @@ export default function AdminUserDetailPage() {
     }
   };
 
+  const handleMergeGuests = async (reasonInput: string) => {
+    if (mergingGuests) return;
+    const trimmed = reasonInput.trim();
+    if (trimmed.length < 2) {
+      toast.error("请填写至少 2 个字的合并原因");
+      return;
+    }
+    setMergingGuests(true);
+    try {
+      const response = await fetch(`/api/admin/users/${userId}/actions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "merge_same_email_guests",
+          reason: trimmed,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        result?: {
+          mergedGuests?: number;
+          movedOrders?: number;
+          partiallyClearedGuests?: number;
+          skippedWithBalance?: number;
+          skippedMixedEmail?: number;
+          skippedUnpaidOnly?: number;
+        };
+      };
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.error || "合并同邮箱游客失败");
+      }
+      const r = payload.result ?? {};
+      const msg = `已合并 ${r.mergedGuests ?? 0} 个游客、迁移 ${r.movedOrders ?? 0} 笔已付订单` +
+        ((r.partiallyClearedGuests ?? 0) > 0 ? `，部分清理 ${r.partiallyClearedGuests} 个` : "") +
+        ((r.skippedWithBalance ?? 0) > 0 ? `，含独立余额安全跳过 ${r.skippedWithBalance} 个` : "") +
+        ((r.skippedMixedEmail ?? 0) > 0 ? `，混杂邮箱跳过 ${r.skippedMixedEmail} 个` : "") +
+        ((r.skippedUnpaidOnly ?? 0) > 0 ? `，仅未付单跳过 ${r.skippedUnpaidOnly} 个` : "");
+      setLastMergeSummary(msg);
+      toast.success(msg);
+      setMergeDialogOpen(false);
+      await loadDetail();
+    } catch (mergeError) {
+      toast.error(mergeError instanceof Error ? mergeError.message : "合并同邮箱游客失败");
+    } finally {
+      setMergingGuests(false);
+    }
+  };
+
   const profile = detail?.profile;
   const searchKey = profile?.email || userId;
   const relatedSearch = encodeURIComponent(searchKey);
@@ -297,6 +353,53 @@ export default function AdminUserDetailPage() {
               riskStatus={profile.riskStatus}
               balance={detail.summary.balance}
               onUpdated={loadDetail}
+            />
+
+            {!profile.isGuest && profile.role === "user" && (detail.mergedUserIds?.length ?? 0) > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/75 px-4 py-3 text-xs text-amber-900">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 font-semibold">
+                    <GitMerge className="h-4 w-4 text-amber-700" />
+                    <span>检测到 {detail.mergedUserIds?.length ?? 0} 个同邮箱未合并游客账号</span>
+                    {Number(detail.unmergedGuestBalance ?? 0) > 0 ? (
+                      <span className="rounded-full bg-amber-200/70 px-2 py-0.5 text-[11px] font-bold text-amber-950">
+                        游客独立余额 {money(Number(detail.unmergedGuestBalance ?? 0))}（未计入主号余额）
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-amber-800/90">
+                    上方「当前余额」严格展示主账号真实余额。点击一键合并将调用数据库安全 RPC：仅迁移已付订单与关联记录；含独立余额、混杂邮箱或仅未付单的游客会被安全跳过。
+                  </p>
+                  {lastMergeSummary ? (
+                    <p className="font-medium text-emerald-700">{lastMergeSummary}</p>
+                  ) : null}
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0 border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
+                  onClick={() => setMergeDialogOpen(true)}
+                  disabled={mergingGuests}
+                >
+                  <GitMerge className="mr-1.5 h-3.5 w-3.5" />
+                  一键合并同邮箱游客
+                </Button>
+              </div>
+            ) : null}
+
+            <AdminConfirmDialog
+              open={mergeDialogOpen}
+              onOpenChange={setMergeDialogOpen}
+              title="确认合并同邮箱游客账号"
+              description={`将为 ${profile.email || profile.id} 调用安全合并 RPC。含独立余额、混杂邮箱或仅未付订单的游客会被自动跳过，不会误合并资金。`}
+              confirmLabel="确认执行合并"
+              reasonLabel="操作原因（必填，写入审计日志）"
+              reasonPlaceholder="请输入合并原因"
+              reasonRequired
+              initialReason="后台核验同邮箱游客订单归并"
+              loading={mergingGuests}
+              onConfirm={(reason) => void handleMergeGuests(reason)}
             />
 
             {detail.paymentTrustProfile ? (
@@ -704,7 +807,7 @@ export default function AdminUserDetailPage() {
               </div>
 
               <aside className="grid min-w-0 gap-4 xl:grid-cols-3">
-                <AdminSection title="账户统计" description="已合并同邮箱游客与正式账号数据">
+                <AdminSection title="账户统计" description="当前余额为真实主号余额，订单与流水含同邮箱关联记录">
                   <AdminInfoGrid>
                     <AdminInfoItem label="累计消费" value={money(detail.summary.totalSpend)} className="font-semibold tabular-nums" />
                     <AdminInfoItem label="累计充值" value={money(detail.summary.totalRecharge)} className="tabular-nums" />

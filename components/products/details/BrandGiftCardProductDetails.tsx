@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useLocalizedStorefrontHref } from "@/hooks/use-localized-href";
 import {
   AlertTriangle,
   ArrowRight,
@@ -40,6 +41,7 @@ export default function BrandGiftCardProductDetails({
   product: GiftCardDetailProduct;
   skus?: GiftCardDetailSku[];
 }) {
+  const lh = useLocalizedStorefrontHref();
   const [tab, setTab] = useState<"primary" | "secondary">("primary");
   const brandKey = resolveGiftCardBrand(product);
   if (!brandKey) return null;
@@ -367,7 +369,7 @@ export default function BrandGiftCardProductDetails({
               </span>
             </span>
             <Link
-              href={brand.crossSell.href}
+              href={lh(brand.crossSell.href)}
               className="inline-flex shrink-0 items-center gap-1 font-semibold text-amber-800 hover:text-amber-950 hover:underline"
             >
               <span>{brand.crossSell.buttonLabel}</span>

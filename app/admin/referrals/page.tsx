@@ -6,6 +6,7 @@ import { RefreshCw, ShieldAlert, CheckCircle2, Ban, Clock, Wallet } from "lucide
 import { toast } from "sonner";
 
 import AdminPageShell from "@/components/admin/AdminPageShell";
+import AdminDateRangePicker from "@/components/admin/v2/AdminDateRangePicker";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -80,6 +81,9 @@ const riskMap: Record<string, string> = {
 
 export default function AdminReferralsPage() {
   const [tab, setTab] = useState("commissions");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [maturing, setMaturing] = useState(false);
@@ -88,7 +92,11 @@ export default function AdminReferralsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/referrals?pageSize=50", {
+      const params = new URLSearchParams({ pageSize: "50" });
+      if (statusFilter !== "all") params.set("status", statusFilter);
+      if (startDate) params.set("startDate", startDate);
+      if (endDate) params.set("endDate", endDate);
+      const res = await fetch(`/api/admin/referrals?${params.toString()}`, {
         cache: "no-store",
       });
       const json = (await res.json().catch(() => null)) as
@@ -104,7 +112,7 @@ export default function AdminReferralsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [endDate, startDate, statusFilter]);
 
   useEffect(() => {
     void load();
@@ -292,6 +300,49 @@ export default function AdminReferralsPage() {
             ¥{Number(data?.stats?.pendingClawbackAmount ?? 0).toFixed(2)}
           </div>
         </div>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="佣金状态"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            className="h-9 rounded-xl border border-slate-200/90 bg-white px-2.5 text-xs text-slate-700 focus:border-orange-300 focus:outline-none"
+          >
+            <option value="all">全部佣金状态</option>
+            <option value="pending">冻结中</option>
+            <option value="available">可转余额</option>
+            <option value="withdrawn">已转入余额</option>
+            <option value="cancelled">已取消</option>
+          </select>
+          <AdminDateRangePicker
+            startDate={startDate}
+            endDate={endDate}
+            onChange={(next) => {
+              setStartDate(next.startDate);
+              setEndDate(next.endDate);
+            }}
+          />
+          {statusFilter !== "all" || startDate || endDate ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-9 rounded-xl px-2.5 text-xs text-slate-600"
+              onClick={() => {
+                setStatusFilter("all");
+                setStartDate("");
+                setEndDate("");
+              }}
+            >
+              重置
+            </Button>
+          ) : null}
+        </div>
+        <span className="text-[11px] text-slate-500">
+          {startDate || endDate ? "上方统计卡按所选时段实时汇总" : "上方统计卡展示全站汇总"}
+        </span>
       </div>
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">

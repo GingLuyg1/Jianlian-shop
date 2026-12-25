@@ -4,6 +4,7 @@ import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { getAuditErrorMessage, writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import {
   CODE_FIELD_CONSISTENCY_NOTES,
+  CORE_DOMAIN_TABLE_GROUPS,
   EXPECTED_MIGRATIONS,
   KEY_SCHEMA_OBJECTS,
 } from "@/lib/system/database-contract";
@@ -56,18 +57,14 @@ export async function GET(request: Request) {
   const checkedAt = new Date().toISOString();
 
   try {
-    const migrationHistory = await loadMigrationHistory(supabase);
-    const schemaCheck = await loadSchemaCheck(admin.supabase, supabase);
+    const [migrationHistory, schemaCheck, coreTableChecks] = await Promise.all([
+      loadMigrationHistory(supabase),
+      loadSchemaCheck(admin.supabase, supabase),
+      loadCoreDomainTableChecks(supabase),
+    ]);
     const latestMigration = getLatestMigration(migrationHistory.rows);
-    const appliedNames = new Set(
-      migrationHistory.rows
-        .filter((row) => row.status === "success")
-        .map((row) => row.migration_name)
-        .filter(Boolean) as string[]
-    );
-    const pendingMigrations = EXPECTED_MIGRATIONS.filter((migration) => !appliedNames.has(migration.name));
     const failedMigrations = migrationHistory.rows.filter((row) => row.status === "failed");
-    const release = getReleaseInfo(latestMigration?.migration_name ?? "unregistered");
+    const release = getReleaseInfo(latestMigration?.migration_name ?? "live-probe");
 
     await writeAdminAuditLog({
       request,
@@ -82,6 +79,8 @@ export async function GET(request: Request) {
         fallback: schemaCheck.source === "fallback",
         missingTables: schemaCheck.data?.missing_tables?.length ?? null,
         missingColumns: schemaCheck.data?.missing_columns?.length ?? null,
+        coreTablesOk: coreTableChecks.filter((item) => item.ok).length,
+        coreTablesTotal: coreTableChecks.length,
       },
     });
 
@@ -90,6 +89,7 @@ export async function GET(request: Request) {
       checkedAt,
       source: schemaCheck.source,
       release,
+      legacyRegistryDeprecated: true,
       expectedMigrations: EXPECTED_MIGRATIONS,
       migrationHistory: {
         ready: migrationHistory.ready,
@@ -97,8 +97,9 @@ export async function GET(request: Request) {
         error: migrationHistory.error,
       },
       latestMigration,
-      pendingMigrations,
+      pendingMigrations: [],
       failedMigrations,
+      coreTableChecks,
       schema: schemaCheck.data,
       schemaError: schemaCheck.error,
       keyObjects: KEY_SCHEMA_OBJECTS,
@@ -117,6 +118,25 @@ export async function GET(request: Request) {
     });
     return json({ ok: false, error: normalizeError(error) }, { status: 500 });
   }
+}
+
+async function loadCoreDomainTableChecks(supabase: any) {
+  const flat = CORE_DOMAIN_TABLE_GROUPS.flatMap((group) =>
+    group.tables.map((table) => ({ group: group.group, table }))
+  );
+  return Promise.all(
+    flat.map(async ({ group, table }) => {
+      try {
+        const { error } = await supabase.from(table).select("*", { head: true, count: "exact" });
+        if (error) {
+          return { group, table, ok: false, errorSummary: normalizeError(error, "表不可访问或不存在") };
+        }
+        return { group, table, ok: true, errorSummary: null as string | null };
+      } catch (err) {
+        return { group, table, ok: false, errorSummary: normalizeError(err, "探测失败") };
+      }
+    })
+  );
 }
 
 async function loadMigrationHistory(supabase: any) {

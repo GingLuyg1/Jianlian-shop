@@ -102,22 +102,25 @@ export default function DatabaseStatusClient() {
     );
   }, [data]);
 
-  const registeredCount = useMemo(() => {
-    const expected = data?.expectedMigrations ?? [];
-    const historyRows = data?.migrationHistory?.rows ?? [];
-    return expected.filter((m) =>
-      historyRows.some((item) => item.migration_name === m.name && item.status === "success")
-    ).length;
-  }, [data]);
-  const totalExpectedCount = data?.expectedMigrations?.length ?? 0;
-  const unregisteredCount = Math.max(0, totalExpectedCount - registeredCount);
+  const coreTableChecks = (data as { coreTableChecks?: Array<{ group: string; table: string; ok: boolean; errorSummary: string | null }> } | null)?.coreTableChecks ?? [];
+  const coreOkCount = coreTableChecks.filter((item) => item.ok).length;
+  const coreTotalCount = coreTableChecks.length;
+  const coreGrouped = useMemo(() => {
+    const map = new Map<string, Array<{ table: string; ok: boolean; errorSummary: string | null }>>();
+    for (const item of coreTableChecks) {
+      const list = map.get(item.group) ?? [];
+      list.push({ table: item.table, ok: item.ok, errorSummary: item.errorSummary });
+      map.set(item.group, list);
+    }
+    return Array.from(map.entries());
+  }, [coreTableChecks]);
   const failedCount = data?.failedMigrations?.length ?? 0;
 
   return (
     <AdminPageShell
       variant="v2"
       title="数据库状态"
-      description="只读检查数据库实时结构完整性（表/字段/函数/约束）与应用升级登记表；不会执行 SQL 或修改数据。"
+      description="只读实时探测数据库连通性、结构体检 RPC 与现役核心业务表就绪状态；不会执行 SQL 或修改数据。"
       actions={
         <Button type="button" variant="outline" onClick={() => void loadStatus()} disabled={loading}>
           <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
@@ -154,29 +157,11 @@ export default function DatabaseStatusClient() {
                 tone={data.source === "rpc" ? "green" : "amber"}
               />
               <StatusCard
-                label="应用升级登记表（仅供参考）"
-                value={`${registeredCount} / ${totalExpectedCount} 已登记`}
-                hint={
-                  failedCount > 0
-                    ? `存在 ${failedCount} 条失败登记记录`
-                    : "SQL Editor 手工执行不写登记表，未登记 ≠ 未执行"
-                }
-                tone={failedCount > 0 ? "red" : "slate"}
+                label="现役核心业务表"
+                value={coreTotalCount > 0 ? `${coreOkCount} / ${coreTotalCount} 就绪` : "探测中"}
+                hint={coreOkCount === coreTotalCount && coreTotalCount > 0 ? "全部现役核心表可正常只读访问" : "存在异常表，请核查下方业务域网格"}
+                tone={coreTotalCount === 0 ? "slate" : coreOkCount === coreTotalCount ? "green" : "red"}
               />
-            </div>
-
-            <div className="rounded-lg border border-blue-200/80 bg-blue-50/50 px-4 py-3 text-sm leading-6 text-slate-700">
-              <div className="font-semibold text-slate-900">两类检查口径说明</div>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-slate-600">
-                <li>
-                  <span className="font-medium text-slate-800">实时结构完整性检查（真实运行状态）</span>
-                  ：下方“缺失表 / 缺失字段 / 缺失函数 / 缺失约束”均直接实时探测数据库对象；只要全为“未发现问题”，即说明核心结构已完整就绪。
-                </li>
-                <li>
-                  <span className="font-medium text-slate-800">应用升级登记表（手工审计台账，仅供参考）</span>
-                  ：仅展示写入 <code className="rounded bg-white px-1 py-0.5 text-[11px]">app_migration_history</code> 的登记记录；在 Supabase SQL Editor 手工执行的 SQL 不会写入该表，显示“未登记”<strong>不代表未执行</strong>，请勿据此重复执行迁移。
-                </li>
-              </ul>
             </div>
 
             <Panel title="发布信息">
@@ -205,54 +190,38 @@ export default function DatabaseStatusClient() {
               <IssueList title="缺失约束" items={data.schema?.missing_constraints ?? []} />
             </div>
 
-            <Panel
-              title={`应用升级登记表记录（静态早期基线参考 · 已登记 ${registeredCount} 项 / 未登记 ${unregisteredCount} 项）`}
-            >
-              {!data.migrationHistory?.ready ? (
-                <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                  {data.migrationHistory?.error ?? "迁移登记表尚未初始化。"}
-                </p>
-              ) : null}
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[760px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2">迁移文件</th>
-                      <th className="px-3 py-2">所属功能</th>
-                      <th className="px-3 py-2">仓库状态</th>
-                      <th className="px-3 py-2">登记表状态（仅供参考）</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {(data.expectedMigrations ?? []).map((migration) => {
-                      const row = data.migrationHistory?.rows.find((item) => item.migration_name === migration.name);
-                      return (
-                        <tr key={migration.name}>
-                          <td className="px-3 py-2 font-mono text-xs text-slate-700">{migration.name}</td>
-                          <td className="px-3 py-2 text-slate-600">{migration.area}</td>
-                          <td className="px-3 py-2 text-slate-600">{statusLabel(migration.status)}</td>
-                          <td className="px-3 py-2">
-                            {row?.status === "success" ? (
-                              <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                                已登记
-                              </span>
-                            ) : row?.status === "failed" ? (
-                              <span className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
-                                登记失败
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                                未登记（手工 SQL 不写此表）
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+            {coreGrouped.length > 0 ? (
+              <Panel title={`现役核心业务表实时只读自检（${coreOkCount} / ${coreTotalCount} 就绪）`}>
+                <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                  {coreGrouped.map(([group, tables]) => (
+                    <div key={group} className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+                      <div className="mb-2 text-xs font-semibold text-slate-700">{group}</div>
+                      <div className="space-y-1.5">
+                        {tables.map((t) => (
+                          <div key={t.table} className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-mono text-[11px] text-slate-700" title={t.table}>{t.table}</span>
+                            <span
+                              title={t.errorSummary ?? undefined}
+                              className={cn(
+                                "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                                t.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                              )}
+                            >
+                              {t.ok ? "就绪" : "异常"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Panel>
+            ) : null}
+            {failedCount > 0 ? (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                迁移历史表存在 {failedCount} 条失败记录，请通过只读审计确认。
               </div>
-            </Panel>
+            ) : null}
           </div>
         ) : null}
       </div>

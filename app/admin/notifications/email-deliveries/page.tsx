@@ -1,11 +1,13 @@
 import { businessTypeLabel, statusLabel } from "@/lib/admin/display-labels";
+import { resolveAdminDateRangeBounds } from "@/lib/admin/date-range";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertCircle, CheckCircle2, ExternalLink, MailCheck } from "lucide-react";
+import { ExternalLink, MailCheck } from "lucide-react";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
+import EmailDeliveriesFilterBar from "@/components/admin/notifications/EmailDeliveriesFilterBar";
 import { AdminListSurface, AdminTableViewport, adminListRowClass, adminListTableHeadClass } from "@/components/admin/v2/AdminList";
 import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import AdminStatusBadge, { type AdminStatusTone } from "@/components/admin/v2/AdminStatusBadge";
@@ -45,7 +47,9 @@ type DeliveryRow = {
   sent_at: string | null;
 };
 
-export default async function EmailDeliveriesPage(props: { searchParams?: Promise<{ status?: string; q?: string; page?: string }> }) {
+export default async function EmailDeliveriesPage(props: {
+  searchParams?: Promise<{ status?: string; businessType?: string; startDate?: string; endDate?: string; q?: string; page?: string }>;
+}) {
   const searchParams = await props.searchParams;
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) {
@@ -56,6 +60,10 @@ export default async function EmailDeliveriesPage(props: { searchParams?: Promis
   if (!service) return <AdminEmailPageState title="服务未配置" message="缺少 SUPABASE_SERVICE_ROLE_KEY，无法读取邮件发送记录。" />;
 
   const statusFilter = (searchParams?.status ?? "").trim();
+  const businessTypeFilter = (searchParams?.businessType ?? "").trim();
+  const startDateFilter = (searchParams?.startDate ?? "").trim();
+  const endDateFilter = (searchParams?.endDate ?? "").trim();
+  const { startIso, endIso } = resolveAdminDateRangeBounds(startDateFilter, endDateFilter);
   const keyword = (searchParams?.q ?? "").trim().slice(0, 80);
   const pageSize = 30;
   const page = Math.max(1, Number(searchParams?.page ?? 1) || 1);
@@ -69,6 +77,17 @@ export default async function EmailDeliveriesPage(props: { searchParams?: Promis
     .order("created_at", { ascending: false })
     .range(from, to);
   if (statusFilter) query = query.eq("status", statusFilter);
+  if (businessTypeFilter === "order") {
+    query = query.in("business_type", ["order", "delivery", "orders", "shipping"]);
+  } else if (businessTypeFilter === "recharge") {
+    query = query.in("business_type", ["recharge", "account_recharge"]);
+  } else if (businessTypeFilter === "ticket") {
+    query = query.in("business_type", ["ticket", "ticket_reply", "support_ticket"]);
+  } else if (businessTypeFilter === "refund") {
+    query = query.ilike("business_type", "%refund%");
+  }
+  if (startIso) query = query.gte("created_at", startIso);
+  if (endIso) query = query.lte("created_at", endIso);
   if (keyword) {
     const safeKeyword = keyword.replace(/[\\%*(),]/g, " ").trim();
     if (safeKeyword) {
@@ -80,79 +99,62 @@ export default async function EmailDeliveriesPage(props: { searchParams?: Promis
   const total = count ?? deliveries.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-  function buildHref(next: { status?: string; q?: string; page?: number }) {
+  function buildHref(next: { status?: string; businessType?: string; startDate?: string; endDate?: string; q?: string; page?: number }) {
     const params = new URLSearchParams();
     const s = next.status !== undefined ? next.status : statusFilter;
+    const b = next.businessType !== undefined ? next.businessType : businessTypeFilter;
+    const st = next.startDate !== undefined ? next.startDate : startDateFilter;
+    const en = next.endDate !== undefined ? next.endDate : endDateFilter;
     const q = next.q !== undefined ? next.q : keyword;
     const p = next.page !== undefined ? next.page : 1;
     if (s) params.set("status", s);
+    if (b) params.set("businessType", b);
+    if (st) params.set("startDate", st);
+    if (en) params.set("endDate", en);
     if (q) params.set("q", q);
     if (p > 1) params.set("page", String(p));
     const qs = params.toString();
     return qs ? `/admin/notifications/email-deliveries?${qs}` : "/admin/notifications/email-deliveries";
   }
 
+  const providerTitle = provider.configured
+    ? provider.message
+    : `缺少配置：${provider.missing.join("、") || "邮件服务商配置"}`;
+
   return (
     <AdminPageShell
       variant="v2"
       title="邮件发送记录"
-      description="查询邮件任务、发送状态、失败原因和邮件服务商状态；页面不展示完整邮箱或邮件正文。"
-      actions={<Button asChild variant="outline"><Link href="/admin/notifications/email-templates">邮件模板</Link></Button>}
-    >
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-        <div className={cn(glass.liquidCard, "shrink-0 rounded-2xl px-4 py-3", provider.configured ? "border-emerald-200/70" : "border-amber-200/80")}>
-          <div className="flex items-center gap-2.5">
-            {provider.configured ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" /> : <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />}
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-semibold text-[var(--admin-v2-text-primary)]">邮件服务商</span>
-                <AdminStatusBadge tone="neutral">{statusLabel(provider.provider)}</AdminStatusBadge>
-                <AdminStatusBadge tone={provider.configured ? "success" : "warning"}>{provider.configured ? "已配置" : "未配置"}</AdminStatusBadge>
-              </div>
-              <p className="text-xs text-[var(--admin-v2-text-secondary)]">
-                {provider.configured ? provider.message : `缺少配置：${provider.missing.join("、") || "邮件服务商配置"}`}
-              </p>
-            </div>
-          </div>
+      description="查询邮件任务、发送状态与失败原因；页面不展示完整邮箱或邮件正文。"
+      actions={(
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            title={providerTitle}
+            className={cn(
+              "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium",
+              provider.configured
+                ? "border-emerald-200 bg-emerald-50/90 text-emerald-700"
+                : "border-amber-200 bg-amber-50/90 text-amber-800"
+            )}
+          >
+            <span className={cn("h-2 w-2 rounded-full", provider.configured ? "bg-emerald-500" : "bg-amber-500")} />
+            <span>{statusLabel(provider.provider)} · {provider.configured ? "已配置" : "未配置"}</span>
+          </span>
+          <Button asChild variant="outline" size="sm" className="h-9 rounded-xl">
+            <Link href="/admin/notifications/email-templates">邮件模板</Link>
+          </Button>
         </div>
-
-        <div className={cn(glass.liquidFilterDock, "flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl p-2.5")}>
-          <nav aria-label="邮件状态筛选" className="shrink-0 overflow-x-auto">
-            <div className={cn(glass.liquidPillGroup, "inline-flex min-w-max items-center gap-1 rounded-xl p-1")}>
-              {STATUS_OPTIONS.map(([value, label]) => {
-                const active = statusFilter === value;
-                return (
-                  <Link
-                    key={value || "all"}
-                    href={buildHref({ status: value, page: 1 })}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      glass.liquidPill,
-                      active && glass.liquidPillActive,
-                      "inline-flex h-8 items-center rounded-lg px-3 text-xs font-medium transition-all"
-                    )}
-                  >
-                    {label}
-                  </Link>
-                );
-              })}
-            </div>
-          </nav>
-          <form action="/admin/notifications/email-deliveries" method="get" className="flex items-center gap-2">
-            {statusFilter ? <input type="hidden" name="status" value={statusFilter} /> : null}
-            <input
-              name="q"
-              defaultValue={keyword}
-              placeholder="搜单号 / 收件人摘要 / 模板"
-              className="h-9 w-56 rounded-xl border border-white/80 bg-white/80 px-3 text-sm text-slate-800 shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none"
-            />
-            <Button type="submit" size="sm" variant="outline" className="rounded-xl">搜索</Button>
-            {keyword ? (
-              <Button asChild size="sm" variant="ghost" className="rounded-xl">
-                <Link href={buildHref({ q: "", page: 1 })}>清除</Link>
-              </Button>
-            ) : null}
-          </form>
+      )}
+    >
+      <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
+        <div className={cn(glass.liquidFilterDock, "shrink-0 rounded-2xl p-2")}>
+          <EmailDeliveriesFilterBar
+            status={statusFilter}
+            businessType={businessTypeFilter}
+            startDate={startDateFilter}
+            endDate={endDateFilter}
+            keyword={keyword}
+          />
         </div>
 
         <AdminListSurface className={cn(glass.liquidTableShell, "rounded-2xl")}>
@@ -215,6 +217,15 @@ export default async function EmailDeliveriesPage(props: { searchParams?: Promis
                           href={`/admin/refunds?search=${encodeURIComponent(row.business_no)}`}
                           className="inline-flex items-center gap-1 font-mono text-xs text-orange-700 hover:text-orange-800 hover:underline"
                           title="在售后退款中查看"
+                        >
+                          <span>{row.business_no}</span>
+                          <ExternalLink className="h-3 w-3 opacity-70" />
+                        </Link>
+                      ) : row.business_no && ((row.business_type ?? "").toLowerCase().includes("ticket") || row.business_no.startsWith("GD-")) ? (
+                        <Link
+                          href={`/admin/tickets?q=${encodeURIComponent(row.business_no)}`}
+                          className="inline-flex items-center gap-1 font-mono text-xs text-orange-700 hover:text-orange-800 hover:underline"
+                          title="在工单中心查看"
                         >
                           <span>{row.business_no}</span>
                           <ExternalLink className="h-3 w-3 opacity-70" />

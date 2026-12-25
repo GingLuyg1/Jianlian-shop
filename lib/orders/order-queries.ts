@@ -1,5 +1,6 @@
 ﻿import type { SupabaseClient } from "@supabase/supabase-js";
 import { humanizeErrorMessage } from "@/lib/errors/humanize-error.mjs";
+import { resolveAdminDateRangeBounds } from "@/lib/admin/date-range";
 import { sanitizePublicSkuCode, toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 import { escapeIlikePattern, sanitizePostgrestSearchKeepUnderscore } from "@/lib/security/postgrest-sanitize";
 import {
@@ -704,8 +705,12 @@ export async function listAdminOrders(
         noCouponOrClause = "coupon_code.is.null,coupon_code.eq.";
       }
     }
-    if (options.startDate) query = query.gte("created_at", options.startDate);
-    if (options.endDate) query = query.lte("created_at", options.endDate);
+    const { startIso: resolvedStartDate, endIso: resolvedEndDate } = resolveAdminDateRangeBounds(
+      options.startDate,
+      options.endDate
+    );
+    if (resolvedStartDate) query = query.gte("created_at", resolvedStartDate);
+    if (resolvedEndDate) query = query.lte("created_at", resolvedEndDate);
 
     if (options.attention === "manual_delivery") {
       query = query

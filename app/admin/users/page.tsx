@@ -37,6 +37,7 @@ const SORT_VALUES = new Set(["newest", "oldest", "spend_desc", "spend_asc", "bal
 
 type AdminUserRow = {
   id: string; email: string | null; displayName: string | null; role: string; isGuest?: boolean; mergedGuestIds?: string[];
+  unmergedGuestBalance?: number;
   accountStatus: string; riskStatus: string; balance: number;
   totalSpend?: number; paidOrderCount?: number;
   createdAt: string | null; updatedAt: string | null;
@@ -272,7 +273,14 @@ export default function AdminUsersPage() {
                       </>
                     )}
                   </td>
-                  <td className="px-2.5 py-2 text-center font-semibold tabular-nums">{money(user.balance)}</td>
+                  <td className="px-2.5 py-2 text-center tabular-nums">
+                    <div className="font-semibold">{money(user.balance)}</div>
+                    {Number(user.unmergedGuestBalance ?? 0) > 0 ? (
+                      <div className="mt-0.5 whitespace-nowrap rounded bg-amber-50 px-1 py-0.5 text-[10px] font-medium text-amber-700 ring-1 ring-amber-200/80" title="同邮箱未合并游客名下另有独立余额，未计入主号真实余额">
+                        另含游客 {money(Number(user.unmergedGuestBalance ?? 0))}
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="px-2.5 py-2 text-center"><StatusBadge value={user.accountStatus} labels={ACCOUNT_LABELS} kind="account" /></td>
                   <td className="px-2.5 py-2 text-center">
                     <div className="flex flex-col items-center gap-1">

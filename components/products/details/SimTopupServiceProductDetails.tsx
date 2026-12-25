@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useLocalizedStorefrontHref } from "@/hooks/use-localized-href";
 import {
   AlertTriangle,
   ArrowRight,
@@ -1807,6 +1808,7 @@ export default function SimTopupServiceProductDetails({
   product: SimTopupDetailProduct;
   skus?: SimTopupDetailSku[];
 }) {
+  const lh = useLocalizedStorefrontHref();
   const [tab, setTab] = useState<"web" | "dial">("web");
   const carrierKey = resolveSimTopupCarrier(product) ?? "generic";
   const profile = CARRIER_PROFILES[carrierKey];
@@ -2120,7 +2122,7 @@ export default function SimTopupServiceProductDetails({
             </a>
           ) : (
             <Link
-              href={profile.officialHref}
+              href={lh(profile.officialHref)}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition ${theme.buttonBg}`}
             >
               <span>查看国际 SIM 卡专区</span>
@@ -2157,7 +2159,7 @@ export default function SimTopupServiceProductDetails({
             </span>
           </span>
           <Link
-            href="/products/sim-cards"
+            href={lh("/products/sim-cards")}
             className="inline-flex shrink-0 items-center gap-1 font-semibold text-amber-800 hover:text-amber-950 hover:underline"
           >
             <span>选购国际 SIM 卡</span>

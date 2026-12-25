@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useLocalizedStorefrontHref } from "@/hooks/use-localized-href";
 import {
   ArrowRight,
   Bot,
@@ -38,6 +39,7 @@ interface RakutenMobileProductDetailsProps {
 }
 
 export default function RakutenMobileProductDetails({ product }: RakutenMobileProductDetailsProps) {
+  const lh = useLocalizedStorefrontHref();
   const comparisonItems = [
     {
       target: "Mercari (日本煤炉)",
@@ -130,7 +132,7 @@ export default function RakutenMobileProductDetails({ product }: RakutenMobilePr
             </div>
 
             <Link
-              href="/tutorials?topic=rakuten-mobile"
+              href={lh("/tutorials?topic=rakuten-mobile")}
               className="mt-4 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition hover:from-rose-500 hover:to-red-500"
             >
               <Play className="h-3.5 w-3.5 fill-white" />

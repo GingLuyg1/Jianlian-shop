@@ -106,7 +106,10 @@ export function mergeSameEmailUsers<T extends DedupableAdminUser>(users: T[]): T
     const earliestCreatedAt = pickEarliestIso(group.map((u) => u.createdAt)) ?? primary.createdAt;
     const latestLastLoginAt = pickLatestIso(group.map((u) => u.lastLoginAt)) ?? primary.lastLoginAt;
     const latestUpdatedAt = pickLatestIso(group.map((u) => u.updatedAt)) ?? primary.updatedAt;
-    const mergedBalance = group.reduce((sum, u) => sum + (Number(u.balance) || 0), 0);
+    const primaryBalance = Number((Number(primary.balance) || 0).toFixed(6));
+    const unmergedGuestBalance = Number(
+      others.reduce((sum, u) => sum + (Number(u.balance) || 0), 0).toFixed(6)
+    );
     const mergedDisplayName =
       primary.displayName ??
       others.find((u) => !u.isGuest && u.displayName)?.displayName ??
@@ -118,7 +121,8 @@ export function mergeSameEmailUsers<T extends DedupableAdminUser>(users: T[]): T
       ...primary,
       isGuest: Boolean(primary.isGuest),
       displayName: mergedDisplayName,
-      balance: Number(mergedBalance.toFixed(6)),
+      balance: primaryBalance,
+      ...(unmergedGuestBalance > 0 ? { unmergedGuestBalance } : {}),
       createdAt: earliestCreatedAt,
       updatedAt: latestUpdatedAt,
       lastLoginAt: latestLastLoginAt,

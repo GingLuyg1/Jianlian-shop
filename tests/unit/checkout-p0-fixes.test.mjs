@@ -185,8 +185,9 @@ test("[P0-1/2/3] source contracts: SSR initialSkus, default unchecked agreement,
   assert.match(checkoutHook, /const \[confirmed,\s*setConfirmed\] = useState\(false\);/);
   assert.doesNotMatch(checkoutHook, /const \[confirmed,\s*setConfirmed\] = useState\(true\);/);
 
-  // P0-3: fee summary visible near submit button & submit button shows submitAmountLabel
-  assert.match(purchasePanel, /data-testid="checkout-fee-breakdown"/);
+  // P0-3: verbose fee breakdown banner removed per owner request; submit button still displays submitAmountLabel and fee title
+  assert.doesNotMatch(purchasePanel, /data-testid="checkout-fee-breakdown"/);
+  assert.match(purchasePanel, /checkoutFeeSummary/);
   assert.match(purchasePanel, /\{submitAmountLabel\}/);
 
   // P0-3: guest limit banner wraps instead of truncating

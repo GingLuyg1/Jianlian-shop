@@ -47,6 +47,7 @@ import {
   subscribeCatalogRoutePending,
 } from "@/lib/motion/catalog-route-exit";
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
+import { localizeStorefrontHref } from "@/lib/seo/catalog-seo-content";
 import { getChildCategories, normalizeText } from "@/lib/supabase/public-catalog";
 import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
@@ -196,13 +197,15 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
   const secondaryWidth = isProMax ? 146 : 158;
   const totalWidth = isExpanded ? primaryWidth + secondaryWidth : primaryWidth;
 
+  const locale = pathname === "/en" || pathname.startsWith("/en/") ? "en" : "zh-CN";
+  const normalizedPathname = pathname === "/en" ? "/" : pathname.startsWith("/en/") ? pathname.slice(3) : pathname;
   const isActive = (href: string) => {
     if (pendingCategoryHref) return pendingCategoryHref === href;
-    if (href === "/") return pathname === "/";
+    if (href === "/") return normalizedPathname === "/";
     if (href === "/account") {
-      return pathname === "/account" || (pathname.startsWith("/account/") && !pathname.startsWith("/account/orders"));
+      return normalizedPathname === "/account" || (normalizedPathname.startsWith("/account/") && !normalizedPathname.startsWith("/account/orders"));
     }
-    return pathname.startsWith(href);
+    return normalizedPathname.startsWith(href);
   };
 
   return (
@@ -318,10 +321,11 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                         );
                       }
 
+                      const localizedItemHref = localizeStorefrontHref(item.href, locale);
                       return (
                         <li key={item.href}>
                           <Link
-                            href={item.href}
+                            href={localizedItemHref}
                             aria-current={active ? "page" : undefined}
                             data-expanded={isItemExpanded ? "true" : undefined}
                             onFocus={() => {
@@ -339,10 +343,10 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                                 return;
                               }
                               const navToken = ++navTokenRef.current;
-                              if (rows && isCatalogCategoryHref(item.href) && item.href !== pathname && !peekDefaultPublicProductPage(item.href, rows)) {
+                              if (rows && isCatalogCategoryHref(item.href) && localizedItemHref !== pathname && !peekDefaultPublicProductPage(item.href, rows)) {
                                 event.preventDefault();
                                 setLoadingHref(item.href);
-                                router.prefetch(item.href);
+                                router.prefetch(localizedItemHref);
                                 void Promise.race([
                                   prefetchDefaultPublicProductPage(item.href, rows, false),
                                   new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 3000)),
@@ -352,22 +356,22 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                                   setExpandedPrimaryHref("");
                                   setOpen(false);
                                   const syntheticEvent = { button: 0, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault() {} };
-                                  const handled = startCatalogRouteExit(syntheticEvent, pathname, item.href, () => router.push(item.href));
-                                  if (!handled) router.push(item.href);
+                                  const handled = startCatalogRouteExit(syntheticEvent, pathname, localizedItemHref, () => router.push(localizedItemHref));
+                                  if (!handled) router.push(localizedItemHref);
                                 });
                                 return;
                               }
                               setExpandedPrimaryHref("");
-                              const handledCatalog = startCatalogRouteExit(event, pathname, item.href, () =>
-                                router.push(item.href)
+                              const handledCatalog = startCatalogRouteExit(event, pathname, localizedItemHref, () =>
+                                router.push(localizedItemHref)
                               );
                               if (!handledCatalog) {
                                 startStorefrontPageExit(
                                   event,
                                   pathname,
-                                  item.href,
-                                  () => router.push(item.href),
-                                  () => router.prefetch(item.href)
+                                  localizedItemHref,
+                                  () => router.push(localizedItemHref),
+                                  () => router.prefetch(localizedItemHref)
                                 );
                               }
                               setOpen(false);
@@ -471,10 +475,11 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
               <ul className="space-y-1">
                 {expandedSecondaries.map((sub) => {
                   const queryKey = expandedPrimaryHref === "/products/sim-cards" ? "country" : "category";
-                  const targetHref = `${expandedPrimaryHref}?${queryKey}=${encodeURIComponent(sub.slug)}`;
+                  const localizedPrimaryHref = localizeStorefrontHref(expandedPrimaryHref, locale);
+                  const targetHref = `${localizedPrimaryHref}?${queryKey}=${encodeURIComponent(sub.slug)}`;
                   const currentSub =
                     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get(queryKey) : null;
-                  const subActive = pathname === expandedPrimaryHref && currentSub === sub.slug;
+                  const subActive = normalizedPathname === expandedPrimaryHref && currentSub === sub.slug;
 
                   return (
                     <li key={sub.id}>
@@ -485,7 +490,7 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                           const navToken = ++navTokenRef.current;
                           const commitSubNav = (alreadyPrevented: boolean) => {
                             setLoadingHref("");
-                            if (pathname === expandedPrimaryHref) {
+                            if (normalizedPathname === expandedPrimaryHref) {
                               window.history.replaceState(window.history.state, "", targetHref);
                               window.dispatchEvent(new PopStateEvent("popstate"));
                               router.replace(targetHref, { scroll: false });

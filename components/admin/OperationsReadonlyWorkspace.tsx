@@ -240,6 +240,17 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
   const [revision, setRevision] = useState(0);
   const [rows, setRows] = useState<Row[]>([]);
   const [worker, setWorker] = useState<Row | null>(null);
+  const [workers, setWorkers] = useState<Array<{
+    id: string;
+    name: string;
+    schedule: string;
+    source: string;
+    status: string;
+    backlogCount: number | null;
+    errorCount: number | null;
+    lastActivityAt: string | null;
+    summary: string;
+  }>>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -276,7 +287,7 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
   useEffect(() => {
     const requestVersion = ++version.current;
     const controller = new AbortController();
-    setLoading(true); setError(''); setRows([]); setWorker(null); setTotal(0);
+    setLoading(true); setError(''); setRows([]); setWorker(null); setWorkers([]); setTotal(0);
     const effectiveFilters = { ...filters, q: debouncedQ };
     const cleanFilters = Object.fromEntries(Object.entries(effectiveFilters).filter(([k, v]) => !k.startsWith('_') && v !== ''));
     const params = new URLSearchParams({ ...cleanFilters, page: String(page) });
@@ -285,7 +296,10 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || '工作台读取失败');
         if (version.current !== requestVersion) return;
-        if (kind === 'worker') setWorker(body.worker);
+        if (kind === 'worker') {
+          setWorker(body.worker);
+          setWorkers(Array.isArray(body.workers) ? body.workers : []);
+        }
         else { setRows(body.rows); setTotal(body.total); }
       }).catch(e => { if (version.current === requestVersion && !controller.signal.aborted) setError(e instanceof Error ? e.message : '读取失败'); })
       .finally(() => { if (version.current === requestVersion) setLoading(false); });
@@ -294,11 +308,11 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
   }, [kind, filterKey, page, revision]);
   const change = (key: string, next: string) => { setFilters(old => ({ ...old, [key]: next })); setPage(1); };
   const columns = kind === 'ledger' ? ledgerColumns : queueColumns;
-  const title = kind === 'worker' ? 'SNPay 对账任务状态' : kind === 'ledger' ? '全历史余额流水' : '供应商采购订单';
+  const title = kind === 'worker' ? '定时任务状态' : kind === 'ledger' ? '全历史余额流水' : '供应商采购订单';
   const description = kind === 'ledger'
     ? '查看全部历史余额流水，不提供调账或删除。'
     : kind === 'worker'
-    ? `当前仅读取宿主机 SNPay 对账定时任务心跳文件（不含邮件队列、扫链、过期释放等其他后台任务）。${workerHelpText}`
+    ? `聚合展示 SNPay 宿主机心跳及全站核心定时任务的数据库只读观测指标（不调用宿主机 shell）。${workerHelpText}`
     : '查看上游供应商自动采购订单执行进度、平台回传单号与耗时流水，数据只读受控。';
   const stats = listPagination(total, page, 50);
 
@@ -447,7 +461,56 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
       )}
       <AdminTableViewport>
         {loading ? <p role="status" className="p-6 text-sm text-slate-500">正在读取…</p> : error ? <div role="alert" className="p-6 text-red-700">{error}<Button variant="outline" className="ml-3" onClick={() => setRevision(v => v + 1)}>重试读取</Button></div>
-          : kind === 'worker' ? <dl className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(workerLabels).map(([key,label]) => <div key={key} className={cn(glass.liquidCard, 'min-w-0 rounded-2xl p-3.5')}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1.5 break-words text-sm font-medium text-slate-900">{displayValue(kind, key, worker ?? {})}</dd></div>)}</dl>
+          : kind === 'worker' ? (
+            <div className="space-y-4 p-4">
+              {workers.length > 0 ? (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {workers.map((task) => {
+                    const tone =
+                      task.status === 'healthy'
+                        ? 'border-emerald-200 bg-emerald-50/90 text-emerald-700'
+                        : task.status === 'warning'
+                          ? 'border-amber-200 bg-amber-50/90 text-amber-800'
+                          : 'border-slate-200 bg-slate-100 text-slate-600';
+                    const statusText =
+                      task.status === 'healthy' ? '正常' : task.status === 'warning' ? '需关注' : '未观测';
+                    return (
+                      <div key={task.id} className={cn(glass.liquidCard, 'min-w-0 rounded-2xl p-3.5')}>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-semibold text-slate-900">{task.name}</div>
+                            <div className="mt-0.5 text-[11px] text-slate-500">
+                              {task.schedule} · {task.source === 'heartbeat' ? '宿主机心跳' : '业务表实时观测'}
+                            </div>
+                          </div>
+                          <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold', tone)}>
+                            {statusText}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-xs text-slate-700">{task.summary}</p>
+                        {task.lastActivityAt ? (
+                          <p className="mt-1 text-[11px] tabular-nums text-slate-400">
+                            最近活跃：{new Date(task.lastActivityAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-600">SNPay 宿主机心跳详情</div>
+                <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {Object.entries(workerLabels).map(([key, label]) => (
+                    <div key={key} className={cn(glass.liquidCard, 'min-w-0 rounded-2xl p-3.5')}>
+                      <dt className="text-xs font-medium text-slate-500">{label}</dt>
+                      <dd className="mt-1.5 break-words text-sm font-medium text-slate-900">{displayValue(kind, key, worker ?? {})}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            </div>
+          )
           : !rows.length ? <p role="status" className="p-6 text-slate-500 text-sm">{kind === 'supplier-queue' ? '当前筛选暂无上游供应商采购订单（本地库存自动发货订单请在「订单管理」查看）。' : '当前筛选暂无记录。'}</p>
           : (
             <table className="w-max min-w-full border-collapse text-sm">

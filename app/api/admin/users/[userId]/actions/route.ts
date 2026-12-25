@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { getAuditErrorMessage, writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { isSyntheticGuestEmail } from "@/lib/admin/guest-email";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
@@ -151,6 +153,89 @@ export async function POST(request: Request, context: RouteContext) {
       });
       if (!audit.ok) return json({ error: "余额调整已处理，但审计日志写入失败，请联系技术处理。" }, { status: 500 });
       return json({ ok: true, result: data, profile: after });
+    }
+
+    if (action === "merge_same_email_guests") {
+      if (reason.length < 2) {
+        return json({ error: "请填写至少 2 个字的操作原因。" }, { status: 400 });
+      }
+      const service = getSupabaseServiceRoleClient();
+      if (!service) {
+        return json({ error: "服务端密钥未配置，无法执行游客账号合并。" }, { status: 503 });
+      }
+      const authRes = await service.auth.admin.getUserById(userId);
+      const authUser = !authRes.error ? authRes.data.user : null;
+      if (!authUser) {
+        return json({ error: "未找到对应的认证账号，无法合并。" }, { status: 400 });
+      }
+      const verifiedEmail = String(authUser.email ?? "").trim().toLowerCase();
+      const emailConfirmedAt = String(authUser.email_confirmed_at ?? "").trim();
+      if (authUser.is_anonymous || !verifiedEmail || isSyntheticGuestEmail(verifiedEmail)) {
+        return json({ error: "目标账号为游客或匿名账号，不支持作为合并目标。" }, { status: 400 });
+      }
+      if (!emailConfirmedAt) {
+        return json({ error: "目标账号邮箱尚未完成验证，出于资金安全暂不允许合并。" }, { status: 400 });
+      }
+      const targetProfile = await loadProfile(service, userId);
+      if (!targetProfile) {
+        return json({ error: "目标用户资料不存在。" }, { status: 404 });
+      }
+      if (String(targetProfile.role ?? "") !== "user") {
+        return json({ error: "仅支持将同邮箱游客合并至普通注册用户。" }, { status: 400 });
+      }
+      if (String(targetProfile.account_status ?? "") === "disabled") {
+        return json({ error: "目标账号已禁用，不支持合并。" }, { status: 400 });
+      }
+
+      const { data: rpcData, error: rpcError } = await service.rpc("merge_same_email_guests_into_registered", {
+        p_registered_user_id: userId,
+        p_verified_email: verifiedEmail,
+      });
+      if (rpcError) throw rpcError;
+
+      const payload = (rpcData ?? {}) as Record<string, unknown>;
+      const mergedGuests = Number(payload.merged_guests ?? 0) || 0;
+      const movedOrders = Number(payload.moved_orders ?? 0) || 0;
+      const partiallyClearedGuests = Number(payload.partially_cleared_guests ?? 0) || 0;
+      const skippedWithBalance = Array.isArray(payload.skipped_with_balance) ? payload.skipped_with_balance.length : 0;
+      const skippedMixedEmail = Array.isArray(payload.skipped_mixed_email) ? payload.skipped_mixed_email.length : 0;
+      const skippedUnpaidOnly = Array.isArray(payload.skipped_unpaid_only) ? payload.skipped_unpaid_only.length : 0;
+
+      const audit = await writeAdminAuditLog({
+        request,
+        admin: { id: admin.user.id, email: admin.user.email },
+        action: "user.merge_same_email_guests",
+        module: "users",
+        targetType: "user",
+        targetId: userId,
+        targetLabel: verifiedEmail,
+        requestId,
+        result: "success",
+        metadata: {
+          reason,
+          mergedGuests,
+          movedOrders,
+          partiallyClearedGuests,
+          skippedWithBalance,
+          skippedMixedEmail,
+          skippedUnpaidOnly,
+        },
+      });
+      if (!audit.ok) {
+        return json({ error: "合并已执行，但审计日志写入失败，请联系技术处理。" }, { status: 500 });
+      }
+
+      return json({
+        ok: true,
+        result: {
+          mergedGuests,
+          movedOrders,
+          partiallyClearedGuests,
+          skippedWithBalance,
+          skippedMixedEmail,
+          skippedUnpaidOnly,
+        },
+      });
     }
 
     return json({ error: "不支持的用户管理操作。" }, { status: 400 });

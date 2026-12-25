@@ -382,6 +382,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
   useEffect(() => {
     if (
       pathname.startsWith("/products/account-recharge") ||
+      pathname.startsWith("/en/products/account-recharge") ||
       pathname.startsWith("/checkout") ||
       pathname.startsWith("/payment") ||
       pathname.startsWith("/account")
@@ -395,6 +396,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
       pathname.startsWith("/checkout") ||
       pathname.startsWith("/payment") ||
       pathname.startsWith("/products/account-recharge") ||
+      pathname.startsWith("/en/products/account-recharge") ||
       pathname.startsWith("/promotion")
     ) {
       ensureAccountRecordPreload();
@@ -491,7 +493,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
       >
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <MobileMenu onSupportOpen={openSupport} mobileNavigationUntilLg={mobileNavigationUntilLg} />
-          <Link href="/" className="flex min-w-0 items-center gap-1.5">
+          <Link href={pathname === "/en" || pathname.startsWith("/en/") ? "/en" : "/"} className="flex min-w-0 items-center gap-1.5">
             <img
               src="/assets/jianlian-brand-logo-96-v2.webp"
               alt="Jianlian"

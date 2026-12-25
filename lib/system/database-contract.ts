@@ -88,6 +88,20 @@ export const KEY_SCHEMA_OBJECTS = {
   ],
 };
 
+export const CORE_DOMAIN_TABLE_GROUPS: ReadonlyArray<{
+  group: string;
+  tables: readonly string[];
+}> = [
+  { group: "用户与权限", tables: ["profiles", "admin_audit_logs", "user_account_status_history", "user_risk_records"] },
+  { group: "商品与库存", tables: ["categories", "products", "product_skus", "digital_inventory", "coupons"] },
+  { group: "订单与交付", tables: ["orders", "order_items", "order_deliveries", "order_addons", "order_agreement_acceptances"] },
+  { group: "支付与退款", tables: ["payment_channels", "payment_sessions", "account_recharges", "refund_requests", "payment_reconciliation_runs"] },
+  { group: "余额账本", tables: ["balance_transactions", "balance_adjustment_requests"] },
+  { group: "履约与通知", tables: ["supplier_fulfillment_requests", "email_delivery_jobs"] },
+  { group: "推广与接码", tables: ["referrals", "referral_commissions", "temp_phone_activations", "api_otp_mailboxes"] },
+  { group: "风控与设置", tables: ["risk_events", "site_settings"] },
+];
+
 export const CODE_FIELD_CONSISTENCY_NOTES = [
   "products.status is the canonical product availability field; do not reintroduce products.is_active.",
   "products.category_id remains the product category reference. Legacy subcategory_id must not be used in new code.",

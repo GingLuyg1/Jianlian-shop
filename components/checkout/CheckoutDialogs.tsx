@@ -212,7 +212,7 @@ export function CheckoutDialogs({
           }}
         >
           <DialogHeader className="space-y-0">
-            <DialogTitle className="flex items-center gap-2.5 pr-6 text-base font-bold text-slate-900">
+            <DialogTitle data-no-currency-convert="true" className="flex items-center gap-2.5 pr-6 text-base font-bold text-slate-900">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
                 <ShieldAlert className="h-4 w-4" />
               </span>
@@ -239,7 +239,7 @@ export function CheckoutDialogs({
           </div>
 
           {effectiveNextHint ? (
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-2.5 text-xs leading-5 text-slate-600">
+            <div data-no-currency-convert="true" className="rounded-xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-2.5 text-xs leading-5 text-slate-600">
               <span className="font-semibold text-slate-800">提额与解除说明：</span>
               {effectiveNextHint}
             </div>

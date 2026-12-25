@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useLocalizedStorefrontHref } from "@/hooks/use-localized-href";
 import {
   ArrowRight,
   Bot,
@@ -36,6 +37,7 @@ interface GiffgaffSimProductDetailsProps {
 }
 
 export default function GiffgaffSimProductDetails({ product }: GiffgaffSimProductDetailsProps) {
+  const lh = useLocalizedStorefrontHref();
   // 核心六大优势
   const highlights = [
     {
@@ -507,7 +509,7 @@ export default function GiffgaffSimProductDetails({ product }: GiffgaffSimProduc
             联系客服咨询
           </button>
           <Link
-            href="/tutorials?topic=giffgaff"
+            href={lh("/tutorials?topic=giffgaff")}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-orange-700 sm:text-sm"
           >
             <span>查看完整图文教程</span>

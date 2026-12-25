@@ -210,11 +210,13 @@ export default function LiquidGlobalSearchBar({
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
+    const isEnPath = pathname === "/en" || pathname.startsWith("/en/");
+    const allBase = isEnPath ? "/en/products/all" : "/products/all";
     if (!trimmed) {
-      navigateWithTransition("/products/all");
+      navigateWithTransition(allBase);
       return;
     }
-    navigateWithTransition(`/products/all?keyword=${encodeURIComponent(trimmed)}`);
+    navigateWithTransition(`${allBase}?keyword=${encodeURIComponent(trimmed)}`);
   };
 
   return (
@@ -309,7 +311,8 @@ export default function LiquidGlobalSearchBar({
               </div>
               {results.map((item) => {
                 const publicSlug = toPublicProductSlug(item.slug) || item.id;
-                const targetHref = `/products/${encodeURIComponent(publicSlug)}`;
+                const isEnPath = pathname === "/en" || pathname.startsWith("/en/");
+                const targetHref = `${isEnPath ? "/en" : ""}/products/${encodeURIComponent(publicSlug)}`;
                 const resolvedImg = resolveProductBrandImageUrl(item.imageUrl, {
                   id: item.id,
                   slug: item.slug,
@@ -373,7 +376,7 @@ export default function LiquidGlobalSearchBar({
 
               <button
                 type="button"
-                onClick={() => navigateWithTransition(`/products/all?keyword=${encodeURIComponent(trimmed)}`)}
+                onClick={() => navigateWithTransition(`${pathname === "/en" || pathname.startsWith("/en/") ? "/en" : ""}/products/all?keyword=${encodeURIComponent(trimmed)}`)}
                 className="mt-1 flex w-full items-center justify-between rounded-xl border-t border-[#8A5E3A]/10 px-2.5 pb-1 pt-2.5 text-xs font-bold text-[#B45328] transition hover:text-[#9A3D12]"
               >
                 <span>查看「{trimmed}」的全部 {totalMatches} 款商品</span>
@@ -385,7 +388,7 @@ export default function LiquidGlobalSearchBar({
               <div>未找到与「{trimmed}」直接匹配的商品</div>
               <button
                 type="button"
-                onClick={() => navigateWithTransition(`/products/all?keyword=${encodeURIComponent(trimmed)}`)}
+                onClick={() => navigateWithTransition(`${pathname === "/en" || pathname.startsWith("/en/") ? "/en" : ""}/products/all?keyword=${encodeURIComponent(trimmed)}`)}
                 className="mt-2 inline-flex items-center gap-1 font-semibold text-[#C24D18] hover:underline"
               >
                 <span>前往全部商品页筛选</span>

@@ -73,7 +73,7 @@ export async function GET(request: Request, context: RouteContext) {
     const targetUserIds = linkedScope.userIds;
     const effectiveProfile = {
       ...baseProfile,
-      balance: Number((baseProfile.balance + linkedScope.extraBalance).toFixed(6)),
+      balance: Number(baseProfile.balance.toFixed(6)),
     };
 
     const [compatibility, orders, recharges, transactions, deliveries, statusHistory, riskRecords, riskEvents, auditLogs, paymentTrustProfile] = await Promise.all([
@@ -124,6 +124,8 @@ export async function GET(request: Request, context: RouteContext) {
       profile: effectiveProfile,
       paymentTrustProfile,
       mergedUserIds: linkedScope.mergedGuestIds,
+      unmergedGuestBalance: Number(linkedScope.extraBalance.toFixed(6)),
+      unmergedGuests: linkedScope.unmergedGuests,
       summary: buildSummary(effectiveProfile, orders.rows, recharges.rows, riskEvents.rows),
       orders: recentOrderRows.map((row) => normalizeOrder(row, orderProductNames.map)),
       recharges: recharges.rows.slice(0, DETAIL_DISPLAY_LIMIT).map(normalizeRecharge),
@@ -251,11 +253,17 @@ async function resolveSameEmailUserScope(
 ) {
   const email = profile.email?.trim().toLowerCase() ?? "";
   if (!email || isSyntheticGuestEmail(email)) {
-    return { userIds: [profile.id], mergedGuestIds: [] as string[], extraBalance: 0 };
+    return {
+      userIds: [profile.id],
+      mergedGuestIds: [] as string[],
+      extraBalance: 0,
+      unmergedGuests: [] as Array<{ id: string; balance: number }>,
+    };
   }
 
   const linkedIds = new Set<string>([profile.id]);
   const mergedGuestIds: string[] = [];
+  const unmergedGuests: Array<{ id: string; balance: number }> = [];
   let extraBalance = 0;
 
   try {
@@ -270,9 +278,11 @@ async function resolveSameEmailUserScope(
       const rowEmail = String(row.email ?? "").trim().toLowerCase();
       if (rowEmail !== email) continue;
       if (row.id && row.id !== profile.id && !linkedIds.has(row.id)) {
+        const bal = Number(finiteNumber(row.balance).toFixed(6));
         linkedIds.add(row.id);
         mergedGuestIds.push(row.id);
-        extraBalance += finiteNumber(row.balance);
+        unmergedGuests.push({ id: row.id, balance: bal });
+        extraBalance += bal;
       }
     }
 
@@ -311,9 +321,11 @@ async function resolveSameEmailUserScope(
           ).trim().toLowerCase();
           if (contact && contact !== email) continue;
         }
+        const bal = Number(finiteNumber(row.balance).toFixed(6));
         linkedIds.add(row.id);
         mergedGuestIds.push(row.id);
-        extraBalance += finiteNumber(row.balance);
+        unmergedGuests.push({ id: row.id, balance: bal });
+        extraBalance += bal;
       }
     }
   } catch {
@@ -324,6 +336,7 @@ async function resolveSameEmailUserScope(
     userIds: Array.from(linkedIds),
     mergedGuestIds,
     extraBalance,
+    unmergedGuests,
   };
 }
 

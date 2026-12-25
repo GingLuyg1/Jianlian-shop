@@ -96,7 +96,7 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
       "海外礼品卡与官方充值卡 PIN 卡密 | Apple / Google Play / Steam / PSN 即时发卡 - 简联 Jianlian",
     descriptionZh:
       "提供 Apple Gift Card、Google Play、Steam、PSN、Xbox、Nintendo、OpenAI、Roblox、Valorant、Uber、Walmart 等多国官方礼品卡 PIN 卡密，7×24h 即时自动发卡并附中文指引。",
-    h1Zh: "礼品卡与充值卡：Apple / Google Play / Steam 官方卡密",
+    h1Zh: "礼品卡 / 充值卡",
     introZh:
       "涵盖 Apple、Google Play、Steam、PlayStation、Xbox、Nintendo、OpenAI、Roblox、Valorant、Uber 与 Walmart 等多国官方礼品卡 PIN 卡密，自动发货附中文指引。",
     titleEn:
@@ -117,7 +117,7 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
       "ChatGPT Plus / Claude / Gemini / Muse AI 会员充值与独享账号 - 简联 Jianlian",
     descriptionZh:
       "提供 ChatGPT Plus / Pro、Claude Pro、Gemini Plus / Pro / Ultra 与 Muse 等海外 AI 会员代充及独享成品账号服务，支持支付宝、微信与 USDT，支付后自动发货并附中文指引。",
-    h1Zh: "AI 会员充值：ChatGPT / Claude / Gemini / Muse 代充与账号",
+    h1Zh: "AI 会员充值",
     introZh:
       "覆盖 ChatGPT Plus / Pro、Claude Pro、Gemini 与 Muse 等海外 AI 会员代充及独享账号，无需海外银行卡，附中文使用指引。",
     titleEn:
@@ -138,7 +138,7 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
       "海外数字账号与美区 Apple ID | 社媒、邮箱、开发与跨境电商合规账号 - 简联 Jianlian",
     descriptionZh:
       "提供美区/日区/港区 Apple ID、Gmail、Outlook、Steam、Telegram、Discord、GitHub 等海外社媒、邮箱、开发与跨境电商合规数字账号，独立纯净，7×24h 自动发卡并附中文指引。",
-    h1Zh: "数字与社媒账号：美区 Apple ID 与海外合规账号",
+    h1Zh: "数字 / 社媒账号",
     introZh:
       "精选美区/日区/港区 Apple ID 及海外社媒、邮箱、开发与跨境电商合规数字账号，独立纯净，支付后自动发货并附中文指引。",
     titleEn:

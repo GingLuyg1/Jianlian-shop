@@ -116,7 +116,13 @@ function SupplierErrorDetails({ error }: { error: SupplierError }) {
           ? "请确认服务端已配置滴滴批发网 DIDIPIFA_API_TOKEN 密钥参数。"
           : error.code?.includes("XINGXUAN")
             ? "请确认服务端已配置星选AI XINGXUAN_API_KEY 与 XINGXUAN_API_SECRET 密钥参数。"
-            : null;
+            : error.code?.includes("FIVEMAIL")
+              ? "请确认服务端已配置 5mail 供应商密钥参数。"
+              : error.code?.includes("FIVESIM")
+                ? "请确认服务端已配置 5SIM 供应商密钥参数。"
+                : error.code?.includes("DAJU")
+                  ? "请确认服务端是否保留大橘AI历史渠道密钥参数（未配置时不影响主站交易）。"
+                  : null;
   return (
     <div className="space-y-1 text-xs">
       <div className="font-medium text-red-800">{error.message}</div>
@@ -440,16 +446,18 @@ export default function AdminSuppliersWorkspace() {
             >
               供应商概览
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveArea("products")}
-              className={cn(
-                "rounded-lg px-3 py-1 font-medium transition-colors",
-                activeArea === "products" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              供应商商品目录
-            </button>
+            {activeSupplier.supportsProducts !== false ? (
+              <button
+                type="button"
+                onClick={() => setActiveArea("products")}
+                className={cn(
+                  "rounded-lg px-3 py-1 font-medium transition-colors",
+                  activeArea === "products" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                供应商商品目录
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -481,9 +489,11 @@ export default function AdminSuppliersWorkspace() {
                     <RefreshCcw className={cn("mr-1.5 h-3.5 w-3.5", detection.status === "checking" && "animate-spin")} />
                     检测连接 / 刷新余额
                   </Button>
-                  <Button size="sm" onClick={() => setActiveArea("products")}>
-                    浏览供应商商品
-                  </Button>
+                  {activeSupplier.supportsProducts !== false ? (
+                    <Button size="sm" onClick={() => setActiveArea("products")}>
+                      浏览供应商商品
+                    </Button>
+                  ) : null}
                 </div>
               </CardHeader>
 

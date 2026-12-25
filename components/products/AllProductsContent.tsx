@@ -1103,8 +1103,6 @@ export default function AllProductsContent({
                   <div
                     data-analytics-product={product.id}
                     key={`${listRenderKey}-${product.id}`}
-                    className={!isMobile && index < 14 ? "catalog-enter-item" : undefined}
-                    style={!isMobile && index < 14 ? { animationDelay: `${Math.min(index * 24, 220)}ms` } : undefined}
                   >
                     {isMobile ? (
                       <a

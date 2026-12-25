@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import { useLocalizedStorefrontHref } from "@/hooks/use-localized-href";
 import { Check, CreditCard, Wallet } from "lucide-react";
 import {
   getPaymentMethodOption,
@@ -79,6 +80,7 @@ export function PaymentMethodSelect({
   balanceInsufficient?: boolean;
   disabled?: boolean;
 }) {
+  const lh = useLocalizedStorefrontHref();
   const router = useRouter();
   const [hoveredMethod, setHoveredMethod] = useState<PaymentMethodCode | null>(null);
   const selectedMeta = getPaymentMethodDisplayMeta(selected, availableBalance);
@@ -220,14 +222,14 @@ export function PaymentMethodSelect({
                       onClick={(event) => {
                         event.stopPropagation();
                         onOpenChange(false);
-                        router.push(rechargeHref || "/products/account-recharge");
+                        router.push(rechargeHref || lh("/products/account-recharge"));
                       }}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
                           event.stopPropagation();
                           onOpenChange(false);
-                          router.push(rechargeHref || "/products/account-recharge");
+                          router.push(rechargeHref || lh("/products/account-recharge"));
                         }
                       }}
                       className="shrink-0 cursor-pointer rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-[11px] font-semibold text-primary transition hover:border-orange-300 hover:bg-orange-100"

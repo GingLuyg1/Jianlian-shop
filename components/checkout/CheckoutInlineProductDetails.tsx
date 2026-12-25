@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useLocalizedStorefrontHref } from "@/hooks/use-localized-href";
 import {
   ArrowRight,
   BookOpen,
@@ -696,6 +697,7 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
 }
 
 export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
+  const lh = useLocalizedStorefrontHref();
   const deliveryCopy = resolvePublicDeliveryCopy({
     deliveryType: (product as unknown as { delivery_type?: string | null }).delivery_type,
     deliveryMethod: product.deliveryMethod,
@@ -768,7 +770,7 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
               <br />
               其他账号环境或地区异常可先查看{" "}
               <Link
-                href="/tutorials?topic=gemini"
+                href={lh("/tutorials?topic=gemini")}
                 className="font-bold text-red-800 underline underline-offset-4 hover:text-red-600"
               >
                 站内 Gemini 使用与排查教程
@@ -819,7 +821,7 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
               <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
             </a>
             <Link
-              href="/tutorials?topic=gemini"
+              href={lh("/tutorials?topic=gemini")}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
             >
               查看 Gemini 教程
@@ -885,7 +887,7 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
               <br />
               过不了其他异常问题请先参考{" "}
               <Link
-                href="/tutorials?topic=gemini"
+                href={lh("/tutorials?topic=gemini")}
                 className="font-semibold text-orange-700 underline underline-offset-4 hover:text-orange-600"
               >
                 站内教程
@@ -907,6 +909,7 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
 }
 
 export function AntigravityVerifyPassDetails({ product }: { product: Product }) {
+  const lh = useLocalizedStorefrontHref();
   const { locale } = useStorefrontLocale();
   const isEn = locale === "en";
 
@@ -1154,7 +1157,7 @@ export function AntigravityVerifyPassDetails({ product }: { product: Product }) 
               {isEn ? "Contact Online Support" : "联系在线客服处理"}
             </button>
             <Link
-              href="/tools?tool=2fa"
+              href={lh("/tools?tool=2fa")}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
             >
               {isEn ? "2FA Code Tool" : "站内 2FA 验证码工具"}
@@ -1210,6 +1213,7 @@ export function AntigravityVerifyPassDetails({ product }: { product: Product }) 
 }
 
 export function GeminiGmailFixGuideDetails({ product }: { product: Product }) {
+  const lh = useLocalizedStorefrontHref();
   const methods = [
     {
       badge: "方案一 · 最简单",
@@ -1316,7 +1320,7 @@ export function GeminiGmailFixGuideDetails({ product }: { product: Product }) {
         </h3>
         <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
           <Link
-            href="/tutorials"
+            href={lh("/tutorials")}
             className="group flex flex-col justify-between rounded-xl border border-orange-200/70 bg-white/90 p-4 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
           >
             <div>
@@ -1334,7 +1338,7 @@ export function GeminiGmailFixGuideDetails({ product }: { product: Product }) {
           </Link>
 
           <Link
-            href="/tools?tool=ip-check"
+            href={lh("/tools?tool=ip-check")}
             className="group flex flex-col justify-between rounded-xl border border-orange-200/70 bg-white/90 p-4 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
           >
             <div>
@@ -1372,6 +1376,7 @@ export function GeminiGmailFixGuideDetails({ product }: { product: Product }) {
 }
 
 export function AppleIdCustomDetails({ product }: { product: Product }) {
+  const lh = useLocalizedStorefrontHref();
   const highlights = [
     {
       icon: Sparkles,
@@ -1538,7 +1543,7 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
             Apple ID 配套图文教程（新手必看）
           </h3>
           <Link
-            href="/tutorials?topic=apple-id&guide=usage"
+            href={lh("/tutorials?topic=apple-id&guide=usage")}
             className="inline-flex items-center gap-1 text-xs font-semibold text-orange-700 hover:underline"
           >
             前往教程中心
@@ -1640,6 +1645,7 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
 }
 
 export function AppleIdDetails({ product }: { product: Product }) {
+  const lh = useLocalizedStorefrontHref();
   const profile = parseAppleIdProfile(product);
   const { isNoSecurity, bannerTitle } = profile;
   const deliveryCopy = resolvePublicDeliveryCopy({
@@ -2006,7 +2012,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
             Apple ID 配套图文教程（新手必看）
           </h3>
           <Link
-            href="/tutorials?topic=apple-id&guide=usage"
+            href={lh("/tutorials?topic=apple-id&guide=usage")}
             className="inline-flex items-center gap-1 text-xs font-semibold text-orange-700 hover:underline"
           >
             前往教程中心
@@ -2146,6 +2152,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
 }
 
 export function GptPremadeAccountDetails({ product }: { product: Product }) {
+  const lh = useLocalizedStorefrontHref();
   const deliveryCopy = resolvePublicDeliveryCopy({
     deliveryType: (product as unknown as { delivery_type?: string | null }).delivery_type,
     deliveryMethod: product.deliveryMethod,
@@ -2277,7 +2284,7 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
             绝无二次销售或共享合租
           </span>
           <a
-            href="/tools?tool=2fa"
+            href={lh("/tools?tool=2fa")}
             target="_blank"
             rel="noopener noreferrer"
             className="ml-auto inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 font-semibold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-50"
@@ -2367,7 +2374,7 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
                 <span>官方客户端下载</span>
               </a>
               <Link
-                href="/products/sim-cards"
+                href={lh("/products/sim-cards")}
                 className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-amber-600"
               >
                 <Smartphone className="h-3 w-3" />
@@ -2415,6 +2422,7 @@ function ChatGptGuideHeroBanner({
   subtitle?: string;
   actionText?: string;
 }) {
+  const lh = useLocalizedStorefrontHref();
   return (
     <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-950 via-slate-900 to-slate-900 p-5 text-white shadow-md sm:p-6 border border-slate-800">
       <div className="absolute -right-12 -top-12 h-44 w-44 rounded-full bg-primary/20 blur-3xl pointer-events-none" />
@@ -2429,7 +2437,7 @@ function ChatGptGuideHeroBanner({
           </div>
         </div>
         <Link
-          href="/tutorials?topic=chatgpt-guide"
+          href={lh("/tutorials?topic=chatgpt-guide")}
           className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-primary/90 sm:text-sm"
         >
           <span>{actionText}</span>

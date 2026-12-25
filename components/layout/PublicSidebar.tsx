@@ -58,6 +58,7 @@ import {
   SIDEBAR_DRAG_PANEL_LEFT_GUTTER,
 } from "@/lib/motion/sidebar-drawer-drag";
 import { isHomeStorefrontPath, startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
+import { localizeStorefrontHref } from "@/lib/seo/catalog-seo-content";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import { JianlianBrandLockup } from "@/components/brand/JianlianBrandLockup";
 import SidebarSlidingList from "./SidebarSlidingList";
@@ -692,18 +693,20 @@ export default function PublicSidebar({
     if (typeof window === "undefined") return;
     // Idle prefetch eliminates route chunk stall on home <-> inner page switches.
     const run = () => {
-      if (pathname === "/" || pathname === "/en") {
-        router.prefetch("/products/all");
-        router.prefetch("/products/digital-accounts");
-        router.prefetch("/products/sim-cards");
-        router.prefetch("/products/ai-membership");
-        router.prefetch("/products/gift-cards");
+      const currentLocale = pathname === "/en" || pathname.startsWith("/en/") ? "en" : "zh-CN";
+      const normalizedPath = pathname === "/en" ? "/" : pathname.startsWith("/en/") ? pathname.slice(3) : pathname;
+      if (normalizedPath === "/") {
+        router.prefetch(localizeStorefrontHref("/products/all", currentLocale));
+        router.prefetch(localizeStorefrontHref("/products/digital-accounts", currentLocale));
+        router.prefetch(localizeStorefrontHref("/products/sim-cards", currentLocale));
+        router.prefetch(localizeStorefrontHref("/products/ai-membership", currentLocale));
+        router.prefetch(localizeStorefrontHref("/products/gift-cards", currentLocale));
       } else {
-        router.prefetch("/");
+        router.prefetch(localizeStorefrontHref("/", currentLocale));
       }
       if (rows) void prefetchPublicProductCounts();
       prewarmStorefrontCategoryIcons();
-      if (pathname.startsWith("/products/sim-cards") || pathname.startsWith("/products/all") || pathname === "/" || pathname === "/en") {
+      if (normalizedPath.startsWith("/products/sim-cards") || normalizedPath.startsWith("/products/all") || normalizedPath === "/") {
         prewarmSimCarrierIcons();
       }
     };
@@ -795,15 +798,18 @@ export default function PublicSidebar({
     };
   }, [pathname, layoutSignature, isMobile, drawerMode, drawerOpen]);
 
+  const locale = pathname === "/en" || pathname.startsWith("/en/") ? "en" : "zh-CN";
+  const normalizedPathname = pathname === "/en" ? "/" : pathname.startsWith("/en/") ? pathname.slice(3) : pathname;
   const isActive = (href: string) => {
-    if (href === "/") return pathname === "/";
-    if (href === "/account") return pathname === "/account" || (pathname.startsWith("/account/") && !pathname.startsWith("/account/orders"));
-    return pathname.startsWith(href);
+    if (href === "/") return normalizedPathname === "/";
+    if (href === "/account") return normalizedPathname === "/account" || (normalizedPathname.startsWith("/account/") && !normalizedPathname.startsWith("/account/orders"));
+    return normalizedPathname.startsWith(href);
   };
 
   const renderLink = (item: (typeof menuItems)[number]) => {
     const Icon = item.icon;
     const active = isActive(item.href);
+    const localizedHref = localizeStorefrontHref(item.href, locale);
 
     if (isCatalogCategoryHref(item.href) && !confirmed) {
       return (
@@ -828,19 +834,19 @@ export default function PublicSidebar({
     return (
       <li key={item.href}>
         <Link
-          href={item.href}
+          href={localizedHref}
           prefetch={true}
           data-sidebar-link={item.href}
           data-sidebar-active={active ? "true" : undefined}
           aria-current={active ? "page" : undefined}
           onMouseEnter={() => {
-            router.prefetch(item.href);
+            router.prefetch(localizedHref);
             if (rows && isCatalogCategoryHref(item.href)) void prefetchDefaultPublicProductPage(item.href, rows, true);
             if (item.href === "/products/sim-cards" || item.href === "/products/all") prewarmSimCarrierIcons();
             if (item.href === "/api-otp") void prefetchApiOtpCatalog(false);
           }}
           onFocus={() => {
-            router.prefetch(item.href);
+            router.prefetch(localizedHref);
             if (rows && isCatalogCategoryHref(item.href)) void prefetchDefaultPublicProductPage(item.href, rows, true);
             if (item.href === "/products/sim-cards" || item.href === "/products/all") prewarmSimCarrierIcons();
             if (item.href === "/api-otp") void prefetchApiOtpCatalog(false);
@@ -876,10 +882,10 @@ export default function PublicSidebar({
               const handledHomeExit = startStorefrontPageExit(
                 event,
                 pathname,
-                item.href,
-                () => router.push(item.href),
+                localizedHref,
+                () => router.push(localizedHref),
                 () => {
-                  router.prefetch(item.href);
+                  router.prefetch(localizedHref);
                   if (item.href === "/api-otp" && !peekApiOtpCatalog()) {
                     void prefetchApiOtpCatalog(false);
                   } else if (rows && isCatalogCategoryHref(item.href)) {
@@ -893,14 +899,14 @@ export default function PublicSidebar({
             if (item.href === "/api-otp" && !peekApiOtpCatalog()) {
               event.preventDefault();
               setClickedHref(item.href);
-              router.prefetch(item.href);
+              router.prefetch(localizedHref);
               void Promise.race([
                 prefetchApiOtpCatalog(false),
                 new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 150)),
               ]).then(() => {
                 if (navTokenRef.current !== navToken) return;
                 if (isCatalogStyleTransitionPath(pathname)) {
-                  router.push(item.href);
+                  router.push(localizedHref);
                   return;
                 }
                 const syntheticEvent = {
@@ -914,12 +920,12 @@ export default function PublicSidebar({
                 const handled = startStorefrontPageExit(
                   syntheticEvent,
                   pathname,
-                  item.href,
-                  () => router.push(item.href),
-                  () => router.prefetch(item.href)
+                  localizedHref,
+                  () => router.push(localizedHref),
+                  () => router.prefetch(localizedHref)
                 );
                 if (!handled) {
-                  router.push(item.href);
+                  router.push(localizedHref);
                 }
               });
               return;

@@ -1229,7 +1229,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                 ) : null}
 
                 {/* 商品 & 订单明细卡 */}
-                <div className="space-y-2.5 rounded-2xl border border-white/90 bg-white/70 p-4 text-xs shadow-xs backdrop-blur-md">
+                <div data-no-currency-convert={fiatFeeEstimate ? "true" : undefined} className="space-y-2.5 rounded-2xl border border-white/90 bg-white/70 p-4 text-xs shadow-xs backdrop-blur-md">
                   <div className="rounded-xl border border-orange-100/80 bg-[#fffaf5] p-2.5">
                     <div className="font-bold leading-snug text-slate-900">{productName}</div>
                     {firstItem?.sku_title ? (

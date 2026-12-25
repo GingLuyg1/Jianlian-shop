@@ -548,9 +548,12 @@ export default function PublicTopInfoBar({
 
             {/* 3. 账户余额（紧凑态丝滑折叠文字仅显钱包图标） */}
             <Link
-              href={user ? "/products/account-recharge" : "/login"}
+              href={user ? (pathname === "/en" || pathname.startsWith("/en/") ? "/en/products/account-recharge" : "/products/account-recharge") : "/login"}
               onClick={(event) =>
-                handleTopBarLinkClick(event, user ? "/products/account-recharge" : "/login")
+                handleTopBarLinkClick(
+                  event,
+                  user ? (pathname === "/en" || pathname.startsWith("/en/") ? "/en/products/account-recharge" : "/products/account-recharge") : "/login"
+                )
               }
               title={`账户余额：¥${displayBalance.toFixed(2)}`}
               aria-label={`账户余额 ¥${displayBalance.toFixed(2)}`}

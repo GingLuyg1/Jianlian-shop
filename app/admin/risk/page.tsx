@@ -3,18 +3,15 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, RefreshCcw, Search, ShieldAlert, ShieldCheck } from "lucide-react";
+import { CheckCircle2, ChevronDown, RefreshCcw, Search, ShieldAlert, ShieldCheck } from "lucide-react";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
-import { GlassOpsHintBanner } from "@/components/admin/glass";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import AdminDateRangePicker from "@/components/admin/v2/AdminDateRangePicker";
 import {
-  AdminFilterBar,
   AdminListPagination,
-  AdminListStat,
-  AdminListStats,
   AdminListSurface,
   AdminTableViewport,
   adminListControlClass,
@@ -157,6 +154,7 @@ export default function AdminRiskPage() {
   const [endAt, setEndAt] = useState(initial.get("endAt") ?? "");
   const [sort, setSort] = useState(initial.get("sort") ?? "newest");
   const [page, setPage] = useState(Math.max(Number(initial.get("page") ?? 1) || 1, 1));
+  const [rulesExpanded, setRulesExpanded] = useState(false);
   const debouncedSearch = useDebouncedValue(search);
 
   const queryString = useMemo(() => {
@@ -229,7 +227,7 @@ export default function AdminRiskPage() {
     <AdminPageShell
       variant="v2"
       title="风险审核中心"
-      description="实时自动监控恶意占单锁库、高频拉起支付、第三方流水重放及已交付数字卡密异常退款。正常交易不会在此产生告警记录。"
+      description="点击任一风险事件查看证据并执行通过 / 观察 / 解除 / 拒绝；正常交易不会在此产生告警记录。"
       actions={
         <Button className="h-11 sm:h-9" variant="outline" onClick={() => void loadRisk()} disabled={loading}>
           <RefreshCcw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
@@ -237,121 +235,128 @@ export default function AdminRiskPage() {
         </Button>
       }
     >
-      <GlassOpsHintBanner
-        tone="warning"
-        title="风控处置指引"
-        hint="点击任一风险事件进入详情页，可按核查结果执行「通过 / 观察 / 解除 / 拒绝」（高风险操作需二次确认并记录审计原因）。"
-        lookupHref="/admin/lookup"
-      />
-      <AdminListStats>
-        {cards.map(([label, value]) => (
-          <AdminListStat
-            key={label}
-            label={label}
-            value={value}
-            tone={label === "高风险" && value > 0 ? "warning" : "neutral"}
-            icon={<ShieldAlert className="h-4 w-4" />}
-          />
-        ))}
-      </AdminListStats>
-
-      {/* 风控策略总览说明面板 */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-emerald-200/60 bg-emerald-50 text-emerald-600">
-              <ShieldCheck className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                实时自动化风控引擎运行中
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                  <CheckCircle2 className="h-3 w-3" /> 14 项防护规则已启用
-                </span>
-              </h2>
-              <p className="text-xs text-slate-500">
-                本页面汇聚触发风控阈值的异常交易与行为证据。点击下方任意规则卡片可快速筛选对应记录。
-              </p>
-            </div>
-          </div>
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-2 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {cards.map(([label, value]) => {
+            const isActive =
+              (label === "当前待审核" && status === "pending") ||
+              (label === "高风险" && level === "high") ||
+              (label === "已处理" && status === "resolved");
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => {
+                  if (label === "当前待审核") {
+                    setStatus(status === "pending" ? "all" : "pending");
+                  } else if (label === "高风险") {
+                    setLevel(level === "high" ? "all" : "high");
+                  } else if (label === "已处理") {
+                    setStatus(status === "resolved" ? "all" : "resolved");
+                  }
+                  setPage(1);
+                }}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs transition-colors",
+                  isActive
+                    ? "border-orange-300 bg-orange-50 text-orange-800"
+                    : label === "高风险" && value > 0
+                      ? "border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-50"
+                      : "border-slate-200/80 bg-slate-50/70 text-slate-700 hover:bg-slate-100/80"
+                )}
+              >
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                <span>{label}</span>
+                <span className="font-bold tabular-nums">{value}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {ACTIVE_PROTECTION_RULES.map((rule) => (
-            <div
-              key={rule.code}
-              onClick={() => setSearch(rule.code)}
-              className="group cursor-pointer rounded-xl border border-slate-200/75 bg-slate-50/60 p-3 transition-all hover:border-blue-300 hover:bg-blue-50/30"
-              title={`点击筛选“${rule.title}”记录`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700">{rule.title}</span>
-                <span className="rounded-md border border-slate-200/80 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                  {rule.weight}
-                </span>
-              </div>
-              <div className="mt-1 text-[11px] font-medium text-blue-600/90">触发阈值：{rule.threshold}</div>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{rule.desc}</p>
-            </div>
-          ))}
-        </div>
+        <button
+          type="button"
+          onClick={() => setRulesExpanded((prev) => !prev)}
+          aria-expanded={rulesExpanded}
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-2.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100/80"
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          <span>防护规则（14 项启用）</span>
+          <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", rulesExpanded && "rotate-180")} />
+        </button>
       </div>
 
-      <AdminListSurface>
-        <AdminFilterBar
-          className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5"
-          primary={
-            <>
-              <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1">
-                <span className="sr-only">搜索风险事件</span>
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="用户邮箱 / 订单号 / 规则 / 记录号"
-                  className={cn(adminListControlClass, "w-full pl-9 pr-3 outline-none")}
-                />
-              </label>
-              <Select label="风险等级" value={level} onChange={setLevel} options={LEVELS} />
-              <Select label="状态" value={status} onChange={setStatus} options={STATUSES} />
-            </>
-          }
-          advanced={
-            <>
-              <Select label="业务类型" value={businessType} onChange={setBusinessType} options={BUSINESS_TYPES} />
-              <label className="flex items-center gap-1.5 rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-white px-2.5 text-xs text-slate-500">
-                <span className="shrink-0">起</span>
-                <input
-                  aria-label="开始时间"
-                  title="开始时间"
-                  type="datetime-local"
-                  value={startAt}
-                  onChange={(event) => setStartAt(event.target.value)}
-                  className="h-10 min-w-0 flex-1 bg-transparent text-sm text-slate-800 focus:outline-none sm:h-8"
-                />
-              </label>
-              <label className="flex items-center gap-1.5 rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-white px-2.5 text-xs text-slate-500">
-                <span className="shrink-0">止</span>
-                <input
-                  aria-label="结束时间"
-                  title="结束时间"
-                  type="datetime-local"
-                  value={endAt}
-                  onChange={(event) => setEndAt(event.target.value)}
-                  className="h-10 min-w-0 flex-1 bg-transparent text-sm text-slate-800 focus:outline-none sm:h-8"
-                />
-              </label>
-              <Select label="排序" value={sort} onChange={setSort} options={SORTS} />
+      {rulesExpanded ? (
+        <div className="mb-2.5 rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-2xs">
+          <div className="mb-2 flex items-center gap-2 text-xs text-slate-600">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+            <span>点击下方任意规则卡片可快速筛选对应记录</span>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {ACTIVE_PROTECTION_RULES.map((rule) => (
               <button
+                key={rule.code}
                 type="button"
-                onClick={resetFilters}
-                className={cn(adminListControlClass, "px-3 text-slate-700 hover:bg-slate-50")}
+                onClick={() => {
+                  setSearch(rule.code);
+                  setPage(1);
+                }}
+                className={cn(
+                  "group rounded-xl border p-2.5 text-left transition-all",
+                  search === rule.code
+                    ? "border-blue-400 bg-blue-50/60"
+                    : "border-slate-200/75 bg-slate-50/60 hover:border-blue-300 hover:bg-blue-50/30"
+                )}
+                title={`点击筛选“${rule.title}”记录`}
               >
-                重置
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700">{rule.title}</span>
+                  <span className="rounded-md border border-slate-200/80 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                    {rule.weight}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[11px] font-medium text-blue-600/90">触发阈值：{rule.threshold}</div>
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{rule.desc}</p>
               </button>
-            </>
-          }
-        />
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <AdminListSurface>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--admin-v2-border)] px-3 py-2">
+          <label className="relative min-w-[200px] flex-1">
+            <span className="sr-only">搜索风险事件</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="用户邮箱 / 订单号 / 规则 / 记录号"
+              className={cn(adminListControlClass, "h-9 w-full rounded-xl pl-9 pr-3 text-xs outline-none")}
+            />
+          </label>
+          <Select label="风险等级" value={level} onChange={setLevel} options={LEVELS} />
+          <Select label="状态" value={status} onChange={setStatus} options={STATUSES} />
+          <Select label="业务类型" value={businessType} onChange={setBusinessType} options={BUSINESS_TYPES} />
+          <Select label="排序" value={sort} onChange={setSort} options={SORTS} />
+          <AdminDateRangePicker
+            startDate={startAt}
+            endDate={endAt}
+            onChange={(next) => {
+              setStartAt(next.startDate);
+              setEndAt(next.endDate);
+              setPage(1);
+            }}
+          />
+          {hasFilters ? (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className={cn(adminListControlClass, "h-9 shrink-0 rounded-xl px-2.5 text-xs text-slate-700 hover:bg-slate-50")}
+            >
+              重置
+            </button>
+          ) : null}
+        </div>
 
         <AdminTableViewport>
           {error ? (
