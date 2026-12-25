@@ -34,7 +34,6 @@ import {
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
 import { computeOrderRefundSummary } from "@/lib/orders/order-refund-display";
 import {
-  getOrderStatusLabel,
   normalizeOrderStatus,
   normalizePaymentStatus,
 } from "@/lib/orders/order-status";
@@ -238,20 +237,10 @@ export default function AdminOrdersPage() {
       title="订单管理"
       description="查看真实订单、优惠券抵扣、关联业务和处理时间线。"
       actions={(
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            prefetch={false}
-            href="/admin/lookup"
-            className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#cddbf8] bg-[#eef4ff]/90 px-3 text-xs font-medium text-[#2f51bc] transition-colors hover:bg-[#e1ecff] sm:h-9"
-          >
-            <Search className="h-3.5 w-3.5 shrink-0" />
-            <span>查单工作台</span>
-          </Link>
-          <Button className="h-10 whitespace-nowrap sm:h-9" variant="outline" size="sm" onClick={() => void loadOrders()} disabled={loading}>
-            <RefreshCcw className={cn("mr-1.5 h-3.5 w-3.5", loading && "animate-spin")} />
-            重新加载
-          </Button>
-        </div>
+        <Button className="h-10 whitespace-nowrap sm:h-9" variant="outline" size="sm" onClick={() => void loadOrders()} disabled={loading}>
+          <RefreshCcw className={cn("mr-1.5 h-3.5 w-3.5", loading && "animate-spin")} />
+          重新加载
+        </Button>
       )}
     >
       <div className="flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-hidden">
@@ -293,7 +282,7 @@ export default function AdminOrdersPage() {
           </div>
 
           <AdminFilterBar
-            className="sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[minmax(190px,1.5fr)_minmax(106px,1fr)_minmax(106px,1fr)_minmax(106px,1fr)_minmax(106px,1fr)_minmax(116px,1fr)_auto]"
+            className="sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[minmax(190px,1.6fr)_minmax(108px,1fr)_minmax(108px,1fr)_minmax(108px,1fr)_minmax(108px,1fr)_minmax(120px,1fr)_auto]"
             primary={<>
               <label className="relative min-w-0 sm:col-span-2 lg:col-span-2 xl:col-span-1">
                 <span className="sr-only">搜索订单</span>
@@ -377,7 +366,6 @@ export default function AdminOrdersPage() {
                   setPage(1);
                 }}
               />
-              <Button variant="ghost" size="sm" className="h-9 whitespace-nowrap px-2.5 text-xs" onClick={resetFilters}>重置</Button>
             </>}
           />
 
@@ -469,7 +457,7 @@ export default function AdminOrdersPage() {
                             </td>
 
                             {/* 商品摘要 */}
-                            <td className="max-w-[220px] px-3 py-2.5 align-middle text-slate-700" title={itemFullSummary}>
+                            <td className="max-w-[320px] px-3 py-2.5 align-middle text-slate-700" title={itemFullSummary}>
                               {firstItem ? (
                                 <div className="min-w-0">
                                   <div className="truncate text-xs font-medium text-slate-900">
@@ -477,7 +465,7 @@ export default function AdminOrdersPage() {
                                   </div>
                                   <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
                                     {firstItem.sku_title ? (
-                                      <span className="max-w-[130px] truncate">{firstItem.sku_title}</span>
+                                      <span className="max-w-[200px] truncate">{firstItem.sku_title}</span>
                                     ) : null}
                                     <span className="font-mono font-semibold text-slate-700">×{firstItem.quantity}</span>
                                     {items.length > 1 ? (
@@ -498,79 +486,89 @@ export default function AdminOrdersPage() {
                               ) : null}
                             </td>
 
-                            {/* 金额明细 */}
+                            {/* 金额明细（严格 ≤ 2 行） */}
                             <td className="whitespace-nowrap px-3 py-2.5 text-right align-middle tabular-nums">
-                              <div className="flex flex-col items-end gap-0.5">
+                              <div className="flex flex-col items-end gap-1">
                                 <div className="flex items-baseline gap-1.5">
-                                  {hasCouponOrder && originalTotal !== null && originalTotal > Number(order.total_amount ?? 0) ? (
-                                    <span className="text-[11px] text-slate-400 line-through">
-                                      {formatMoney(originalTotal, order.currency)}
-                                    </span>
-                                  ) : null}
-                                  <span
-                                    className={cn(
-                                      "text-sm font-semibold",
-                                      refundSummary.refundState === "full"
-                                        ? "text-slate-400 line-through"
-                                        : "text-slate-950"
-                                    )}
-                                  >
-                                    {formatMoney(order.total_amount, order.currency)}
-                                  </span>
+                                  {refundSummary.refundState === "partial" ? (
+                                    <>
+                                      <span className="text-[11px] text-slate-400 line-through">
+                                        {formatMoney(order.total_amount, order.currency)}
+                                      </span>
+                                      <span className="text-sm font-semibold text-slate-950">
+                                        {formatMoney(refundSummary.netAmount, order.currency)}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      {hasCouponOrder && originalTotal !== null && originalTotal > Number(order.total_amount ?? 0) ? (
+                                        <span className="text-[11px] text-slate-400 line-through">
+                                          {formatMoney(originalTotal, order.currency)}
+                                        </span>
+                                      ) : null}
+                                      <span
+                                        className={cn(
+                                          "text-sm font-semibold",
+                                          refundSummary.refundState === "full"
+                                            ? "text-slate-400 line-through"
+                                            : "text-slate-950"
+                                        )}
+                                      >
+                                        {formatMoney(order.total_amount, order.currency)}
+                                      </span>
+                                    </>
+                                  )}
                                 </div>
 
-                                {hasCouponOrder ? (
-                                  couponCode ? (
-                                    <Link
-                                      href={`/admin/coupons?search=${encodeURIComponent(couponCode)}`}
-                                      title={`查看优惠券 ${couponCode}`}
-                                      className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-50 to-fuchsia-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200/90 transition-colors hover:from-amber-100 hover:to-fuchsia-100"
-                                    >
-                                      <TicketPercent className="h-2.5 w-2.5 shrink-0 text-fuchsia-600" />
-                                      <span className="font-mono">券 {shortenCouponCode(couponCode)}</span>
-                                      {discountAmount > 0 ? (
-                                        <span className="text-fuchsia-700">· -{formatMoney(discountAmount, order.currency)}</span>
-                                      ) : null}
-                                    </Link>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200/90">
-                                      <TicketPercent className="h-2.5 w-2.5 shrink-0 text-amber-600" />
-                                      <span>券减 -{formatMoney(discountAmount, order.currency)}</span>
-                                    </span>
-                                  )
-                                ) : null}
+                                {hasCouponOrder || refundSummary.hasRefund ? (
+                                  <div className="flex flex-nowrap items-center justify-end gap-1">
+                                    {hasCouponOrder ? (
+                                      couponCode ? (
+                                        <Link
+                                          href={`/admin/coupons?search=${encodeURIComponent(couponCode)}`}
+                                          title={`查看优惠券 ${couponCode}`}
+                                          className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-50 to-fuchsia-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200/90 transition-colors hover:from-amber-100 hover:to-fuchsia-100"
+                                        >
+                                          <TicketPercent className="h-2.5 w-2.5 shrink-0 text-fuchsia-600" />
+                                          {discountAmount > 0 ? (
+                                            <span>用券 -{formatMoney(discountAmount, order.currency)}</span>
+                                          ) : (
+                                            <span className="font-mono">券 {shortenCouponCode(couponCode)}</span>
+                                          )}
+                                        </Link>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200/90">
+                                          <TicketPercent className="h-2.5 w-2.5 shrink-0 text-amber-600" />
+                                          <span>券减 -{formatMoney(discountAmount, order.currency)}</span>
+                                        </span>
+                                      )
+                                    ) : null}
 
-                                {refundSummary.hasRefund ? (
-                                  <div className="mt-0.5 flex flex-col items-end gap-0.5">
-                                    <span
-                                      className={cn(
-                                        "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1",
-                                        refundSummary.refundState === "full"
-                                          ? "bg-rose-50 text-rose-700 ring-rose-200/80"
-                                          : "bg-amber-50 text-amber-800 ring-amber-200/90"
-                                      )}
-                                    >
-                                      {refundSummary.listRefundTag}
-                                    </span>
-                                    <span className="text-[11px] font-medium text-emerald-700">
-                                      实收净额 {formatMoney(refundSummary.netAmount, order.currency)}
-                                    </span>
+                                    {refundSummary.hasRefund ? (
+                                      <span
+                                        title={`${refundSummary.listRefundTag} · 实收净额 ${formatMoney(refundSummary.netAmount, order.currency)}`}
+                                        className={cn(
+                                          "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1",
+                                          refundSummary.refundState === "full"
+                                            ? "bg-rose-50 text-rose-700 ring-rose-200/80"
+                                            : "bg-amber-50 text-amber-800 ring-amber-200/90"
+                                        )}
+                                      >
+                                        已退 {formatMoney(refundSummary.refundedAmount, order.currency)}
+                                      </span>
+                                    ) : null}
                                   </div>
                                 ) : null}
                               </div>
                             </td>
 
-                            {/* 状态 */}
+                            {/* 状态（单行整齐徽章） */}
                             <td className="whitespace-nowrap px-3 py-2.5 text-center align-middle">
-                              <div className="flex flex-col items-center gap-0.5">
-                                <AdminStatusBadge tone={combinedBadge.tone}>{combinedBadge.label}</AdminStatusBadge>
-                                {refundSummary.refundState === "partial" && (orderStatus === "completed" || orderStatus === "delivered") ? (
-                                  <span className="text-[10px] text-slate-500">原单{getOrderStatusLabel(orderStatus)}</span>
-                                ) : null}
-                                {refundSummary.refundState === "full" ? (
-                                  <span className="text-[10px] text-rose-600">全额退款</span>
-                                ) : null}
-                              </div>
+                              <AdminStatusBadge
+                                tone={refundSummary.refundState === "full" ? "danger" : combinedBadge.tone}
+                              >
+                                {refundSummary.refundState === "full" ? "全额退款" : combinedBadge.label}
+                              </AdminStatusBadge>
                             </td>
 
                             {/* 交付方式 */}
