@@ -16,6 +16,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileText,
   Headphones,
   KeyRound,
   Loader2,
@@ -36,7 +37,11 @@ import { Bep20OrderPaymentSummary } from "@/components/account/orders/Bep20Order
 import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
 import { EsimDeliveryView } from "@/components/orders/EsimDeliveryView";
 import { GiftCardDeliveryView } from "@/components/orders/GiftCardDeliveryView";
-import { WhiteLabelReceiptButton } from "@/components/orders/WhiteLabelReceiptModal";
+import {
+  WhiteLabelReceiptButton,
+  WhiteLabelReceiptModal,
+} from "@/components/orders/WhiteLabelReceiptModal";
+import { isOrderEligibleForWhiteLabelReceipt } from "@/lib/orders/white-label-receipt";
 import { SecureOrderDelivery } from "@/components/account/orders/SecureOrderDelivery";
 import { parseEsimDeliveryBlocks } from "@/lib/orders/esim-delivery";
 import {
@@ -251,6 +256,7 @@ function MyOrdersContent() {
   const [error, setError] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [selectedGuestOrder, setSelectedGuestOrder] = useState<GuestLookupOrder | null>(null);
+  const [selectedGuestReceiptOrder, setSelectedGuestReceiptOrder] = useState<GuestLookupOrder | null>(null);
 
   // Unified guest order lookup state (Email OTP tab + OrderNo+Token credential tab)
   const [guestQueryTab, setGuestQueryTab] = useState<"email" | "token">("email");
@@ -410,6 +416,7 @@ function MyOrdersContent() {
     orderPageCacheRef.current.clear();
     setSelectedOrder(null);
     setSelectedGuestOrder(null);
+    setSelectedGuestReceiptOrder(null);
     setQueryOpen(false);
     setDraftSearch("");
     appliedSearchRef.current = "";
@@ -1502,6 +1509,7 @@ function MyOrdersContent() {
                   <div className="flex flex-wrap items-center gap-2">
                     <WhiteLabelReceiptButton
                       order={tokenOrder}
+                      allowRefunded={false}
                       label="英文电子收据"
                       className="h-8 rounded-full border-orange-200/90 bg-white/90 text-xs font-semibold text-[#9a3412] hover:bg-orange-50"
                     />
@@ -1864,17 +1872,19 @@ function MyOrdersContent() {
         key={`query-${identity.epoch}-${isSignedInMember ? "member" : "guest"}`}
         open={queryOpen}
         isSignedInMember={isSignedInMember}
-        detailModalOpen={Boolean(selectedOrder || selectedGuestOrder)}
+        detailModalOpen={Boolean(selectedOrder || selectedGuestOrder || selectedGuestReceiptOrder)}
         initialEmail={guestInitialEmail}
         initialGuestOrders={guestInitialOrders}
         onClose={() => {
           setQueryOpen(false);
           setSelectedOrder(null);
           setSelectedGuestOrder(null);
+          setSelectedGuestReceiptOrder(null);
         }}
         onCopyOrderNo={copyOrderNo}
         onViewMemberOrder={(order) => setSelectedOrder(order)}
         onViewGuestOrder={(order) => setSelectedGuestOrder(order)}
+        onOpenGuestReceipt={(order) => setSelectedGuestReceiptOrder(order)}
       />
 
       <UserOrderDrawer
@@ -1891,6 +1901,15 @@ function MyOrdersContent() {
         onClose={() => setSelectedGuestOrder(null)}
         onCopyOrderNo={copyOrderNo}
       />
+
+      <WhiteLabelReceiptModal
+        open={Boolean(selectedGuestReceiptOrder)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setSelectedGuestReceiptOrder(null);
+        }}
+        order={selectedGuestReceiptOrder}
+        allowRefunded={false}
+      />
     </div>
   );
 }
@@ -1905,6 +1924,7 @@ function OrderEmailQueryDialog({
   onCopyOrderNo,
   onViewMemberOrder,
   onViewGuestOrder,
+  onOpenGuestReceipt,
 }: {
   open: boolean;
   isSignedInMember: boolean;
@@ -1915,6 +1935,7 @@ function OrderEmailQueryDialog({
   onCopyOrderNo: (orderNo: string) => void | Promise<void>;
   onViewMemberOrder: (order: OrderRecord) => void;
   onViewGuestOrder: (order: GuestLookupOrder) => void;
+  onOpenGuestReceipt: (order: GuestLookupOrder) => void;
 }) {
   const [email, setEmail] = useState("");
   const [queryEmail, setQueryEmail] = useState("");
@@ -2288,19 +2309,39 @@ function OrderEmailQueryDialog({
                               {formatDate(order.createdAt)}
                             </td>
                             <td data-label="操作" className="px-3 py-2.5 text-center align-middle">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() =>
-                                  onViewGuestOrder(
-                                    queryEmail && !order.customerEmail
-                                      ? { ...order, customerEmail: queryEmail }
-                                      : order
-                                  )
-                                }
-                              >
-                                查看详情
-                              </Button>
+                              {(() => {
+                                const orderWithEmail =
+                                  queryEmail && !order.customerEmail
+                                    ? { ...order, customerEmail: queryEmail }
+                                    : order;
+                                const canOpenReceipt = isOrderEligibleForWhiteLabelReceipt(orderWithEmail, {
+                                  allowRefunded: false,
+                                });
+                                return (
+                                  <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
+                                    {canOpenReceipt ? (
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        data-testid="guest-list-white-label-receipt-btn"
+                                        onClick={() => onOpenGuestReceipt(orderWithEmail)}
+                                        className="h-7 whitespace-nowrap border-orange-200/90 bg-white px-2.5 text-xs font-semibold text-[#9a3412] hover:bg-orange-50"
+                                      >
+                                        <FileText className="mr-1 h-3.5 w-3.5" />
+                                        英文收据
+                                      </Button>
+                                    ) : null}
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => onViewGuestOrder(orderWithEmail)}
+                                    >
+                                      查看详情
+                                    </Button>
+                                  </div>
+                                );
+                              })()}
                             </td>
                           </tr>
                         );
@@ -2585,6 +2626,7 @@ function GuestOrderDetailModal({
               <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                 <WhiteLabelReceiptButton
                   order={order}
+                  allowRefunded={false}
                   label="英文电子收据 / Receipt"
                   className="border-orange-200/90 bg-white text-xs font-semibold text-[#9a3412] hover:bg-orange-50"
                 />

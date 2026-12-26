@@ -28,8 +28,8 @@ test("supplier operations UI uses active admin APIs without Daju or fulfillment 
   assert.match(uiRegistry, /adminEndpoint: "\/api\/admin\/suppliers\/didipifa"/);
   assert.match(uiRegistry, /adminEndpoint: "\/api\/admin\/suppliers\/xingxuan"/);
   assert.match(uiRegistry, /adminEndpoint: "\/api\/admin\/suppliers\/bitrefill"/);
-  assert.match(uiRegistry, /adminEndpoint: "\/api\/admin\/suppliers\/kuajingzy"/);
-  assert.doesNotMatch(uiRegistry, /\/api\/admin\/suppliers\/daju/);
+  assert.doesNotMatch(uiRegistry, /\/api\/admin\/suppliers\/kuajingzy/);
+  assert.match(uiRegistry, /code: "daju"[\s\S]*?大橘AI（历史受控）[\s\S]*?adminEndpoint: "\/api\/admin\/suppliers\/daju"/);
   assert.match(supplierWorkspace, /activeSupplier\.adminEndpoint}\?resource=balance/);
   assert.match(supplierWorkspace, /activeSupplier\.adminEndpoint}\?resource=products/);
   assert.match(supplierWorkspace, /activeSupplier\.adminEndpoint}\?resource=product&id=\$\{encodeURIComponent\(String\(productId\)\)\}/);
@@ -42,13 +42,23 @@ test("supplier operations UI uses active admin APIs without Daju or fulfillment 
   assert.match(products, /<AdminSupplierBindingSheet/);
   assert.match(products, /<SupplierBindingBadge product=\{product\}/);
 
-  // Retired Daju UI/API bindings must be gone from active binding sheet and admin routes.
+  // Retired Daju and KuajingZY UI/API bindings must be gone from active binding sheet.
   assert.doesNotMatch(bindingSheet, /\/api\/admin\/suppliers\/daju/);
+  assert.doesNotMatch(bindingSheet, /KuajingZySkuBindingFields/);
   assert.match(bindingSheet, /<DidipifaSkuBindingFields/);
-  assert.match(bindingSheet, /<KuajingZySkuBindingFields/);
   assert.match(bindingSheet, /<BitrefillSkuBindingFields/);
-  assert.equal(existsSync(join(process.cwd(), "app/api/admin/suppliers/daju/route.ts")), false);
+  assert.equal(existsSync(join(process.cwd(), "components/admin/suppliers/KuajingZySkuBindingFields.tsx")), false);
+  assert.equal(existsSync(join(process.cwd(), "app/api/admin/suppliers/daju/route.ts")), true);
   assert.equal(existsSync(join(process.cwd(), "app/api/admin/suppliers/daju/bindings/[productId]/route.ts")), false);
+  for (const kjRoute of [
+    "app/api/admin/suppliers/kuajingzy/route.ts",
+    "app/api/admin/suppliers/kuajingzy/bindings/[productId]/route.ts",
+    "app/api/admin/suppliers/kuajingzy/stock/[productId]/route.ts",
+  ]) {
+    const src = readFileSync(join(process.cwd(), kjRoute), "utf8");
+    assert.match(src, /KUAJINGZY_RETIRED/);
+    assert.match(src, /status:\s*410/);
+  }
 
   assert.match(products, /metadata_base/);
   assert.match(products, /\{ \.\.\.productForm\.metadata_base \}/);

@@ -130,11 +130,16 @@ function normalizeOrder(
     unitPrice: normalizeNumber(item.unit_price),
     lineTotal: normalizeNumber(item.line_total),
   }));
-  const eligibleForReceipt = isOrderEligibleForWhiteLabelReceipt({
-    payment_status: row.payment_status,
-    status: row.status,
-    paid_at: row.paid_at,
-  });
+  const eligibleForReceipt = isOrderEligibleForWhiteLabelReceipt(
+    {
+      payment_status: row.payment_status,
+      status: row.status,
+      paid_at: row.paid_at,
+      total_amount: row.total_amount,
+      refunded_amount: row.refunded_amount,
+    },
+    { allowRefunded: false }
+  );
   const rawDeliveryNotes = eligibleForReceipt
     ? deliveries
         .filter((d: Record<string, unknown>) => {

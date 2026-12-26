@@ -9,6 +9,7 @@ export {
   parseSplitFulfillmentCandidatesFromNote,
   RECEIPT_MERCHANT,
   type WhiteLabelReceipt,
+  type WhiteLabelReceiptEligibilityOptions,
   type WhiteLabelReceiptLineItem,
   type WhiteLabelReceiptSplitFulfillment,
   type WhiteLabelReceiptSplitOverride,

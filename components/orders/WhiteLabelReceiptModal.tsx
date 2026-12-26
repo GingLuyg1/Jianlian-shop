@@ -322,11 +322,13 @@ export function WhiteLabelReceiptModal({
   onOpenChange,
   order,
   allowAdminSplitOverride = false,
+  allowRefunded = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   order: WhiteLabelReceiptOrderInput | null;
   allowAdminSplitOverride?: boolean;
+  allowRefunded?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
@@ -381,15 +383,16 @@ export function WhiteLabelReceiptModal({
   }, [allowAdminSplitOverride, manualSplitDenom, manualSplitQty]);
 
   const receipt = useMemo(() => {
-    if (!order || !isOrderEligibleForWhiteLabelReceipt(order)) return null;
+    if (!order || !isOrderEligibleForWhiteLabelReceipt(order, { allowRefunded })) return null;
     try {
       return buildWhiteLabelReceipt(order, {
         splitOverride,
+        allowRefunded,
       });
     } catch {
       return null;
     }
-  }, [order, splitOverride]);
+  }, [allowRefunded, order, splitOverride]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -626,6 +629,7 @@ export function WhiteLabelReceiptButton({
   variant = "outline",
   className,
   allowAdminSplitOverride = false,
+  allowRefunded = true,
 }: {
   order: WhiteLabelReceiptOrderInput | null | undefined;
   label?: string;
@@ -633,10 +637,11 @@ export function WhiteLabelReceiptButton({
   variant?: ButtonProps["variant"];
   className?: string;
   allowAdminSplitOverride?: boolean;
+  allowRefunded?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
-  if (!order || !isOrderEligibleForWhiteLabelReceipt(order)) {
+  if (!order || !isOrderEligibleForWhiteLabelReceipt(order, { allowRefunded })) {
     return null;
   }
 
@@ -658,6 +663,7 @@ export function WhiteLabelReceiptButton({
         onOpenChange={setOpen}
         order={order}
         allowAdminSplitOverride={allowAdminSplitOverride}
+        allowRefunded={allowRefunded}
       />
     </>
   );

@@ -90,8 +90,13 @@ export declare function normalizeReceiptItemNameToEnglish(
   overrideDenomination?: string | null | undefined
 ): string;
 
+export type WhiteLabelReceiptEligibilityOptions = {
+  allowRefunded?: boolean;
+};
+
 export declare function isOrderEligibleForWhiteLabelReceipt(
-  order: Record<string, unknown> | null | undefined
+  order: Record<string, unknown> | null | undefined,
+  options?: WhiteLabelReceiptEligibilityOptions
 ): boolean;
 
 export declare function buildWhiteLabelReceipt(
@@ -99,6 +104,7 @@ export declare function buildWhiteLabelReceipt(
   options?: {
     now?: Date | string;
     splitOverride?: WhiteLabelReceiptSplitOverride | null;
+    allowRefunded?: boolean;
   }
 ): WhiteLabelReceipt;
 

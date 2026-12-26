@@ -26,12 +26,13 @@ test("admin product edit exposes database SKU management and existing supplier b
   assert.match(manager, /deleteProductSku/);
 });
 
-test("supplier binding exposes active suppliers (Didipifa/KuajingZY/Bitrefill) and removes retired Daju UI/routes", () => {
+test("supplier binding exposes active suppliers (Didipifa/Bitrefill) and removes retired Daju/KuajingZY UI", () => {
   const sheet = file("components/admin/suppliers/AdminSupplierBindingSheet.tsx");
   assert.match(sheet, /DidipifaSkuBindingFields/);
-  assert.match(sheet, /KuajingZySkuBindingFields/);
+  assert.doesNotMatch(sheet, /KuajingZySkuBindingFields/);
   assert.match(sheet, /BitrefillSkuBindingFields/);
   assert.doesNotMatch(sheet, /\/api\/admin\/suppliers\/daju/);
+  assert.equal(fs.existsSync(path.join(root, "components/admin/suppliers/KuajingZySkuBindingFields.tsx")), false);
   assert.equal(fs.existsSync(path.join(root, "app/api/admin/suppliers/daju/bindings/[productId]/route.ts")), false);
   assert.equal(fs.existsSync(path.join(root, "app/api/admin/suppliers/daju/stock/route.ts")), false);
   assert.equal(fs.existsSync(path.join(root, "app/api/admin/suppliers/daju/stock/[productId]/route.ts")), false);
