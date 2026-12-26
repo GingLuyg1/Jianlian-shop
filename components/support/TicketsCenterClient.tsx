@@ -910,7 +910,7 @@ export default function TicketsCenterClient() {
                     aria-hidden="true"
                     className={cn(
                       "pointer-events-none absolute top-1 bottom-1 rounded-lg bg-white shadow-xs ring-1 ring-orange-200/70",
-                      faqTabIndicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                      faqTabIndicator.animated && "transition-all duration-300 ease-apple-out"
                     )}
                     style={{
                       left: `${faqTabIndicator.left}px`,

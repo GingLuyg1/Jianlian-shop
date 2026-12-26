@@ -819,7 +819,7 @@ function PromotionPageContent() {
                   },
                   {
                     label: "固定返佣率",
-                    value: "3.00%",
+                    value: rateLabel,
                     suffix: "",
                     icon: Percent,
                     highlight: true,
@@ -912,7 +912,7 @@ function PromotionPageContent() {
                 </li>
                 <li className="flex items-start gap-2.5 rounded-xl border border-orange-100/80 bg-white/85 px-3.5 py-2.5">
                   <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-primary">2</span>
-                  <span>返佣固定 <strong className="text-slate-950">3.00%</strong>，覆盖好友通过第三方渠道完成的<strong className="text-slate-950">「账户余额充值」</strong>，以及<strong className="text-slate-950">「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」</strong>实付订单。</span>
+                  <span>返佣固定 <strong className="text-slate-950">{rateLabel}</strong>，覆盖好友通过第三方渠道完成的<strong className="text-slate-950">「账户余额充值」</strong>，以及<strong className="text-slate-950">「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」</strong>实付订单。</span>
                 </li>
                 <li className="flex items-start gap-2.5 rounded-xl border border-orange-100/80 bg-white/85 px-3.5 py-2.5">
                   <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-primary">3</span>
@@ -941,7 +941,7 @@ function PromotionPageContent() {
                     data-testid="promotion-record-tab-indicator"
                     className={cn(
                       "pointer-events-none absolute top-1 bottom-1 rounded-lg bg-white shadow-xs ring-1 ring-orange-200/70",
-                      recordTabIndicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      recordTabIndicator.animated && "transition-all duration-300 ease-apple"
                     )}
                     style={{
                       left: `${recordTabIndicator.left}px`,

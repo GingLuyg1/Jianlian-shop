@@ -153,6 +153,7 @@ export default function AccountRechargeContent() {
   const [recordCount, setRecordCount] = useState(() => accountRecordPreload.peek("recharges", 1)?.count ?? 0);
   const [dailyRate, setDailyRate] = useState<RechargeRate | null>(null);
   const [rateError, setRateError] = useState<string | null>(null);
+  const [rateReloadSeq, setRateReloadSeq] = useState(0);
   const [amountLimitDialogOpen, setAmountLimitDialogOpen] = useState(false);
   const [paymentLimitProfile, setPaymentLimitProfile] = useState<ClientPaymentLimitProfile | null>(null);
   const [rechargeRiskDialog, setRechargeRiskDialog] = useState<RechargeRiskDialogState | null>(null);
@@ -355,7 +356,7 @@ export default function AccountRechargeContent() {
       })
       .catch((error) => { if (active) setRateError(getClientErrorMessage(error, "今日充值汇率读取失败")); });
     return () => { active = false; };
-  }, [isUsdtCnyRecharge]);
+  }, [isUsdtCnyRecharge, rateReloadSeq]);
 
   const updateAmount = (value: string) => {
     setSubmitMessage(null);
@@ -847,7 +848,18 @@ export default function AccountRechargeContent() {
       ) : null}
 
       {isUsdtCnyRecharge && !dailyRate ? (
-        <p role="status" className="text-xs text-[#7A685B]">{rateError ?? "正在准备应付金额…"}</p>
+        <div role="status" className="flex flex-wrap items-center gap-2 text-xs text-[#7A685B]">
+          <span>{rateError ?? "正在准备应付金额…"}</span>
+          {rateError ? (
+            <button
+              type="button"
+              onClick={() => setRateReloadSeq((n) => n + 1)}
+              className="rounded-full border border-[#e3d0be] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#9a3412] transition-colors hover:bg-orange-50"
+            >
+              重新获取汇率
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {submitMessage ? (
@@ -869,18 +881,34 @@ export default function AccountRechargeContent() {
         <SummaryItem icon={Clock3} label="预计应付" value={payableDisplay} highlight />
         <SummaryItem icon={WalletCards} label="预计到账金额" value={arrivalDisplay} />
       </div>
-      <Button
-        className={cn(
-          "h-12 w-full shrink-0 rounded-full px-7 text-sm font-bold transition-all xl:w-auto",
-          canSubmit
-            ? "bg-gradient-to-r from-[#D96325] to-[#BC4715] text-white shadow-[0_14px_26px_-14px_rgba(194,77,24,0.85)] hover:brightness-105"
-            : "bg-[#1C1917]/20 text-[#6E5C4E] shadow-none"
-        )}
-        disabled={!canSubmit}
-        onClick={createRecharge}
-      >
-        {isSubmitting ? "提交中..." : <>创建充值单 <ArrowUpRight className="ml-1.5 h-4 w-4" /></>}
-      </Button>
+      {recordIdentity.status === "anonymous" ? (
+        <Button
+          type="button"
+          className="h-12 w-full shrink-0 rounded-full bg-gradient-to-r from-[#D96325] to-[#BC4715] px-7 text-sm font-bold text-white shadow-[0_14px_26px_-14px_rgba(194,77,24,0.85)] transition-colors hover:brightness-105 xl:w-auto"
+          onClick={() => {
+            const nextUrl =
+              typeof window !== "undefined"
+                ? `${window.location.pathname}${window.location.search}`
+                : "/products/account-recharge";
+            router.push(`/login?redirect=${encodeURIComponent(nextUrl)}`);
+          }}
+        >
+          登录后充值 <ArrowUpRight className="ml-1.5 h-4 w-4" />
+        </Button>
+      ) : (
+        <Button
+          className={cn(
+            "h-12 w-full shrink-0 rounded-full px-7 text-sm font-bold transition-colors xl:w-auto",
+            canSubmit
+              ? "bg-gradient-to-r from-[#D96325] to-[#BC4715] text-white shadow-[0_14px_26px_-14px_rgba(194,77,24,0.85)] hover:brightness-105"
+              : "bg-[#1C1917]/20 text-[#6E5C4E] shadow-none"
+          )}
+          disabled={!canSubmit}
+          onClick={createRecharge}
+        >
+          {isSubmitting ? "提交中..." : <>创建充值单 <ArrowUpRight className="ml-1.5 h-4 w-4" /></>}
+        </Button>
+      )}
     </div>
   );
 
@@ -992,15 +1020,16 @@ export default function AccountRechargeContent() {
             <Card className={cn(channelGridStyles.formGlass, "flex h-full min-w-0 flex-col overflow-hidden rounded-[26px] md:overflow-y-auto", isMobile && "!h-auto !overflow-hidden rounded-[22px]")}>
               <CardContent className={cn(channelGridStyles.container, "flex min-w-0 flex-1 flex-col gap-5 p-5 sm:p-6", isMobile && "!gap-4 !p-3.5")}>
                 {returnBannerNode}
-                {/* 1. 充值须知置顶 */}
-                {compactNoticeNode}
-                {/* 2. 支付方式紧随充值须知下方 */}
+                {/* 桌面端须知置顶；移动端优先展示支付方式与金额表单，须知移至提交栏下方 */}
+                {!isMobile ? compactNoticeNode : null}
+                {/* 2. 支付方式 */}
                 {channelPickerNode}
-                {/* 3. 充值金额 + 快捷面额 + 备注 + 结算汇总置底 */}
+                {/* 3. 充值金额 + 快捷面额 + 备注 + 结算汇总 */}
                 <div className={cn("mt-auto flex flex-col gap-4 pt-2", isMobile && "!mt-0 !pt-0")}>
                   {amountAndNoteNode}
                   {inlineSummaryBarNode}
                 </div>
+                {isMobile ? compactNoticeNode : null}
               </CardContent>
             </Card>
           </div>

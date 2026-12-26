@@ -307,7 +307,7 @@ export function GiftCardDeliveryView({
                       {/* 未揭晓时的暖橙柔光遮罩按钮（平滑收起/显现） */}
                       <div
                         className={cn(
-                          "grid transition-[grid-template-rows,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                          "grid transition-[grid-template-rows,opacity,transform] duration-300 ease-apple",
                           revealed
                             ? "grid-rows-[0fr] opacity-0 scale-[0.98] pointer-events-none"
                             : "grid-rows-[1fr] opacity-100 scale-100"
@@ -343,7 +343,7 @@ export function GiftCardDeliveryView({
                       {/* 揭晓后的纯兑换码区（平滑展开/隐藏） */}
                       <div
                         className={cn(
-                          "grid transition-[grid-template-rows,opacity,transform] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                          "grid transition-[grid-template-rows,opacity,transform] duration-350 ease-apple",
                           revealed
                             ? "grid-rows-[1fr] opacity-100 translate-y-0"
                             : "grid-rows-[0fr] opacity-0 -translate-y-1 pointer-events-none"

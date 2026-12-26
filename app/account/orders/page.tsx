@@ -1618,7 +1618,7 @@ function MyOrdersContent() {
                     className={cn(
                       "pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-full border border-[#D96325] bg-gradient-to-r from-[#EA580C] to-[#D96325] shadow-[0_6px_14px_-8px_rgba(217,99,37,0.75)]",
                       scopeSlider.indicator.animated
-                        ? "transition-[transform,width] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                        ? "transition-[transform,width] duration-280 ease-apple motion-reduce:transition-none"
                         : ""
                     )}
                     style={{

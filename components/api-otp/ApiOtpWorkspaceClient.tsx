@@ -1106,7 +1106,7 @@ export default function ApiOtpWorkspaceClient() {
           className={cn(
             "pointer-events-none absolute top-1 bottom-1 rounded-xl border border-[#f2d6bc]/90 bg-gradient-to-b from-white via-[#fffdfa] to-[#fff7f0] shadow-[0_3px_10px_-3px_rgba(161,92,42,0.18),inset_0_1px_0_#fff]",
             tabIndicator.animated &&
-              "transition-[left,width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+              "transition-[left,width,transform] duration-300 ease-apple motion-reduce:transition-none"
           )}
           style={{
             left: `${tabIndicator.left}px`,
@@ -3328,7 +3328,7 @@ export default function ApiOtpWorkspaceClient() {
       <Dialog open={cartOpen} onOpenChange={setCartOpen}>
         <DialogContent
           overlayClassName="z-[100] bg-stone-950/40 backdrop-blur-[4px]"
-          className="z-[101] flex max-h-[86dvh] w-[calc(100%-32px)] max-w-[540px] flex-col overflow-hidden rounded-[26px] border border-[#ebd8c7]/90 bg-[#fffaf4]/96 p-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_28px_60px_-20px_rgba(115,76,43,0.38)] sm:rounded-[26px]"
+          className="z-[101] flex max-h-[86dvh] w-[calc(100%-32px)] max-w-[540px] flex-col overflow-hidden rounded-[26px] border border-[#ebd8c7]/90 bg-[#fffaf4]/95 p-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_28px_60px_-20px_rgba(115,76,43,0.38)] sm:rounded-[26px]"
         >
           <DialogHeader className={cn(glass.hero, "shrink-0 border-b border-[#ebd8c7]/75 px-5 py-3.5 text-left")}>
             <div className="flex items-center justify-between gap-3 pr-6">

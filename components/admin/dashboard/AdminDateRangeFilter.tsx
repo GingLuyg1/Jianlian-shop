@@ -125,7 +125,7 @@ export function AdminDateRangeFilter({
             className={cn(
               "pointer-events-none absolute rounded-md bg-blue-700 shadow-sm",
               isDefaultSize ? "top-1 bottom-1" : "top-0.5 bottom-0.5",
-              indicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+              indicator.animated && "transition-all duration-300 ease-apple-out"
             )}
             style={{
               left: `${indicator.left}px`,

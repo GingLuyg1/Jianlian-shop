@@ -234,6 +234,17 @@ function ToolsPageContent() {
   }, []);
 
   useEffect(() => {
+    const syncFromLocation = () => {
+      if (typeof window === "undefined") return;
+      const params = new URLSearchParams(window.location.search);
+      setActiveTool(parseToolParam(params.get("tool")));
+    };
+    syncFromLocation();
+    window.addEventListener("popstate", syncFromLocation);
+    return () => window.removeEventListener("popstate", syncFromLocation);
+  }, []);
+
+  useEffect(() => {
     const paramTool = parseToolParam(searchParams.get("tool"));
     if (paramTool) {
       setActiveTool(paramTool);
@@ -244,7 +255,7 @@ function ToolsPageContent() {
     setActiveTool(toolId);
     const url = new URL(window.location.href);
     url.searchParams.set("tool", toolId);
-    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+    window.history.pushState({ jianlianTool: toolId }, "", `${url.pathname}${url.search}`);
   }, []);
 
   const closeTool = useCallback(() => {
@@ -254,10 +265,10 @@ function ToolsPageContent() {
       if (url.searchParams.has("tool")) {
         url.searchParams.delete("tool");
         const nextSearch = url.searchParams.toString();
-        router.replace(nextSearch ? `${url.pathname}?${nextSearch}` : url.pathname, { scroll: false });
+        window.history.replaceState(null, "", nextSearch ? `${url.pathname}?${nextSearch}` : url.pathname);
       }
     }
-  }, [router]);
+  }, []);
 
   return (
     <div

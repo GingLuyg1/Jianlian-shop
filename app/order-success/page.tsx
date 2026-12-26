@@ -553,7 +553,7 @@ function OrderSuccessPageContent() {
           /* 统一液态玻璃外壳：桌面端 lg+ 严格对齐左侧栏高度（不超出），左侧独立滚动翻页、右侧始终垂直居中；移动端 <lg 居中步进交付单 */
           <div className="my-auto w-full overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-lg lg:my-0 lg:grid lg:h-full lg:max-h-full lg:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.95fr)]">
             {/* 左栏（桌面端独立滚动交付区 / 移动端第 1 步） */}
-            <div className="sidebar-scroll flex flex-col justify-between gap-5 bg-white/60 px-5 py-6 backdrop-blur-xl sm:px-7 lg:h-full lg:overflow-y-auto lg:px-8 lg:py-7">
+            <div className="sidebar-scroll flex flex-col justify-between gap-5 bg-white/62 px-5 py-6 sm:px-7 lg:h-full lg:overflow-y-auto lg:px-8 lg:py-7">
               <div className="space-y-5">
                 {/* 成功状态头（移动端双层全宽防挤压，桌面端极简清爽） */}
                 <div

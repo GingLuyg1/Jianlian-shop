@@ -451,7 +451,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             className="my-auto w-full overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-lg lg:grid lg:grid-cols-[minmax(0,1.22fr)_minmax(320px,0.92fr)]"
           >
             {/* 左栏：成功状态 + 卡密交付 / 人工客服主行动卡 + 订单凭证摘要 */}
-            <div className="flex flex-col justify-between gap-5 bg-white/60 px-5 py-6 backdrop-blur-xl sm:px-7 lg:px-8 lg:py-7">
+            <div className="flex flex-col justify-between gap-5 bg-white/62 px-5 py-6 sm:px-7 lg:px-8 lg:py-7">
               <div className="space-y-5">
                 <div
                   className={cn(
@@ -971,7 +971,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             </div>
 
             {/* 左栏：桌面端方案 C 主扫码工作台 / 移动端方案 B 金额与二维码主体 */}
-            <div className="flex flex-col justify-between gap-5 bg-white/55 px-5 py-6 backdrop-blur-xl sm:px-7 lg:bg-white/65 lg:px-8 lg:py-7">
+            <div className="flex flex-col justify-between gap-5 bg-white/58 px-5 py-6 sm:px-7 lg:bg-white/65 lg:px-8 lg:py-7">
               {/* 桌面端方案 C 顶部三步进度条 + 返回按钮 */}
               <div className="hidden items-center justify-between gap-3 lg:flex">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-400">

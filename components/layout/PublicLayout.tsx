@@ -102,7 +102,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
   const [supportOpen, setSupportOpen] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
   const [homeSidebarOpen, setHomeSidebarOpen] = useState(false);
-  const [sidebarHandleVariant, setSidebarHandleVariant] = useState<SidebarHandleVariant>("caramel");
+  const sidebarHandleVariant: SidebarHandleVariant = "caramel";
   const [copyrightYear, setCopyrightYear] = useState(FALLBACK_COPYRIGHT_YEAR);
   const supportTrigger = useRef<HTMLElement | null>(null);
   const layoutRootRef = useRef<HTMLDivElement | null>(null);
@@ -173,23 +173,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     }
   }, [sidebarDrawerMode, pathname]);
 
-  // 支持 URL 参数 ?handle=1..6 和 ?hero=C|E，方便预览与对比挑选
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const handleParam = params.get("handle");
-    if (handleParam === "1" || handleParam === "brass-pull") setSidebarHandleVariant("brass-pull");
-    else if (handleParam === "2" || handleParam === "ribbon-bookmark") setSidebarHandleVariant("ribbon-bookmark");
-    else if (handleParam === "3" || handleParam === "ceramic-dial") setSidebarHandleVariant("ceramic-dial");
-    else if (handleParam === "4" || handleParam === "compass-cube") setSidebarHandleVariant("compass-cube");
-    else if (handleParam === "5" || handleParam === "caramel") setSidebarHandleVariant("caramel");
-    else if (handleParam === "6" || handleParam === "obsidian") setSidebarHandleVariant("obsidian");
-
-    const heroParam = params.get("hero")?.toUpperCase();
-    if (heroParam === "C" || heroParam === "E") {
-      window.dispatchEvent(new CustomEvent("jianlian:home-hero-variant", { detail: { variant: heroParam } }));
-    }
-  }, [pathname]);
+  // 已固化线上唯一使用的 caramel 侧栏手柄，移除淘汰的 ?handle=1..6 和无监听者的 ?hero=C|E 预览参数
 
   // 监听首页滚动至最后一页底部自动弹出侧边栏、往上滚自动收回侧边栏
   useEffect(() => {
@@ -540,7 +524,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
 
       <main className={cn(
         viewportLocked && !isMobile ? "relative z-10 flex h-[calc(100dvh-57px)] min-w-0 flex-col overflow-hidden md:h-[100dvh]" : "relative z-10 flex min-h-[100dvh] min-w-0 flex-col",
-        sidebarDrawerMode && "transition-[margin-left] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+        sidebarDrawerMode && "transition-[margin-left] duration-380 ease-apple",
         mobileNavigationUntilLg ? "lg:ml-[var(--storefront-main-offset)]" : "md:ml-[var(--storefront-main-offset)]",
         pathname === "/" && !immersiveHome && !isMobile && "lg:pt-[10px]",
         isMobile && "!ml-0 !h-auto !min-h-[calc(100dvh-53px)] !overflow-visible !pb-3",
@@ -559,7 +543,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                 ref={topBarBrandSlotRef}
                 data-topbar-brand-slot="true"
                 className={cn(
-                  "hidden items-center overflow-hidden transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:inline-flex",
+                  "hidden items-center overflow-hidden transition-all duration-380 ease-apple md:inline-flex",
                   homeSidebarOpen ? "max-w-0 opacity-0 px-0" : "max-w-[180px] opacity-100 px-1 py-0"
                 )}
               >

@@ -7,6 +7,7 @@ const WWW_URL_RE = /\bwww\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?/gi;
 const SAFE_OWN_OTP_URL_RE = /(?<![a-z0-9./?&=])https:\/\/(?:www\.)?jianlian\.shop\/api\/otp\/[a-zA-Z0-9_]+(?:-[a-zA-Z0-9_]+)*(?![a-z0-9?&=/:._@#])/gi;
 const UPSTREAM_BRAND_RE =
   /(?<![a-z0-9])(?:bitrefill(?:\.com)?|5sim(?:\.net)?|fivesim|5mail(?:\.io)?|fivemail|daju(?:ai\.us)?|kuajingzy|kuajing\.one|didipifa(?:\.net)?|xingxuan(?:\.si)?|simcardhome(?:\.com)?|hanfolk(?:\.xyz)?)(?![a-z0-9])/gi;
+const GLUED_BITREFILL_RE = /[a-z0-9.-]*bitrefill[a-z0-9.-]*(?:\/\S*)?/gi;
 
 /**
  * White-label customer delivery text sanitizer.
@@ -38,6 +39,7 @@ export function sanitizeCustomerDeliveryText(value: string | null | undefined): 
       .replace(ANY_HTTP_URL_RE, "")
       .replace(PROTOCOL_RELATIVE_URL_RE, "")
       .replace(WWW_URL_RE, "")
+      .replace(GLUED_BITREFILL_RE, "")
       .replace(UPSTREAM_BRAND_RE, "")
       .replace(/[ \t]{2,}/g, " ")
       .trimEnd();

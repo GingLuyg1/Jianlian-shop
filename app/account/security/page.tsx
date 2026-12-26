@@ -698,7 +698,7 @@ export default function AccountSecurityPage() {
                 data-testid="security-tab-indicator"
                 className={cn(
                   "pointer-events-none absolute top-1 bottom-1 rounded-xl bg-white shadow-[0_4px_12px_-4px_rgba(234,88,12,0.24)] ring-1 ring-orange-300/75",
-                  securityTabIndicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                  securityTabIndicator.animated && "transition-all duration-300 ease-apple-out"
                 )}
                 style={{
                   left: `${securityTabIndicator.left}px`,
@@ -894,7 +894,7 @@ export default function AccountSecurityPage() {
                       <div
                         aria-hidden={showCurrentOtpInput}
                         className={cn(
-                          "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                          "transition-all duration-350 ease-apple",
                           showCurrentOtpInput
                             ? "pointer-events-none absolute inset-0 -translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
                             : "relative translate-y-0 scale-100 opacity-100"
@@ -920,7 +920,7 @@ export default function AccountSecurityPage() {
                     <div
                       aria-hidden={!showCurrentOtpInput}
                       className={cn(
-                        "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        "transition-all duration-350 ease-apple",
                         showCurrentOtpInput
                           ? "relative translate-y-0 scale-100 opacity-100"
                           : "pointer-events-none absolute inset-0 translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
@@ -1038,7 +1038,7 @@ export default function AccountSecurityPage() {
                       <div
                         aria-hidden={showNewEmailOtpInput}
                         className={cn(
-                          "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                          "transition-all duration-350 ease-apple",
                           showNewEmailOtpInput
                             ? "pointer-events-none absolute inset-0 -translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
                             : "relative translate-y-0 scale-100 opacity-100"
@@ -1062,7 +1062,7 @@ export default function AccountSecurityPage() {
                     <div
                       aria-hidden={!showNewEmailOtpInput}
                       className={cn(
-                        "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        "transition-all duration-350 ease-apple",
                         showNewEmailOtpInput
                           ? "relative translate-y-0 scale-100 opacity-100"
                           : "pointer-events-none absolute inset-0 translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
@@ -1243,7 +1243,7 @@ export default function AccountSecurityPage() {
                       <div
                         aria-hidden={showPwdOtpInput}
                         className={cn(
-                          "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                          "transition-all duration-350 ease-apple",
                           showPwdOtpInput
                             ? "pointer-events-none absolute inset-0 -translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
                             : "relative translate-y-0 scale-100 opacity-100"
@@ -1269,7 +1269,7 @@ export default function AccountSecurityPage() {
                     <div
                       aria-hidden={!showPwdOtpInput}
                       className={cn(
-                        "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        "transition-all duration-350 ease-apple",
                         showPwdOtpInput
                           ? "relative translate-y-0 scale-100 opacity-100"
                           : "pointer-events-none absolute inset-0 translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"

@@ -1011,7 +1011,7 @@ export default function AccountApiPage() {
               aria-hidden="true"
               className={cn(
                 "pointer-events-none absolute top-1 bottom-1 rounded-xl bg-white shadow-sm ring-1 ring-orange-200/80",
-                apiTabIndicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                apiTabIndicator.animated && "transition-all duration-300 ease-apple-out"
               )}
               style={{
                 left: `${apiTabIndicator.left}px`,

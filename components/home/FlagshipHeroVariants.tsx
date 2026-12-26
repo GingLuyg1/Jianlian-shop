@@ -459,7 +459,7 @@ export default function FlagshipHeroVariants({
           data-coverflow-scale={cardScale.toFixed(3)}
           style={{ height: `${coverflowStageHeight}px` }}
           className={cn(
-            "relative mx-auto w-full max-w-[1450px] overflow-visible transition-[height] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+            "relative mx-auto w-full max-w-[1450px] overflow-visible transition-[height] duration-300 ease-apple-out",
             styles.coverflowStage
           )}
         >

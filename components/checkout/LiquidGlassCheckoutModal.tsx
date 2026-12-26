@@ -235,7 +235,6 @@ export default function LiquidGlassCheckoutModal({
         aria-label="商品选购与下单"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className={styles.dragHandle} aria-hidden="true" />
         <div className={cn(styles.body, "sidebar-scroll")}>
           <CheckoutModalProvider value={contextValue}>
             <ModalCheckoutExperience key={productId} productId={productId} onClose={() => requestClose(true)} />

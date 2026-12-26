@@ -18,8 +18,21 @@ const config: Config = {
         85: '0.85',
       },
       transitionDuration: {
+        240: '240ms',
         250: '250ms',
+        260: '260ms',
+        280: '280ms',
+        320: '320ms',
         350: '350ms',
+        360: '360ms',
+        380: '380ms',
+      },
+      transitionTimingFunction: {
+        apple: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'apple-out': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'apple-in': 'cubic-bezier(0.32, 0, 0.67, 0)',
+        'spring-pop': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        'spring-soft': 'cubic-bezier(0.34, 1.28, 0.64, 1)',
       },
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',

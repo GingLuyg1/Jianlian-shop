@@ -1544,7 +1544,7 @@ function CategoryPanel({
                       data-testid="storefront-subcategory-tree"
                       aria-hidden={!isExpanded}
                       className={cn(
-                        "grid transition-[grid-template-rows,opacity,margin] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        "grid transition-[grid-template-rows,opacity,margin] duration-380 ease-apple",
                         isExpanded
                           ? "mt-1.5 mb-2 grid-rows-[1fr] opacity-100"
                           : "mt-0 mb-0 grid-rows-[0fr] opacity-0 pointer-events-none"
@@ -1641,7 +1641,7 @@ function SubcategorySlidingList({
     <div
       ref={listRef}
       className={cn(
-        "relative ml-6 space-y-1 border-l border-[#ead7c5] pl-2.5 py-0.5 transition-[transform,opacity] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] origin-top",
+        "relative ml-6 space-y-1 border-l border-[#ead7c5] pl-2.5 py-0.5 transition-[transform,opacity] duration-360 ease-apple origin-top",
         isExpanded ? "translate-y-0 scale-100 opacity-100" : "-translate-y-2 scale-[0.985] opacity-0"
       )}
     >
@@ -1664,7 +1664,7 @@ function SubcategorySlidingList({
             onBlur={() => setHoveredSubKey((prev) => (prev === subKey ? "" : prev))}
             onClick={() => onPick(sub.name)}
             className={cn(
-              "group relative z-10 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs sm:text-[13px] transition-[transform,opacity,background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+              "group relative z-10 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs sm:text-[13px] transition-[transform,opacity,background-color,color] duration-200 ease-apple",
               isExpanded ? "catalog-subitem-enter translate-y-0 opacity-100" : "-translate-y-1.5 opacity-0",
               subActive
                 ? "font-bold text-[#ac5624]"
@@ -1674,7 +1674,7 @@ function SubcategorySlidingList({
             <span
               aria-hidden="true"
               className={cn(
-                "relative grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                "relative grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full transition-all duration-300 ease-apple",
                 subActive
                   ? "bg-orange-500/18 shadow-[0_0_0_2px_rgba(249,115,22,0.14)]"
                   : "bg-slate-200/55 group-hover:bg-orange-400/18"
@@ -1682,7 +1682,7 @@ function SubcategorySlidingList({
             >
               <span
                 className={cn(
-                  "h-1.5 w-1.5 rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                  "h-1.5 w-1.5 rounded-full transition-all duration-300 ease-apple",
                   subActive
                     ? "scale-110 bg-gradient-to-br from-[#fb923c] to-[#ea580c] shadow-[0_1px_4px_rgba(234,88,12,0.55)]"
                     : "bg-slate-400/80 group-hover:scale-110 group-hover:bg-[#f08338]"
@@ -1701,7 +1701,7 @@ function SubcategorySlidingList({
       <span
         ref={indicatorRef}
         aria-hidden="true"
-        className="pointer-events-none !mt-0 block absolute left-2.5 right-0 top-0 z-0 rounded-xl border border-orange-400/30 border-l-[3px] border-l-orange-500 bg-gradient-to-r from-[#ffebd8]/95 to-[#fff7ef]/80 opacity-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_8px_rgba(249,115,22,0.12)] transition-[transform,height,opacity] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className="pointer-events-none !mt-0 block absolute left-2.5 right-0 top-0 z-0 rounded-xl border border-orange-400/30 border-l-[3px] border-l-orange-500 bg-gradient-to-r from-[#ffebd8]/95 to-[#fff7ef]/80 opacity-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_8px_rgba(249,115,22,0.12)] transition-[transform,height,opacity] duration-320 ease-apple"
       />
     </div>
   );
@@ -1896,7 +1896,7 @@ function CategoryButton({
         {hasSubcategories ? (
           <ChevronDown
             className={cn(
-              "hidden h-4 w-4 shrink-0 lg:block transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+              "hidden h-4 w-4 shrink-0 lg:block transition-transform duration-300 ease-spring-pop",
               active ? "text-primary" : "text-muted-foreground/60",
               !expanded && "-rotate-90",
               loading && "opacity-0"
@@ -2210,7 +2210,7 @@ function ProductPanel({
                 <span className="whitespace-nowrap font-bold">{currentSortOption.label}</span>
                 <ChevronDown
                   className={cn(
-                    "ml-0.5 h-3.5 w-3.5 shrink-0 text-[#c85e22]/80 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                    "ml-0.5 h-3.5 w-3.5 shrink-0 text-[#c85e22]/80 transition-transform duration-300 ease-apple",
                     sortMenuOpen && "rotate-180"
                   )}
                 />
@@ -2220,7 +2220,7 @@ function ProductPanel({
                 role="listbox"
                 aria-label="排序选项"
                 className={cn(
-                  "absolute right-0 top-[calc(100%+8px)] w-52 max-w-[calc(100vw-32px)] origin-top-right rounded-2xl border border-orange-100/90 bg-white/95 p-1.5 shadow-[0_18px_42px_-12px_rgba(124,72,32,0.22),0_4px_12px_-4px_rgba(15,23,42,0.06)] ring-1 ring-white/90 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                  "absolute right-0 top-[calc(100%+8px)] w-52 max-w-[calc(100vw-32px)] origin-top-right rounded-2xl border border-orange-100/90 bg-white/95 p-1.5 shadow-[0_18px_42px_-12px_rgba(124,72,32,0.22),0_4px_12px_-4px_rgba(15,23,42,0.06)] ring-1 ring-white/90 backdrop-blur-xl transition-all duration-300 ease-apple",
                   sortMenuOpen
                     ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
                     : "pointer-events-none -translate-y-1.5 scale-95 opacity-0"

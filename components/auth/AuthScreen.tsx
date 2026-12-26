@@ -796,7 +796,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                   <div className="relative mb-6 flex rounded-2xl bg-slate-100/90 p-1">
                     <div
                       className={cn(
-                        "absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.28,0.64,1)]",
+                        "absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-spring-soft",
                         isRegister
                           ? "translate-x-full"
                           : "translate-x-0"
@@ -874,7 +874,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                       {/* 注册模式下：邮箱下方紧跟邮箱验证码（填完邮箱即可直接获取并输入验证码），验证码下方才是密码 */}
                       <div
                         className={cn(
-                          "grid transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                          "grid transition-all duration-350 ease-apple",
                           isRegister
                             ? "grid-rows-[1fr] opacity-100 translate-y-0"
                             : "grid-rows-[0fr] opacity-0 -translate-y-1 pointer-events-none !mt-0"
@@ -994,7 +994,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                         {!isAdminHost ? (
                           <div
                             className={cn(
-                              "grid transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                              "grid transition-all duration-350 ease-apple",
                               !isRegister
                                 ? "grid-rows-[1fr] opacity-100 pt-0.5"
                                 : "grid-rows-[0fr] opacity-0 pointer-events-none pt-0"
@@ -1016,7 +1016,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                       {/* 密码下方的注册附加项：邀请码与用户协议 */}
                       <div
                         className={cn(
-                          "grid transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                          "grid transition-all duration-350 ease-apple",
                           isRegister
                             ? "grid-rows-[1fr] opacity-100 translate-y-0"
                             : "grid-rows-[0fr] opacity-0 -translate-y-1 pointer-events-none !mt-0"
@@ -1030,7 +1030,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                               <div
                                 aria-hidden={showInviteSlot}
                                 className={cn(
-                                  "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                                  "transition-all duration-350 ease-apple",
                                   showInviteSlot
                                     ? "pointer-events-none absolute inset-0 -translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
                                     : "relative translate-y-0 scale-100 opacity-100"
@@ -1057,7 +1057,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                             <div
                               aria-hidden={!showInviteSlot}
                               className={cn(
-                                "space-y-1.5 transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                                "space-y-1.5 transition-all duration-350 ease-apple",
                                 showInviteSlot
                                   ? "relative translate-y-0 scale-100 opacity-100"
                                   : "pointer-events-none absolute inset-0 translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"

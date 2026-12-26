@@ -460,7 +460,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   }, [authUserId, isGuestSession, publicAuthReady]);
 
   useEffect(() => {
-    if (!paymentDropdownOpen || isMobile) return;
+    if (!paymentDropdownOpen) return;
 
     function handlePointerDown(event: MouseEvent) {
       const target = event.target;
@@ -479,7 +479,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [paymentDropdownOpen, isMobile]);
+  }, [paymentDropdownOpen]);
 
   useEffect(() => {
     let active = true;
@@ -1317,7 +1317,8 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
 
     if (couponLoading) return;
     if (!pendingBalanceOrder && couponCode.trim() && !appliedCoupon) {
-      toast.warning("请先核验优惠券或清空优惠码，再确认金额下单");
+      setCouponError("已自动为您核验优惠码，请确认折扣后再次点击提交");
+      void handleApplyCoupon();
       return;
     }
     track("buy", productRow.id, selectedDatabaseSkuId);
@@ -1386,7 +1387,8 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     setFieldErrors({});
 
     if (selectedPaymentUnavailable) {
-      toast.warning("该支付方式暂未开放，请选择余额支付。");
+      toast.warning("该支付方式暂未开放，请切换其他可用支付方式。");
+      setPaymentDropdownOpen(true);
       return;
     }
 

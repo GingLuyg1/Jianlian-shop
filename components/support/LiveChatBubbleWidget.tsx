@@ -318,72 +318,11 @@ export default function LiveChatBubbleWidget({
     return safeMaxLeft;
   }, [dockSide, viewport.width]);
 
-  const currentLeft = isDragging && dragPos ? dragPos.left : dockedLeft;
-  const currentTop = isDragging && dragPos ? dragPos.top : dockedTop;
+  const currentLeft = dockedLeft;
+  const currentTop = dockedTop;
+  const dragPosRef = useRef<{ left: number; top: number } | null>(null);
 
-  // Proximity detection: reveal the half-hidden bubble smoothly when mouse nears its docked zone
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    let rafId: number | null = null;
-    let pendingX = 0;
-    let pendingY = 0;
-
-    const evaluateProximity = () => {
-      rafId = null;
-      const anchorCenterX =
-        dockSide === "left" ? BUBBLE_SIZE / 2 : viewport.width - BUBBLE_SIZE / 2;
-      const anchorCenterY = dockedTop + BUBBLE_SIZE / 2;
-      const dx = pendingX - anchorCenterX;
-      const dy = pendingY - anchorCenterY;
-      const dist = Math.hypot(dx, dy);
-
-      if (dist <= PROXIMITY_RADIUS_PX) {
-        if (proximityHideTimerRef.current !== null) {
-          window.clearTimeout(proximityHideTimerRef.current);
-          proximityHideTimerRef.current = null;
-        }
-        setNearPointer(true);
-      } else if (proximityHideTimerRef.current === null) {
-        proximityHideTimerRef.current = window.setTimeout(() => {
-          proximityHideTimerRef.current = null;
-          setNearPointer(false);
-        }, 240);
-      }
-    };
-
-    const onPointerMove = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse" || isDragging) return;
-      pendingX = event.clientX;
-      pendingY = event.clientY;
-      if (rafId === null) {
-        rafId = window.requestAnimationFrame(evaluateProximity);
-      }
-    };
-
-    const onWindowBlur = () => {
-      if (proximityHideTimerRef.current !== null) {
-        window.clearTimeout(proximityHideTimerRef.current);
-        proximityHideTimerRef.current = null;
-      }
-      setNearPointer(false);
-      setIsBubbleHovered(false);
-    };
-
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-    window.addEventListener("blur", onWindowBlur);
-    return () => {
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("blur", onWindowBlur);
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      if (proximityHideTimerRef.current !== null) {
-        window.clearTimeout(proximityHideTimerRef.current);
-        proximityHideTimerRef.current = null;
-      }
-    };
-  }, [dockSide, dockedTop, isDragging, viewport.width]);
+  // Proximity listener retired: DOCK_HIDDEN_OFFSET is 0 so global pointermove tracking is unnecessary.
 
   const handleBubblePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 && event.pointerType === "mouse") return;
@@ -423,13 +362,17 @@ export default function LiveChatBubbleWidget({
       Math.max(DOCK_REVEAL_INSET, viewport.width - BUBBLE_SIZE - DOCK_REVEAL_INSET)
     );
     const nextTop = clampValue(session.originTop + dy, minTop, maxTop);
-    setDragPos({ left: nextLeft, top: nextTop });
+    dragPosRef.current = { left: nextLeft, top: nextTop };
+    const offsetX = nextLeft - session.originLeft;
+    const offsetY = nextTop - session.originTop;
+    event.currentTarget.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
   };
 
   const finishBubbleDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const session = dragSessionRef.current;
     if (!session || session.pointerId !== event.pointerId) return;
     dragSessionRef.current = null;
+    event.currentTarget.style.transform = "";
     try {
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId);
@@ -438,10 +381,15 @@ export default function LiveChatBubbleWidget({
       // Ignore release failures
     }
 
-    if (!session.moved) return;
+    if (!session.moved) {
+      dragPosRef.current = null;
+      return;
+    }
 
-    const finalLeft = dragPos ? dragPos.left : session.originLeft;
-    const finalTop = dragPos ? dragPos.top : session.originTop;
+    const latestDrag = dragPosRef.current;
+    dragPosRef.current = null;
+    const finalLeft = latestDrag ? latestDrag.left : session.originLeft;
+    const finalTop = latestDrag ? latestDrag.top : session.originTop;
     const centerX = finalLeft + BUBBLE_SIZE / 2;
     const nextSide: DockSide = centerX < viewport.width / 2 ? "left" : "right";
     const { minTop, maxTop } = getSafeVerticalBounds(viewport.height, viewport.width);
@@ -744,9 +692,9 @@ export default function LiveChatBubbleWidget({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [open, view, activeTicket?.id, messageCount]);
 
-  // Focus textarea when opening
+  // Focus textarea when opening (skip auto-focus on narrow mobile screens to avoid keyboard covering composer)
   useEffect(() => {
-    if (open && view === "chat" && user) {
+    if (open && view === "chat" && user && (typeof window === "undefined" || window.innerWidth >= 768)) {
       const id = window.setTimeout(() => composerRef.current?.focus(), 120);
       return () => window.clearTimeout(id);
     }
@@ -1537,18 +1485,18 @@ export default function LiveChatBubbleWidget({
             isDragging
               ? "cursor-grabbing scale-[1.08] brightness-105 shadow-[0_20px_38px_-6px_rgba(216,88,20,0.62),inset_0_1px_0_rgba(255,255,255,0.45)] transition-none"
               : cn(
-                  "cursor-grab transition-[left,right,top,transform,box-shadow,filter,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.04] hover:brightness-105 hover:shadow-[0_16px_34px_-6px_rgba(216,88,20,0.58),inset_0_1px_0_rgba(255,255,255,0.45)] active:scale-95",
+                  "cursor-grab transition-[left,right,top,transform,box-shadow,filter,opacity] duration-300 ease-apple hover:scale-[1.04] hover:brightness-105 hover:shadow-[0_16px_34px_-6px_rgba(216,88,20,0.58),inset_0_1px_0_rgba(255,255,255,0.45)] active:scale-95",
                   !bubbleExpanded && "opacity-95 shadow-[0_10px_22px_-6px_rgba(216,88,20,0.42),inset_0_1px_0_rgba(255,255,255,0.35)]"
                 )
           )}
         >
           <span
-            className="relative flex h-6 w-6 items-center justify-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="relative flex h-6 w-6 items-center justify-center transition-transform duration-300 ease-apple"
           >
             <MessageCircle
               aria-hidden="true"
               className={cn(
-                "absolute h-5.5 w-5.5 transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                "absolute h-5.5 w-5.5 transition-[transform,opacity] duration-250 ease-apple",
                 open && !panelClosing
                   ? "rotate-90 scale-75 opacity-0"
                   : "rotate-0 scale-100 opacity-100 group-hover:scale-105"
@@ -1557,7 +1505,7 @@ export default function LiveChatBubbleWidget({
             <X
               aria-hidden="true"
               className={cn(
-                "absolute h-5 w-5 transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                "absolute h-5 w-5 transition-[transform,opacity] duration-250 ease-apple",
                 open && !panelClosing
                   ? "rotate-0 scale-100 opacity-100"
                   : "-rotate-90 scale-75 opacity-0"

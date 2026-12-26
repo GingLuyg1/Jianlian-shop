@@ -125,8 +125,7 @@ export function CheckoutMobileDrawer({
           mobileOrderDrawerOpen ? "pointer-events-auto translate-y-0" : "pointer-events-none translate-y-full"
         )}
       >
-        <div className="flex shrink-0 flex-col border-b border-orange-100/90 bg-gradient-to-r from-[#fff8ef] via-white to-[#fffaf4] px-4 pb-2.5 pt-2">
-          <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-orange-200/90" aria-hidden="true" />
+        <div className="flex shrink-0 flex-col border-b border-orange-100/90 bg-gradient-to-r from-[#fff8ef] via-white to-[#fffaf4] px-4 pb-2.5 pt-3">
           <div className="flex items-start justify-between gap-2.5">
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-bold text-slate-900">

@@ -613,7 +613,7 @@ export default function AllProductsContent({
         const url = new URL(window.location.href);
         url.searchParams.set("p", slugOrId);
         url.searchParams.delete("product");
-        window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+        window.history.pushState({ jianlianQuickCheckout: slugOrId }, "", `${url.pathname}${url.search}${url.hash}`);
       } catch {
         // Ignore URL sync failures
       }
@@ -622,6 +622,10 @@ export default function AllProductsContent({
 
   const handlePageChange = (nextPage: number) => {
     setPage(nextPage);
+    if (isMobile && typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -759,7 +763,7 @@ export default function AllProductsContent({
                     <span className="whitespace-nowrap font-bold">{currentSortOption.label}</span>
                     <ChevronDown
                       className={cn(
-                        "ml-0.5 h-3.5 w-3.5 shrink-0 text-[#c85e22]/80 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        "ml-0.5 h-3.5 w-3.5 shrink-0 text-[#c85e22]/80 transition-transform duration-300 ease-apple",
                         sortMenuOpen && "rotate-180"
                       )}
                     />
@@ -769,7 +773,7 @@ export default function AllProductsContent({
                     role="listbox"
                     aria-label="排序选项"
                     className={cn(
-                      "absolute right-0 top-[calc(100%+8px)] w-52 origin-top-right rounded-2xl border border-orange-100/90 bg-white/95 p-1.5 shadow-[0_18px_42px_-12px_rgba(124,72,32,0.22),0_4px_12px_-4px_rgba(15,23,42,0.06)] ring-1 ring-white/90 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                      "absolute right-0 top-[calc(100%+8px)] w-52 origin-top-right rounded-2xl border border-orange-100/90 bg-white/95 p-1.5 shadow-[0_18px_42px_-12px_rgba(124,72,32,0.22),0_4px_12px_-4px_rgba(15,23,42,0.06)] ring-1 ring-white/90 backdrop-blur-xl transition-all duration-300 ease-apple",
                       sortMenuOpen
                         ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
                         : "pointer-events-none -translate-y-1.5 scale-95 opacity-0"
@@ -828,7 +832,7 @@ export default function AllProductsContent({
                   className={cn(
                     "pointer-events-none absolute top-1 bottom-1 left-0 rounded-full bg-gradient-to-r from-[#e67b39] to-[#d96727] shadow-[0_4px_12px_-3px_rgba(217,103,39,0.48)]",
                     tabSlider.ready
-                      ? "opacity-100 transition-[transform,width] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+                      ? "opacity-100 transition-[transform,width] duration-360 ease-apple will-change-transform"
                       : "opacity-0"
                   )}
                   style={{
@@ -1107,7 +1111,7 @@ export default function AllProductsContent({
                         href={productDetailHref}
                         data-testid="mobile-all-product-card"
                         onClick={handleProductAnchorClick}
-                        className="group flex w-full flex-col rounded-2xl border border-[#efe2d5] bg-white/95 px-3.5 py-3 text-left shadow-[0_4px_14px_-8px_rgba(91,62,38,0.18)] transition-[transform,border-color,background-color,box-shadow,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+                        className="group flex w-full flex-col rounded-2xl border border-[#efe2d5] bg-white/95 px-3.5 py-3 text-left shadow-[0_4px_14px_-8px_rgba(91,62,38,0.18)] transition-[transform,border-color,background-color,box-shadow,opacity] duration-200 ease-apple active:scale-[0.985]"
                       >
                         {/* 上半部：图标 + 整行舒展商品标题与简述 */}
                         <div className="flex min-w-0 items-center gap-3">
@@ -1117,8 +1121,8 @@ export default function AllProductsContent({
                               alt={displayName}
                               width={44}
                               height={44}
-                              loading="eager"
-                              decoding="sync"
+                              loading={index < 8 ? "eager" : "lazy"}
+                              decoding={index < 8 ? "sync" : "async"}
                               onError={(event) => setProductImageFallback(event.currentTarget)}
                               className="h-full w-full scale-[1.04] object-cover"
                             />
@@ -1200,17 +1204,17 @@ export default function AllProductsContent({
                         }}
                         onBlur={() => setHoveredProductId((prev) => (prev === product.id ? "" : prev))}
                         onClick={handleProductAnchorClick}
-                        className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 text-left transition-[transform,border-color,background-color,box-shadow,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:border-orange-300/80 hover:shadow-[0_10px_24px_-14px_rgba(169,103,52,0.28)]"
+                        className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 text-left transition-[transform,border-color,background-color,box-shadow,opacity] duration-250 ease-apple hover:-translate-y-[1px] hover:border-orange-300/80 hover:shadow-[0_10px_24px_-14px_rgba(169,103,52,0.28)]"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
-                          <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-[#f6ede3]/75 ring-1 ring-inset ring-black/[0.07] shadow-[0_6px_12px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]">
+                          <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-[#f6ede3]/75 ring-1 ring-inset ring-black/[0.07] shadow-[0_6px_12px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)] transition-transform duration-300 ease-apple group-hover:scale-[1.04]">
                             <img
                               src={imageSrc}
                               alt={displayName}
                               width={44}
                               height={44}
-                              loading="eager"
-                              decoding="sync"
+                              loading={index < 8 ? "eager" : "lazy"}
+                              decoding={index < 8 ? "sync" : "async"}
                               onError={(event) => setProductImageFallback(event.currentTarget)}
                               className="h-full w-full scale-[1.04] object-cover"
                             />
@@ -1298,7 +1302,7 @@ export default function AllProductsContent({
                   size="sm"
                   disabled={page <= 1 || loading}
                   onClick={() => handlePageChange(page - 1)}
-                  className="h-7 rounded-lg border-orange-200/80 px-2 text-xs transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
+                  className="h-7 rounded-lg border-orange-200/80 px-2 text-xs transition-all duration-200 ease-apple hover:-translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
                 >
                   <ChevronLeft className="mr-0.5 h-3.5 w-3.5" />
                   上一页
@@ -1335,7 +1339,7 @@ export default function AllProductsContent({
                   size="sm"
                   disabled={page >= totalPages || loading}
                   onClick={() => handlePageChange(page + 1)}
-                  className="h-7 rounded-lg border-orange-200/80 px-2 text-xs transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
+                  className="h-7 rounded-lg border-orange-200/80 px-2 text-xs transition-all duration-200 ease-apple hover:translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
                 >
                   下一页
                   <ChevronRight className="ml-0.5 h-3.5 w-3.5" />

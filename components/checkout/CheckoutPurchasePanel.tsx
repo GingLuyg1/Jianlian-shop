@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { MarqueePlaceholderInput } from "@/components/ui/MarqueePlaceholderInput";
 import MuseInviteCodeInput from "@/components/checkout/MuseInviteCodeInput";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
-import ExternalCashierFeeSummary from "@/components/payments/ExternalCashierFeeSummary";
 import { isClaudeManualVerificationProduct } from "@/lib/products/claude-manual-catalog.mjs";
 import { isMuseInviteBoostProduct } from "@/lib/products/detail-matchers";
 import { expectedSiteFeeRateForChannel, isOnlineFiatChannel } from "@/lib/payments/online-payment-policy.mjs";
@@ -440,13 +439,6 @@ export function CheckoutPurchasePanel({
             {selectedPaymentChannel?.providerExternalFeeDisclosure ? (
               <div className="sr-only" aria-hidden="true">
                 {selectedPaymentChannel.providerExternalFeeDisclosure}
-                <ExternalCashierFeeSummary
-                  principal={effectiveOrderAmount}
-                  provider={selectedPaymentChannel.provider}
-                  currency={selectedPaymentChannel.currency}
-                  siteFeeRate={expectedSiteFeeRateForChannel(paymentMethod)}
-                  channelCode={paymentMethod}
-                />
               </div>
             ) : null}
             {paymentMethod === "balance" && balanceStatus === "error" ? (
@@ -582,6 +574,20 @@ export function CheckoutPurchasePanel({
                 </button>
               </div>
 
+              {checkoutFeeSummary ? (
+                <div
+                  data-testid="checkout-fee-breakdown"
+                  data-no-currency-convert="true"
+                  className="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-2.5 py-1 text-[11px] leading-4 text-amber-900"
+                >
+                  <span>
+                    商品 {amountLabel} + 通道费约 {checkoutFeeSummary.effectiveFeePercentLabel}
+                  </span>
+                  <span className="font-semibold tabular-nums text-[#9a3412]">
+                    预计实付 {submitAmountLabel}
+                  </span>
+                </div>
+              ) : null}
               <Button
                 type="button"
                 className="h-10 min-w-0 rounded-full px-3 text-sm font-semibold"

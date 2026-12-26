@@ -36,13 +36,13 @@ test("Batch 4: tailwind 250/350 durations, tactile Button press, Apple dialog/sh
   assert.doesNotMatch(btn, /transition-all/);
 
   const dialog = read("components/ui/dialog.tsx");
-  assert.match(dialog, /data-\[state=open\]:duration-\[240ms\]/);
-  assert.match(dialog, /data-\[state=closed\]:duration-\[150ms\]/);
+  assert.match(dialog, /data-\[state=open\]:duration-240/);
+  assert.match(dialog, /data-\[state=closed\]:duration-150/);
   assert.match(dialog, /motion-reduce:animate-none/);
 
   const sheet = read("components/ui/sheet.tsx");
   assert.doesNotMatch(sheet, /data-\[state=open\]:duration-500/);
-  assert.match(sheet, /data-\[state=open\]:duration-\[300ms\]/);
+  assert.match(sheet, /data-\[state=open\]:duration-300/);
   assert.match(sheet, /motion-reduce:animate-none/);
 });
 

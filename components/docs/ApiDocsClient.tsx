@@ -848,7 +848,7 @@ export default function ApiDocsClient() {
               data-testid="api-docs-mobile-toc-indicator"
               className={cn(
                 "pointer-events-none absolute top-0 bottom-0 rounded-lg border border-[#f0d1b4] bg-gradient-to-r from-[#ffdec5]/80 to-[#fcf0e7]/95 shadow-[inset_0_1px_0_#fff]",
-                mobileTocIndicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                mobileTocIndicator.animated && "transition-all duration-300 ease-apple"
               )}
               style={{
                 left: `${mobileTocIndicator.left}px`,
@@ -900,7 +900,7 @@ export default function ApiDocsClient() {
                     className={cn(
                       "pointer-events-none absolute left-0 right-0 top-0 rounded-xl border border-[#f0d1b4] bg-[linear-gradient(125deg,rgba(255,222,197,0.74),rgba(252,240,231,0.96))] shadow-[inset_0_1px_0_#fff,0_4px_12px_-3px_rgba(161,92,42,0.14)]",
                       tocIndicator.animated &&
-                        "transition-[transform,height,opacity] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                        "transition-[transform,height,opacity] duration-350 ease-apple"
                     )}
                     style={{
                       transform: `translate3d(0, ${tocIndicator.top}px, 0)`,

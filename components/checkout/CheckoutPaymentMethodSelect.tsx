@@ -144,7 +144,7 @@ export function PaymentMethodSelect({
         <span
           aria-hidden="true"
           className={cn(
-            "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-500 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-500 transition-transform duration-300 ease-apple",
             open && "rotate-180 text-primary"
           )}
         >
@@ -160,7 +160,7 @@ export function PaymentMethodSelect({
         role="listbox"
         aria-hidden={!open}
         className={cn(
-          "grid transition-[grid-template-rows,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] origin-top",
+          "grid transition-[grid-template-rows,opacity,transform] duration-300 ease-apple origin-top",
           open
             ? "mt-2 grid-rows-[1fr] opacity-100 translate-y-0 scale-100 pointer-events-auto"
             : "mt-0 grid-rows-[0fr] opacity-0 -translate-y-1 scale-[0.985] pointer-events-none"

@@ -429,8 +429,8 @@ function ScrollProgressFab({
       data-testid="tutorial-scroll-top-btn"
       style={
         mobilePreview && previewWidth
-          ? { right: `calc(50% - ${previewWidth / 2}px + 20px)`, bottom: "24px" }
-          : { right: "20px", bottom: "24px" }
+          ? { left: `calc(50% - ${previewWidth / 2}px + 16px)`, bottom: "24px" }
+          : { left: "20px", bottom: "24px" }
       }
       className={cn(
         "fixed z-40 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-slate-800 shadow-lg shadow-slate-900/10 border border-orange-200/80 backdrop-blur-md transition-all active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
@@ -940,7 +940,7 @@ function TutorialsPageContent() {
         ) : (
           <label htmlFor="tutorial-search" className="text-sm font-semibold text-slate-900">搜索商品教程</label>
         )}
-        <div className={isMobile ? "hidden" : "mt-3 border-t border-orange-100/70 pt-3 lg:border-0 lg:pt-0"}>
+        <div className={isMobile ? "mt-2" : "mt-3 border-t border-orange-100/70 pt-3 lg:border-0 lg:pt-0"}>
           {isMobile ? <label htmlFor="tutorial-search" className="sr-only">搜索商品教程</label> : null}
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3.5 z-10 h-4 w-4 text-slate-400" aria-hidden="true" />
@@ -1084,7 +1084,7 @@ function TutorialsPageContent() {
             glass.hero,
             tutorial.header,
             isMobile && "!px-4 !py-3.5",
-            !isMobile && "max-h-[260px] overflow-hidden transition-[max-height,opacity,padding,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            !isMobile && "max-h-[260px] overflow-hidden transition-[max-height,opacity,padding,transform] duration-500 ease-apple",
             !isMobile && headerCollapsed && !headerOverlayOpen && "!max-h-0 !border-0 !py-0 -translate-y-2 opacity-0 pointer-events-none",
             !isMobile && headerCollapsed && headerOverlayOpen && "absolute inset-x-0 top-0 z-30 rounded-t-[26px] translate-y-0 opacity-100 shadow-xl backdrop-blur-md"
           )}

@@ -468,6 +468,30 @@ export default function AnimatedCharacters({
     yellow: null,
   });
   const lastBubbleTextRef = useRef<string>("");
+  const auxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const scheduleAuxTimer = useCallback((fn: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      auxTimersRef.current.delete(id);
+      fn();
+    }, ms);
+    auxTimersRef.current.add(id);
+    return id;
+  }, []);
+
+  useEffect(() => {
+    const bubbleTimers = bubbleTimerRef.current;
+    const auxTimers = auxTimersRef.current;
+    return () => {
+      CHAR_KEYS.forEach((k) => {
+        if (bubbleTimers[k]) {
+          clearTimeout(bubbleTimers[k]!);
+          bubbleTimers[k] = null;
+        }
+      });
+      auxTimers.forEach((id) => clearTimeout(id));
+      auxTimers.clear();
+    };
+  }, []);
   const lastSpokenEmailRef = useRef(false);
   const lastSpokenLongPwdRef = useRef(false);
   const prevModeRef = useRef(mode);
@@ -664,7 +688,7 @@ export default function AnimatedCharacters({
       const interval = setInterval(() => {
         setIsPurplePeeking(true);
         triggerBubble(pickRandom(SPEECH_LINES.passwordPeek), "purple", 2300);
-        setTimeout(() => setIsPurplePeeking(false), 950);
+        scheduleAuxTimer(() => setIsPurplePeeking(false), 950);
       }, 3600);
       return () => clearInterval(interval);
     } else {
@@ -720,13 +744,13 @@ export default function AnimatedCharacters({
     };
   }, [loginSuccess, triggerBubble]);
 
-  const handlePoke = (char: CharKey) => {
+  const handlePoke = useCallback((char: CharKey) => {
     setPoked((prev) => ({ ...prev, [char]: true }));
-    setTimeout(() => {
+    scheduleAuxTimer(() => {
       setPoked((prev) => ({ ...prev, [char]: false }));
     }, 280);
     triggerBubble(pickRandom(SPEECH_LINES.poke), char, 2600);
-  };
+  }, [scheduleAuxTimer, triggerBubble]);
 
   // 保持对最新拖拽物理状态的引用，用于全局原生事件与输入看门狗
   const draggingCharRef = useRef<CharKey | null>(null);
@@ -774,18 +798,18 @@ export default function AnimatedCharacters({
         // Was plucked in the air! Trigger drop & landing animation
         setDropParams({ lift: liftY, angle });
         setDroppingChar(char);
-        setTimeout(() => setDroppingChar(null), 650);
+        scheduleAuxTimer(() => setDroppingChar(null), 650);
         triggerBubble(pickRandom(SPEECH_LINES.dragPlucked), char, 3000);
       } else {
         // Rebound
         setReboundingChar(char);
-        setTimeout(() => setReboundingChar(null), 650);
+        scheduleAuxTimer(() => setReboundingChar(null), 650);
         triggerBubble(pickRandom(SPEECH_LINES.drag), char, 2800);
       }
     } else {
       handlePoke(char);
     }
-  }, [triggerBubble]);
+  }, [handlePoke, scheduleAuxTimer, triggerBubble]);
 
   // 全局指针事件：无论鼠标移动到右侧表单、屏幕任何地方或窗口外，均 100% 捕获并平滑释放落地！
   useEffect(() => {

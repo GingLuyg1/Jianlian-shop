@@ -43,13 +43,6 @@ export const supplierUiRegistry: readonly SupplierUiDefinition[] = [
     adminEndpoint: "/api/admin/suppliers/fivesim",
     supportsProducts: false,
   },
-  {
-    code: "daju",
-    name: "大橘AI（历史受控）",
-    capabilities: ["只读健康与余额查询", "只读目录查看", "历史渠道受控保留"],
-    adminEndpoint: "/api/admin/suppliers/daju",
-    supportsProducts: true,
-  },
 ];
 
 export function getSupplierUiDefinition(code: string | null | undefined) {

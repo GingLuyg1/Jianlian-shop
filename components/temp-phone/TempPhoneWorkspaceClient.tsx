@@ -1204,7 +1204,7 @@ export default function TempPhoneWorkspaceClient() {
                   className={cn(
                     "pointer-events-none absolute bottom-1 top-1 rounded-xl border border-[#f2d6bc]/90 bg-gradient-to-b from-white via-[#fffdfa] to-[#fff7f0] shadow-[0_3px_10px_-3px_rgba(161,92,42,0.18),inset_0_1px_0_#fff]",
                     dualTabIndicator.animated &&
-                      "transition-[left,width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                      "transition-[left,width,transform] duration-300 ease-apple motion-reduce:transition-none"
                   )}
                   style={{ left: `${dualTabIndicator.left}px`, width: `${dualTabIndicator.width}px` }}
                 />
@@ -1928,7 +1928,7 @@ export default function TempPhoneWorkspaceClient() {
                 aria-hidden="true"
                 className={cn(
                   "pointer-events-none absolute bottom-1 top-1 rounded-xl border border-[#f2d6bc]/90 bg-gradient-to-b from-white via-[#fffdfa] to-[#fff7f0] shadow-[0_3px_10px_-3px_rgba(161,92,42,0.18),inset_0_1px_0_#fff]",
-                  dualTabIndicator.animated && "transition-[left,width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                  dualTabIndicator.animated && "transition-[left,width,transform] duration-300 ease-apple motion-reduce:transition-none"
                 )}
                 style={{ left: `${dualTabIndicator.left}px`, width: `${dualTabIndicator.width}px` }}
               />
@@ -2121,7 +2121,7 @@ export default function TempPhoneWorkspaceClient() {
                     className={cn(
                       "pointer-events-none absolute top-0.5 bottom-0.5 left-0 z-0 rounded-full bg-gradient-to-r from-[#df7334] to-[#ea580c] shadow-[0_3px_10px_-3px_rgba(234,88,12,0.55)]",
                       sortSlider.indicator.animated &&
-                        "transition-[transform,width] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        "transition-[transform,width] duration-320 ease-apple",
                       sortSlider.indicator.visible ? "opacity-100" : "opacity-0"
                     )}
                     style={{
@@ -2613,7 +2613,7 @@ export default function TempPhoneWorkspaceClient() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-[450px] flex-col border-l border-[#ebd8c7]/85 bg-[#fffaf4]/96 shadow-[inset_1px_0_0_rgba(255,255,255,0.85),-20px_0_48px_-24px_rgba(115,76,43,0.35)] animate-in slide-in-from-right duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none"
+            className="flex h-full w-full max-w-[450px] flex-col border-l border-[#ebd8c7]/85 bg-[#fffaf4]/95 shadow-[inset_1px_0_0_rgba(255,255,255,0.85),-20px_0_48px_-24px_rgba(115,76,43,0.35)] animate-in slide-in-from-right duration-260 ease-apple motion-reduce:animate-none"
           >
             <div className={cn(glass.hero, "flex items-center justify-between border-b border-[#ebd8c7]/75 px-5 py-4")}>
               <div className="flex items-center gap-2.5">

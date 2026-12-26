@@ -1155,7 +1155,7 @@ export default function PublicSidebar({
             <ChevronsRight
               ref={caramelChevronRef}
               className={cn(
-                "h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                "h-4 w-4 shrink-0 transition-transform duration-300 ease-apple",
                 isDragging && "!transition-none",
                 drawerOpen ? "rotate-180" : "group-hover:translate-x-0.5",
                 shouldShowHomeNudge && styles.edgeHandleChevronNudge
@@ -1175,7 +1175,7 @@ export default function PublicSidebar({
             <ChevronsRight
               ref={porcelainChevronRef}
               className={cn(
-                "h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                "h-4 w-4 shrink-0 transition-transform duration-300 ease-apple",
                 isDragging && "!transition-none",
                 drawerOpen ? "rotate-180 group-hover:-translate-x-0.5" : ""
               )}
@@ -1220,7 +1220,7 @@ export default function PublicSidebar({
         <>
           <ChevronsRight
             className={cn(
-              "h-5 w-5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+              "h-5 w-5 shrink-0 transition-transform duration-300 ease-apple-out",
               drawerOpen && "rotate-180"
             )}
           />

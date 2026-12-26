@@ -621,7 +621,7 @@ export default function AdminAgentsPage() {
                 aria-hidden="true"
                 className={cn(
                   "pointer-events-none absolute top-1 bottom-1 rounded-xl bg-white shadow-sm ring-1 ring-slate-200/70",
-                  agentTabIndicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                  agentTabIndicator.animated && "transition-all duration-300 ease-apple-out"
                 )}
                 style={{
                   left: `${agentTabIndicator.left}px`,

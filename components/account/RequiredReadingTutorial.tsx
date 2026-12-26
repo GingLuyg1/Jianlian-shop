@@ -376,7 +376,7 @@ export default function RequiredReadingTutorial({
                 data-testid="required-guide-filter-indicator"
                 className={cn(
                   "pointer-events-none absolute top-1 bottom-1 rounded-xl bg-white shadow-xs ring-1 ring-orange-200/80",
-                  filterTabIndicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  filterTabIndicator.animated && "transition-all duration-300 ease-apple"
                 )}
                 style={{
                   left: `${filterTabIndicator.left}px`,
