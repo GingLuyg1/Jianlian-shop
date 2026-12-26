@@ -631,21 +631,58 @@ export async function POST(request: Request) {
           userId: user.id,
           clientRequestId,
         });
-        const { data: activation } = await service
-          .from("temp_phone_activations")
-          .select(TEMP_PHONE_PUBLIC_SELECT)
-          .eq("order_id", orderId)
-          .maybeSingle();
+        const [{ data: activation }, { data: refreshedOrder }] = await Promise.all([
+          service
+            .from("temp_phone_activations")
+            .select(TEMP_PHONE_PUBLIC_SELECT)
+            .eq("order_id", orderId)
+            .maybeSingle(),
+          service
+            .from("orders")
+            .select("status,payment_status,fulfillment_status,refund_status,refunded_amount")
+            .eq("id", orderId)
+            .maybeSingle(),
+        ]);
+
+        const finalStatus = String(refreshedOrder?.status ?? paymentResult.status ?? "");
+        const finalPaymentStatus = String(refreshedOrder?.payment_status ?? paymentResult.paymentStatus ?? "");
+        const finalFulfillmentStatus = String(refreshedOrder?.fulfillment_status ?? "");
+        const finalRefundedAmount = Number(refreshedOrder?.refunded_amount ?? 0);
+        const normalizedRefundedAmount = Number.isFinite(finalRefundedAmount) ? finalRefundedAmount : 0;
+        const autoRefunded =
+          !activation &&
+          (finalStatus === "refunded" ||
+            finalPaymentStatus === "refunded" ||
+            String(refreshedOrder?.refund_status ?? "").toLowerCase() === "refunded" ||
+            normalizedRefundedAmount > 0);
+        const deliveryFailed =
+          !activation &&
+          (autoRefunded ||
+            finalFulfillmentStatus === "delivery_failed" ||
+            Boolean(paymentResult.deliveryError));
+        const refundedAmountText =
+          normalizedRefundedAmount > 0
+            ? normalizedRefundedAmount.toFixed(2)
+            : Number(effectiveTotalAmountCny || 0).toFixed(2);
+        const deliveryError = autoRefunded
+          ? `当前所选通道暂无可用号码，实付 ¥${refundedAmountText} 已自动全额退回您的站内余额，请更换其他国家或运营商重试`
+          : paymentResult.deliveryError ||
+            (deliveryFailed
+              ? "当前所选通道取号失败，请稍后在订单记录中查看状态或更换其他通道重试"
+              : undefined);
 
         return NextResponse.json({
           request_id: clientRequestId,
           order: {
             ...baseOrderPayload,
             order_no: paymentResult.orderNo ?? orderNo,
-            status: paymentResult.status,
-            payment_status: paymentResult.paymentStatus,
+            status: finalStatus,
+            payment_status: finalPaymentStatus,
+            fulfillment_status: finalFulfillmentStatus || undefined,
+            refunded_amount: normalizedRefundedAmount,
             balance_transaction_no: paymentResult.transactionNo,
-            delivery_error: paymentResult.deliveryError,
+            delivery_error: deliveryError,
+            auto_refunded: autoRefunded,
           },
           activation: sanitizeTempPhoneActivationForClient(activation as Partial<TempPhoneActivationRow> | null),
         });

@@ -772,7 +772,15 @@ export default function TempPhoneWorkspaceClient() {
         }),
       });
       const payload = (await res.json().catch(() => null)) as {
-        order?: { order_no?: string; payment_status?: string; status?: string };
+        order?: {
+          order_no?: string;
+          payment_status?: string;
+          status?: string;
+          fulfillment_status?: string;
+          refunded_amount?: number;
+          delivery_error?: string | null;
+          auto_refunded?: boolean;
+        };
         activation?: TempPhoneActivation | null;
         paymentSession?: { paymentType?: string; paymentUrl?: string; submitForm?: PaymentSubmitForm };
         error?: string;
@@ -796,6 +804,20 @@ export default function TempPhoneWorkspaceClient() {
           toast.success(`取号成功：${payload.activation.phone}`);
           if (isMobile) setActiveTab("workbench");
           else setDrawerOpen(true);
+        } else if (
+          payload?.order?.auto_refunded ||
+          payload?.order?.status === "refunded" ||
+          payload?.order?.payment_status === "refunded" ||
+          payload?.order?.fulfillment_status === "delivery_failed" ||
+          Boolean(payload?.order?.delivery_error)
+        ) {
+          toast.error(
+            payload?.order?.delivery_error ||
+              "当前所选通道暂无可用号码，请更换其他国家或运营商重试",
+            { duration: 6000 }
+          );
+          void loadCatalog(selectedOffer.product);
+          return;
         } else {
           toast.success("支付成功，正在同步接码号码...");
           await loadActivations();
@@ -1424,7 +1446,7 @@ export default function TempPhoneWorkspaceClient() {
             {/* 手机端「全部应用」吸底搜索选择抽屉 */}
             <Dialog open={mobileAppPickerOpen} onOpenChange={setMobileAppPickerOpen}>
               <DialogContent
-                overlayClassName="z-[100] bg-stone-950/42 backdrop-blur-[4px]"
+                overlayClassName="z-[100] bg-stone-950/45 backdrop-blur-[4px]"
                 data-testid="temp-phone-mobile-app-sheet"
                 className="!top-auto !bottom-0 !left-0 !right-0 !translate-x-0 !translate-y-0 z-[101] flex max-h-[84dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[28px] rounded-b-none border-t border-white/95 bg-[#fffaf4] p-0 shadow-2xl"
               >
@@ -1525,7 +1547,7 @@ export default function TempPhoneWorkspaceClient() {
             {/* 手机端「确认取号下单」吸底抽屉 */}
             <Dialog open={mobileCheckoutOpen} onOpenChange={setMobileCheckoutOpen}>
               <DialogContent
-                overlayClassName="z-[100] bg-stone-950/42 backdrop-blur-[4px]"
+                overlayClassName="z-[100] bg-stone-950/45 backdrop-blur-[4px]"
                 data-testid="temp-phone-mobile-checkout-sheet"
                 className="!top-auto !bottom-0 !left-0 !right-0 !translate-x-0 !translate-y-0 z-[101] flex max-h-[88dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[28px] rounded-b-none border-t border-white/95 bg-[#fffaf4] p-0 shadow-[0_-24px_60px_-20px_rgba(72,44,20,0.45)]"
               >
@@ -2550,12 +2572,12 @@ export default function TempPhoneWorkspaceClient() {
       {drawerOpen ? (
         <div
           data-testid="global-sms-inbox-drawer"
-          className="fixed inset-0 z-50 flex justify-end bg-stone-950/35 backdrop-blur-[3px]"
+          className="fixed inset-0 z-[70] flex justify-end bg-stone-950/35 backdrop-blur-[3px]"
           onClick={() => setDrawerOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-[450px] flex-col border-l border-[#ebd8c7]/85 bg-[#fffaf4]/84 shadow-[inset_1px_0_0_rgba(255,255,255,0.85),-20px_0_48px_-24px_rgba(115,76,43,0.35)] backdrop-blur-2xl animate-in slide-in-from-right duration-200"
+            className="flex h-full w-full max-w-[450px] flex-col border-l border-[#ebd8c7]/85 bg-[#fffaf4]/95 shadow-[inset_1px_0_0_rgba(255,255,255,0.85),-20px_0_48px_-24px_rgba(115,76,43,0.35)] backdrop-blur-2xl animate-in slide-in-from-right duration-200"
           >
             <div className={cn(glass.hero, "flex items-center justify-between border-b border-[#ebd8c7]/75 px-5 py-4")}>
               <div className="flex items-center gap-2.5">
