@@ -32,8 +32,8 @@ export function GlassConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        overlayClassName="z-[110] bg-[#1C140E]/42 backdrop-blur-[6px]"
-        className="z-[111] w-[calc(100%-28px)] max-w-[420px] rounded-[26px] border border-white/85 bg-[#FDFBF7]/96 p-6 shadow-[0_32px_90px_-24px_rgba(32,20,10,0.34),inset_0_1px_0_rgba(255,255,255,0.96)] backdrop-blur-2xl sm:rounded-[26px]"
+        overlayClassName="z-[110] bg-[#1C140E]/45 backdrop-blur-[6px]"
+        className="z-[111] w-[calc(100%-28px)] max-w-[420px] rounded-[26px] border border-white/85 bg-[#FDFBF7]/95 p-6 shadow-[0_32px_90px_-24px_rgba(32,20,10,0.34),inset_0_1px_0_rgba(255,255,255,0.96)] backdrop-blur-2xl sm:rounded-[26px]"
       >
         <DialogHeader className="flex-row items-start gap-3.5 space-y-0 pr-6 text-left">
           <div
@@ -63,7 +63,7 @@ export function GlassConfirmDialog({
             size="sm"
             disabled={loading}
             onClick={() => onOpenChange(false)}
-            className="h-9 rounded-full border-[#241B15]/14 bg-white/90 px-4 text-xs font-semibold text-[#3C2F25] hover:bg-white"
+            className="h-9 rounded-full border-[#241B15]/15 bg-white/90 px-4 text-xs font-semibold text-[#3C2F25] hover:bg-white"
           >
             {cancelLabel}
           </Button>

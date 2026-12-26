@@ -258,7 +258,6 @@ export default function ApiOtpWorkspaceClient() {
   const [selectedOrderNo, setSelectedOrderNo] = useState("");
   const [pollingOrderNo, setPollingOrderNo] = useState<string | null>(null);
   const [pollingMailboxId, setPollingMailboxId] = useState<string | null>(null);
-  const pollLoopRef = useRef<number | null>(null);
 
   const handleSyncQuery = useCallback((tabParam: string | null, orderParam: string) => {
     if (tabParam === "workbench") {
@@ -441,6 +440,12 @@ export default function ApiOtpWorkspaceClient() {
         const params = new URLSearchParams();
         if (debouncedOrderSearch) params.set("q", debouncedOrderSearch);
         if (orderStatusFilter !== "all") params.set("status", orderStatusFilter);
+        const scopedOrderNo = (
+          pendingImportOrderNo ||
+          selectedOrderNo ||
+          (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("order") ?? "" : "")
+        ).trim();
+        if (scopedOrderNo) params.set("order", scopedOrderNo);
         const res = await fetch(`/api/api-otp/orders?${params.toString()}`, {
           cache: "no-store",
           signal: controller.signal,
@@ -516,11 +521,26 @@ export default function ApiOtpWorkspaceClient() {
           const payload = (await res.json().catch(() => null)) as {
             order?: {
               status?: string;
+              payment_status?: string;
+              refunded_amount?: number;
+              total_amount?: number;
               order_items?: Array<{ delivery_status?: string }>;
             };
           } | null;
           const itemDelivery = String(payload?.order?.order_items?.[0]?.delivery_status ?? "").toLowerCase();
           const ordStatus = String(payload?.order?.status ?? "").toLowerCase();
+          const payStatus = String(payload?.order?.payment_status ?? "").toLowerCase();
+          if (ordStatus === "refunded" || payStatus === "refunded") {
+            notifyAccountBalanceUpdated();
+            setPendingImportState("failed");
+            const refundedText = Number(payload?.order?.refunded_amount || payload?.order?.total_amount || 0).toFixed(2);
+            setPendingImportError(
+              isGuestUser
+                ? `当前项目暂时缺货，实付 ¥${refundedText} 已自动退回账户余额；您当前为游客身份，请注册/登录同邮箱账号自动归并退款余额后重新选购。`
+                : `当前项目暂时缺货，实付 ¥${refundedText} 已自动全额退回您的站内余额，请返回选择其他有货项目。`
+            );
+            return;
+          }
           if (itemDelivery === "failed" || ordStatus === "failed") {
             setPendingImportState("failed");
             setPendingImportError("自动分配邮箱暂时失败，请稍后刷新或携带订单号联系在线客服处理。");
@@ -550,13 +570,7 @@ export default function ApiOtpWorkspaceClient() {
       cancelled = true;
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [loadOrders, orders, pendingImportOrderNo]);
-
-  useEffect(() => {
-    return () => {
-      if (pollLoopRef.current !== null) window.clearTimeout(pollLoopRef.current);
-    };
-  }, []);
+  }, [isGuestUser, loadOrders, orders, pendingImportOrderNo]);
 
   const filteredCatalog = useMemo(() => {
     return catalog.filter((item) => {
@@ -909,7 +923,15 @@ export default function ApiOtpWorkspaceClient() {
       });
 
       const payload = (await res.json().catch(() => null)) as {
-        order?: { order_no?: string; payment_status?: string };
+        order?: {
+          order_no?: string;
+          payment_status?: string;
+          status?: string;
+          fulfillment_status?: string;
+          refunded_amount?: number;
+          auto_refunded?: boolean;
+          delivery_error?: string | null;
+        };
         paymentSession?: {
           paymentType?: string;
           paymentUrl?: string | null;
@@ -923,6 +945,23 @@ export default function ApiOtpWorkspaceClient() {
       }
 
       checkoutIdempotencyRef.current = null;
+
+      if (
+        paymentMethod === "balance" &&
+        (payload.order.auto_refunded ||
+          payload.order.status === "refunded" ||
+          payload.order.payment_status === "refunded" ||
+          payload.order.fulfillment_status === "delivery_failed" ||
+          Boolean(payload.order.delivery_error))
+      ) {
+        notifyAccountBalanceUpdated();
+        toast.error(
+          payload.order.delivery_error ||
+            "当前所选项目暂时缺货或分配失败，请刷新库存或更换其他项目重试",
+          { duration: 6000 }
+        );
+        return;
+      }
 
       if (usedCart) {
         setCartItems([]);
@@ -1416,7 +1455,7 @@ export default function ApiOtpWorkspaceClient() {
             {/* 手机端暖瓷玻璃吸底极速下单抽屉 */}
             <Dialog open={mobileCheckoutOpen} onOpenChange={setMobileCheckoutOpen}>
               <DialogContent
-                overlayClassName="z-[100] bg-stone-950/42 backdrop-blur-[4px]"
+                overlayClassName="z-[100] bg-stone-950/45 backdrop-blur-[4px]"
                 data-testid="api-otp-mobile-checkout-sheet"
                 className="!top-auto !bottom-0 !left-0 !right-0 !translate-x-0 !translate-y-0 z-[101] flex max-h-[88dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[28px] rounded-b-none border-t border-white/95 bg-[#fffaf4] p-0 shadow-[0_-24px_60px_-20px_rgba(72,44,20,0.45)]"
               >
@@ -2066,7 +2105,7 @@ export default function ApiOtpWorkspaceClient() {
         {/* 购物车明细弹窗（适配手机端吸底） */}
         <Dialog open={cartOpen} onOpenChange={setCartOpen}>
           <DialogContent
-            overlayClassName="z-[100] bg-stone-950/38 backdrop-blur-[4px]"
+            overlayClassName="z-[100] bg-stone-950/40 backdrop-blur-[4px]"
             className="!top-auto !bottom-0 !left-0 !right-0 !translate-x-0 !translate-y-0 z-[101] flex max-h-[85dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[28px] rounded-b-none border-t border-white/95 bg-[#fffaf4] p-0 shadow-2xl"
           >
             <div className="mx-auto mt-2.5 h-1.5 w-11 shrink-0 rounded-full bg-[#D9C6B2]" />
@@ -2379,7 +2418,7 @@ export default function ApiOtpWorkspaceClient() {
                               >
                                 {item.name}
                               </span>
-                              <span className="shrink-0 rounded-full border border-[#f2d6bc]/80 bg-white/75 px-2 py-0.2 text-[10px] font-semibold text-[#c2410c]">
+                              <span className="shrink-0 rounded-full border border-[#f2d6bc]/80 bg-white/75 px-2 py-0.5 text-[10px] font-semibold text-[#c2410c]">
                                 {item.badge}
                               </span>
                             </div>
@@ -2466,7 +2505,7 @@ export default function ApiOtpWorkspaceClient() {
                         <span className="truncate text-[15px] font-extrabold text-slate-950">
                           {selectedService.name}
                         </span>
-                        <span className="shrink-0 rounded-full border border-emerald-200/85 bg-emerald-50/85 px-2 py-0.2 text-[10px] font-bold text-emerald-700">
+                        <span className="shrink-0 rounded-full border border-emerald-200/85 bg-emerald-50/85 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                           自动发货
                         </span>
                       </div>
@@ -2647,7 +2686,7 @@ export default function ApiOtpWorkspaceClient() {
                             <span className="mr-0.5 text-red-500">*</span>
                             收货与查单邮箱
                           </span>
-                          <span className="rounded bg-red-50/90 px-1.5 py-0.2 text-[10px] font-bold text-red-600 ring-1 ring-red-200/75">
+                          <span className="rounded bg-red-50/90 px-1.5 py-0.5 text-[10px] font-bold text-red-600 ring-1 ring-red-200/75">
                             必填
                           </span>
                         </label>
@@ -3267,14 +3306,14 @@ export default function ApiOtpWorkspaceClient() {
       {/* 磨砂玻璃购物车明细弹窗（默认 6 行高度 + 顶底动态遮罩动画 + 可点编辑数量 + 无重复汇总） */}
       <Dialog open={cartOpen} onOpenChange={setCartOpen}>
         <DialogContent
-          overlayClassName="z-[100] bg-stone-950/38 backdrop-blur-[4px]"
-          className="z-[101] flex max-h-[86dvh] w-[calc(100%-32px)] max-w-[540px] flex-col overflow-hidden rounded-[26px] border border-[#ebd8c7]/90 bg-[#fffaf4]/88 p-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_28px_60px_-20px_rgba(115,76,43,0.38)] backdrop-blur-2xl sm:rounded-[26px]"
+          overlayClassName="z-[100] bg-stone-950/40 backdrop-blur-[4px]"
+          className="z-[101] flex max-h-[86dvh] w-[calc(100%-32px)] max-w-[540px] flex-col overflow-hidden rounded-[26px] border border-[#ebd8c7]/90 bg-[#fffaf4]/95 p-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_28px_60px_-20px_rgba(115,76,43,0.38)] backdrop-blur-2xl sm:rounded-[26px]"
         >
           <DialogHeader className={cn(glass.hero, "shrink-0 border-b border-[#ebd8c7]/75 px-5 py-3.5 text-left")}>
             <div className="flex items-center justify-between gap-3 pr-6">
               <div className="flex items-center gap-2.5">
                 <span className={cn(glass.icon, "h-9 w-9")}>
-                  <ShoppingCart className="h-4.5 w-4.5" />
+                  <ShoppingCart className="h-4 w-4" />
                 </span>
                 <div>
                   <DialogTitle className="text-base font-extrabold text-slate-950">

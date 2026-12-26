@@ -1307,6 +1307,31 @@ export async function POST(request: Request) {
           },
         });
 
+        const postPayService = getSupabaseServiceRoleClient();
+        const { data: refreshedOrder } = postPayService
+          ? await postPayService
+              .from("orders")
+              .select("status,payment_status,fulfillment_status,refund_status,refunded_amount,total_amount")
+              .eq("id", orderId)
+              .maybeSingle()
+          : { data: null };
+        const finalStatus = String(refreshedOrder?.status ?? paymentResult.status ?? "");
+        const finalPaymentStatus = String(refreshedOrder?.payment_status ?? paymentResult.paymentStatus ?? "");
+        const finalFulfillmentStatus = String(refreshedOrder?.fulfillment_status ?? "");
+        const finalRefundedAmount = Number(refreshedOrder?.refunded_amount ?? 0);
+        const normalizedRefundedAmount = Number.isFinite(finalRefundedAmount) ? finalRefundedAmount : 0;
+        const autoRefunded =
+          finalStatus === "refunded" ||
+          finalPaymentStatus === "refunded" ||
+          String(refreshedOrder?.refund_status ?? "").toLowerCase() === "refunded";
+        const refundedAmountText =
+          normalizedRefundedAmount > 0
+            ? normalizedRefundedAmount.toFixed(2)
+            : Number(refreshedOrder?.total_amount ?? (savedOrder as Record<string, unknown>).total_amount ?? 0).toFixed(2);
+        const deliveryError = autoRefunded
+          ? `当前商品暂时缺货，实付 ¥${refundedAmountText} 已自动全额退回您的站内余额，请更换其他有货商品重试`
+          : paymentResult.deliveryError;
+
         logOrderPostProcess({ requestId: clientRequestId, stage: "RESPONSE_BUILD_COMPLETED", orderId, orderNo: completedOrder.orderNo });
         return buildOrderResponse({
           request_id: clientRequestId,
@@ -1316,11 +1341,14 @@ export async function POST(request: Request) {
             ...(savedOrder as Record<string, unknown>),
             id: orderId,
             order_no: paymentResult.orderNo ?? (savedOrder as Record<string, unknown>).order_no,
-            status: paymentResult.status,
-            payment_status: paymentResult.paymentStatus,
+            status: finalStatus,
+            payment_status: finalPaymentStatus,
+            fulfillment_status: finalFulfillmentStatus || undefined,
+            refunded_amount: normalizedRefundedAmount,
+            auto_refunded: autoRefunded,
             payment_method: paymentMethod,
             balance_transaction_no: paymentResult.transactionNo,
-            delivery_error: paymentResult.deliveryError,
+            delivery_error: deliveryError,
           },
         });
       } catch (paymentError) {

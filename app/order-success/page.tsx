@@ -29,6 +29,7 @@ import { StorefrontScrollFadePanel } from "@/components/layout/StorefrontScrollF
 import { SecureOrderDelivery } from "@/components/account/orders/SecureOrderDelivery";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
 import { formatCustomerVisibleOrderNote } from "@/lib/orders/order-note-display.mjs";
 import { buildOrderSuccessGuide, type OrderSuccessGuideTile } from "@/lib/orders/order-success-guide.mjs";
@@ -287,6 +288,15 @@ function OrderSuccessPageContent() {
     order?.order_no && isTempPhoneOrder && isPaid && !isClosedAbnormal && !isDeliveryFailed && !stayOnSuccessPage
   );
 
+  const refundedBalanceNotifiedRef = useRef("");
+  useEffect(() => {
+    if (!order?.order_no) return;
+    if (orderStatus !== "refunded") return;
+    if (refundedBalanceNotifiedRef.current === order.order_no) return;
+    refundedBalanceNotifiedRef.current = order.order_no;
+    notifyAccountBalanceUpdated();
+  }, [order?.order_no, orderStatus]);
+
   useEffect(() => {
     if (!order?.order_no) return;
     if (shouldRedirectToTempPhoneWorkbench) {
@@ -396,7 +406,7 @@ function OrderSuccessPageContent() {
 
   const headline =
     orderStatus === "refunded"
-      ? isApiOtpOrder
+      ? (isApiOtpOrder || isTempPhoneOrder)
         ? "当前暂时缺货 · 已自动退回余额"
         : "订单已退款"
       : orderStatus === "cancelled"
@@ -419,8 +429,8 @@ function OrderSuccessPageContent() {
 
   const subheadline =
     orderStatus === "refunded"
-      ? isApiOtpOrder
-        ? `当前暂时缺货，实付金额 ${formatMoney(refundedAmount > 0 ? refundedAmount : order?.total_amount)} 已自动全额退回您的站内余额，可直接换购其他商品。`
+      ? (isApiOtpOrder || isTempPhoneOrder)
+        ? `当前暂时缺货，实付金额 ${formatMoney(refundedAmount > 0 ? refundedAmount : order?.total_amount)} 已自动全额退回您的站内余额，请返回重新选择其他有货通道。`
         : "该订单已完成退款处理，如需帮助请联系在线客服。"
       : orderStatus === "cancelled" || orderStatus === "expired"
         ? "该订单未在有效期内完成支付，已自动关闭；如需购买请返回重新下单。"
@@ -620,14 +630,14 @@ function OrderSuccessPageContent() {
                 ) : null}
 
                 {/* 全额缺货自动退回余额确认卡片 */}
-                {orderStatus === "refunded" && isApiOtpOrder ? (
+                {orderStatus === "refunded" && (isApiOtpOrder || isTempPhoneOrder) ? (
                   <div className="space-y-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/85 p-4 text-xs leading-5 text-amber-950 shadow-xs backdrop-blur-md">
                     <div className="flex items-center gap-2 text-sm font-extrabold text-amber-950">
                       <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
                       <span>{`已自动全额退回站内余额 ${formatMoney(refundedAmount > 0 ? refundedAmount : order.total_amount)}`}</span>
                     </div>
                     <p className="text-amber-900/90">
-                      本单对应项目当前暂时缺货，系统未扣减任何费用并已秒退至您的站内余额，不会重复自动补发；您可直接前往接码专区选购其他有货项目。
+                      本单对应通道当前暂时缺货，系统未扣减任何费用并已秒退至您的站内余额，不会重复自动补发；您可直接返回接码专区选购其他有货通道。
                     </p>
                   </div>
                 ) : null}
@@ -887,8 +897,13 @@ function OrderSuccessPageContent() {
                   </Link>
                 </Button>
                 <Button className="flex-1 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm hover:from-orange-600 hover:to-orange-700" asChild>
-                  <Link href={isTempPhoneOrder ? tempPhoneWorkbenchHref : isApiOtpOrder ? apiOtpWorkbenchHref : "/"}>
-                    {isTempPhoneOrder ? (
+                  <Link href={orderStatus === "refunded" ? (isTempPhoneOrder ? "/temp-phone" : isApiOtpOrder ? "/api-otp" : "/") : (isTempPhoneOrder ? tempPhoneWorkbenchHref : isApiOtpOrder ? apiOtpWorkbenchHref : "/")}>
+                    {orderStatus === "refunded" && (isTempPhoneOrder || isApiOtpOrder) ? (
+                      <>
+                        <Rocket className="mr-2 h-4 w-4" />
+                        重新选择有货通道
+                      </>
+                    ) : isTempPhoneOrder ? (
                       <>
                         <Rocket className="mr-2 h-4 w-4" />
                         全球接码工作台
@@ -917,7 +932,7 @@ function OrderSuccessPageContent() {
             </div>
 
             {/* 右栏（桌面端始终垂直居中在页面中间 / 移动端第 2 步指南与快捷操作） */}
-            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/82 via-[#fceddc]/72 to-[#f6e3cc]/68 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:h-full lg:justify-center lg:overflow-y-auto lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
+            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/85 via-[#fceddc]/75 to-[#f6e3cc]/70 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:h-full lg:justify-center lg:overflow-y-auto lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
               <div className="space-y-4">
                 <div>
                   <div className="hidden text-[11px] font-extrabold tracking-wider text-[#9a3412] lg:block">
@@ -941,7 +956,7 @@ function OrderSuccessPageContent() {
                 </div>
 
                 {/* 3 步清晰指引卡 */}
-                <div className="space-y-3 rounded-2xl border border-white/90 bg-white/72 p-4 shadow-xs backdrop-blur-md">
+                <div className="space-y-3 rounded-2xl border border-white/90 bg-white/75 p-4 shadow-xs backdrop-blur-md">
                   {guide.steps.map((step, idx) => (
                     <div key={idx} className="flex items-start gap-2.5 text-xs leading-5 text-slate-700">
                       <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-orange-600 text-[11px] font-extrabold text-white">
@@ -985,8 +1000,13 @@ function OrderSuccessPageContent() {
                     </Link>
                   </Button>
                   <Button size="sm" className="flex-1 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-xs text-white shadow-xs" asChild>
-                    <Link href={isTempPhoneOrder ? tempPhoneWorkbenchHref : isApiOtpOrder ? apiOtpWorkbenchHref : "/"}>
-                      {isTempPhoneOrder ? (
+                    <Link href={orderStatus === "refunded" ? (isTempPhoneOrder ? "/temp-phone" : isApiOtpOrder ? "/api-otp" : "/") : (isTempPhoneOrder ? tempPhoneWorkbenchHref : isApiOtpOrder ? apiOtpWorkbenchHref : "/")}>
+                      {orderStatus === "refunded" && (isTempPhoneOrder || isApiOtpOrder) ? (
+                        <>
+                          <Rocket className="mr-1.5 h-3.5 w-3.5" />
+                          重新选购
+                        </>
+                      ) : isTempPhoneOrder ? (
                         <>
                           <Rocket className="mr-1.5 h-3.5 w-3.5" />
                           全球接码工作台

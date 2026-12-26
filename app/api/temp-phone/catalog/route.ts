@@ -22,6 +22,16 @@ import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 export const dynamic = "force-dynamic";
 
 const RATE_CACHE_TTL_MS = 10 * 60 * 1000;
+const FORCE_REFRESH_COOLDOWN_MS = 5000;
+const lastForceRefreshByProduct = new Map<string, number>();
+
+function canUseForceRefresh(product: string): boolean {
+  const now = Date.now();
+  const prev = lastForceRefreshByProduct.get(product) ?? 0;
+  if (now - prev < FORCE_REFRESH_COOLDOWN_MS) return false;
+  lastForceRefreshByProduct.set(product, now);
+  return true;
+}
 let cachedUsdtRate: { rate: number; expiresAt: number } | null = null;
 
 async function resolveUsdtCnyRate(): Promise<number> {
@@ -60,6 +70,11 @@ export async function GET(request: Request) {
   const rawCountry = String(url.searchParams.get("country") ?? "").trim().toLowerCase();
   const country = rawCountry && /^[a-z0-9][a-z0-9_-]{0,40}$/.test(rawCountry) ? rawCountry : "";
   const inStockOnly = url.searchParams.get("inStockOnly") !== "false";
+  const wantsForceRefresh =
+    url.searchParams.get("force") === "1" ||
+    url.searchParams.get("refresh") === "1" ||
+    url.searchParams.get("force") === "true";
+  const forceRefresh = wantsForceRefresh && canUseForceRefresh(product);
 
   const configured = isFivesimConfigured();
   const autoPurchaseReady = isFivesimAutoPurchaseEnabled();
@@ -69,8 +84,15 @@ export async function GET(request: Request) {
     const [usdtCnyRate, countriesMap, quotes, upstreamBalance] = await Promise.all([
       resolveUsdtCnyRate(),
       getCachedFivesimCountries({ timeoutMs: 6000 }),
-      getCachedFivesimProductPrices({ product, country: country || undefined, timeoutMs: 8000 }),
-      autoPurchaseReady ? getCachedFivesimBalance({ timeoutMs: 3500 }) : Promise.resolve(null),
+      getCachedFivesimProductPrices({
+        product,
+        country: country || undefined,
+        force: forceRefresh,
+        timeoutMs: 8000,
+      }),
+      autoPurchaseReady
+        ? getCachedFivesimBalance({ force: forceRefresh, timeoutMs: 3500 })
+        : Promise.resolve(null),
     ]);
 
     const upstreamBalanceKnown = upstreamBalance !== null;

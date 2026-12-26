@@ -134,7 +134,8 @@ export async function fulfillFivemailOrderWithSupabase(
   let orderSeqOffset = 0;
 
   for (const item of items) {
-    const itemQty = Math.max(1, Math.min(200, Number(item.quantity ?? 1) || 1));
+    const rawQty = Math.trunc(Number(item.quantity ?? 1) || 1);
+    const itemQty = Math.max(1, rawQty);
     const currentSeqOffset = orderSeqOffset;
     orderSeqOffset += itemQty;
 
@@ -142,6 +143,12 @@ export async function fulfillFivemailOrderWithSupabase(
     const snapshot = asRecord(item.product_snapshot);
     const binding = asRecord(snapshot.supplier_binding);
     if (String(binding.supplier ?? "").trim() !== "fivemail") continue;
+
+    if (rawQty > 200) {
+      summary.failed += 1;
+      summary.lastErrorCode = "FIVEMAIL_QUANTITY_LIMIT_EXCEEDED";
+      continue;
+    }
 
     const serviceCode = String(
       binding.supplier_product_id ?? binding.supplier_sku ?? binding.product_code ?? ""

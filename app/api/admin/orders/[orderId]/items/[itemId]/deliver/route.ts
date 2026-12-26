@@ -130,7 +130,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (itemErr || !itemRow) {
       return json({ error: "订单项不存在" }, { status: 404 });
     }
-    if (orderRow.payment_status !== "paid") {
+    if (!["paid", "partially_refunded"].includes(String(orderRow.payment_status ?? ""))) {
       return json({ error: "订单未支付，不能发货" }, { status: 409 });
     }
     if (["cancelled", "expired", "refunded", "failed"].includes(String(orderRow.status ?? ""))) {

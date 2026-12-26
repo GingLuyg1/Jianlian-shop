@@ -462,7 +462,7 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
     if (switchingChain || !isChainOrder || !order?.order_no || !chainStatus) return;
     const liveOrderStatus = normalizeOrderStatus(order.status);
     const livePaymentStatus = normalizePaymentStatus(order.payment_status);
-    if (["delivered", "completed", "expired", "failed", "cancelled"].includes(liveOrderStatus)) return;
+    if (["delivered", "completed", "expired", "failed", "cancelled", "refunded"].includes(liveOrderStatus)) return;
 
     let stopped = false;
     bep20PollStartedAt.current = Date.now();
@@ -541,7 +541,9 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
     await copyWithFeedback(value);
   }
 
-  const isPaidSuccessView = Boolean(order && normalizedPaymentStatus === "paid");
+  const isPaidSuccessView = Boolean(
+    order && ["paid", "partially_refunded"].includes(normalizedPaymentStatus)
+  );
   const isApiOtpOrder = useMemo(() => {
     const snap =
       firstItem?.product_snapshot && typeof firstItem.product_snapshot === "object"
@@ -577,9 +579,19 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
   }, [firstItem?.product_slug, firstItem?.product_snapshot]);
 
   const redirectedWorkbenchOrderRef = useRef("");
+  const refundedBalanceNotifiedRef = useRef("");
+  useEffect(() => {
+    if (!order?.order_no) return;
+    if (orderStatus !== "refunded" && normalizedPaymentStatus !== "refunded") return;
+    if (refundedBalanceNotifiedRef.current === order.order_no) return;
+    refundedBalanceNotifiedRef.current = order.order_no;
+    notifyAccountBalanceUpdated();
+  }, [normalizedPaymentStatus, order?.order_no, orderStatus]);
+
   useEffect(() => {
     if (!isPaidSuccessView || (!isApiOtpOrder && !isTempPhoneOrder) || !order?.order_no) return;
     if (["cancelled", "expired", "failed", "refunded"].includes(orderStatus)) return;
+    if (String(order.fulfillment_status ?? "").toLowerCase() === "delivery_failed") return;
     if (redirectedWorkbenchOrderRef.current === order.order_no) return;
     redirectedWorkbenchOrderRef.current = order.order_no;
     if (isTempPhoneOrder) {
@@ -587,7 +599,7 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
       return;
     }
     router.replace(`/api-otp?tab=workbench&order=${encodeURIComponent(order.order_no)}`);
-  }, [isApiOtpOrder, isPaidSuccessView, isTempPhoneOrder, order?.order_no, orderStatus, router]);
+  }, [isApiOtpOrder, isPaidSuccessView, isTempPhoneOrder, order?.fulfillment_status, order?.order_no, orderStatus, router]);
   const isDeliveredOrder = Boolean(
     order && (
       orderStatus === "delivered" ||

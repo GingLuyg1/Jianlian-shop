@@ -54,10 +54,10 @@ async function loadOwnedPaidOrder(userId: string, orderNo: string) {
   if (error || !order) {
     return { ok: false as const, status: 404, error: "订单不存在或无权查看" };
   }
-  if (order.payment_status !== "paid") {
+  if (!["paid", "partially_refunded"].includes(String(order.payment_status ?? ""))) {
     return { ok: false as const, status: 403, error: "订单未支付，不能查看交付内容" };
   }
-  if (["cancelled", "expired", "failed"].includes(String(order.status ?? ""))) {
+  if (["cancelled", "expired", "failed", "refunded"].includes(String(order.status ?? ""))) {
     return { ok: false as const, status: 403, error: "当前订单状态不允许查看交付内容" };
   }
 

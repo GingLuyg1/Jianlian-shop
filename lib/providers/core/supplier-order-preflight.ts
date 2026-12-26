@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isAutoDeliveryType } from "@/lib/orders/delivery-attention";
+import { isFivemailAutoPurchaseEnabled } from "@/lib/providers/fivemail/client";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -86,6 +87,25 @@ export async function verifySupplierOrderFulfillmentReadiness(
       message: "Muse 自动助力单笔上限 30 件，请调整数量或分批下单",
       status: 400,
     };
+  }
+
+  if (supplier === "fivemail") {
+    if (input.quantity > 200) {
+      return {
+        ok: false,
+        code: "FIVEMAIL_QUANTITY_LIMIT_EXCEEDED",
+        message: "API 接码邮箱单笔上限 200 个，请调整数量或分批下单",
+        status: 400,
+      };
+    }
+    if (!isFivemailAutoPurchaseEnabled()) {
+      return {
+        ok: false,
+        code: "FIVEMAIL_AUTO_PURCHASE_DISABLED",
+        message: "当前接码邮箱自动出号通道暂未开启，请稍后再试",
+        status: 503,
+      };
+    }
   }
 
   // Never block checkout on upstream supplier readiness; post-payment fulfillment

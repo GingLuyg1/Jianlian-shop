@@ -43,5 +43,5 @@ test("TempPhoneWorkspaceClient shows error toast and refreshes catalog instead o
   assert.match(src, /payload\?\.order\?\.auto_refunded/);
   assert.match(src, /payload\?\.order\?\.fulfillment_status === "delivery_failed"/);
   assert.match(src, /toast\.error\(\s*payload\?\.order\?\.delivery_error/);
-  assert.match(src, /void loadCatalog\(selectedOffer\.product\);\s*return;/);
+  assert.match(src, /void loadCatalog\(selectedOffer\.product(?:,\s*\{\s*force:\s*true\s*\})?\);\s*return;/);
 });

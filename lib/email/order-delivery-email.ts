@@ -369,7 +369,7 @@ export async function sendOrderDeliveryEmail(
       .maybeSingle();
 
     if (orderErr || !order) return { sent: false, recipientEmail: null, reason: "order_not_found" };
-    if (order.payment_status !== "paid") return { sent: false, recipientEmail: null, reason: "order_not_paid" };
+    if (!["paid", "partially_refunded"].includes(String(order.payment_status ?? ""))) return { sent: false, recipientEmail: null, reason: "order_not_paid" };
 
     const deliveries = (Array.isArray(order.order_deliveries) ? order.order_deliveries : []) as Array<{
       id?: string;

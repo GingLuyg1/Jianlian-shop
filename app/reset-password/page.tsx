@@ -44,7 +44,7 @@ export default function ResetPasswordPage() {
     let active = true;
     const supabase = getSupabaseBrowserClient();
 
-    const applySession = (session: { user?: Parameters<typeof isGuestAuthUser>[0] } | null) => {
+    const applyRecoverySession = (session: { user?: Parameters<typeof isGuestAuthUser>[0] } | null) => {
       if (!active) return;
       if (!session?.user) {
         setReady(false);
@@ -62,27 +62,45 @@ export default function ResetPasswordPage() {
       setInvalid(false);
     };
 
+    const hasRecoveryCallbackProof = (() => {
+      if (typeof window === "undefined") return false;
+      const hash = window.location.hash || "";
+      const search = window.location.search || "";
+      const hasTypeRecovery =
+        /(?:^|[#?&])type=recovery(?:&|$)/i.test(hash) || /(?:^|[?&])type=recovery(?:&|$)/i.test(search);
+      const hasTokenProof =
+        /(?:^|[#?&])access_token=[^&]+/i.test(hash) ||
+        /(?:^|[?&])(?:code|token_hash)=[^&]+/i.test(search);
+      return hasTypeRecovery && hasTokenProof;
+    })();
+
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
-      if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") {
-        applySession(session);
+      if (event === "PASSWORD_RECOVERY") {
+        applyRecoverySession(session);
       } else if (event === "SIGNED_OUT") {
         setReady(false);
         setInvalid(true);
       }
     });
 
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (!active) return;
-        applySession(data.session);
-      })
-      .catch(() => {
-        if (!active) return;
-        setReady(false);
-        setInvalid(true);
-      });
+    if (hasRecoveryCallbackProof) {
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          if (!active) return;
+          applyRecoverySession(data.session);
+        })
+        .catch(() => {
+          if (!active) return;
+          setReady(false);
+          setInvalid(true);
+        });
+    } else {
+      setReady(false);
+      setInvalid(true);
+      setInvalidReason("为保障账号安全，已登录用户请前往「安全中心」验证原密码修改密码，或前往「忘记密码」通过邮箱 6 位验证码重置。");
+    }
 
     return () => {
       active = false;

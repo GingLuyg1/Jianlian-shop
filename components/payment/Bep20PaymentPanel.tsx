@@ -130,12 +130,18 @@ export function Bep20PaymentPanel({
   });
   const countdownExpired = Boolean(timingVisibility.showCountdown && (expiredByClock || secondsLeft(session.expiresAt) <= 0));
   const canSubmitTxHash = session.paymentAction === "continue_active_payment" && !countdownExpired;
+  const isNonPayableChainStatus = ["underpaid", "overpaid", "late_payment", "view_status"].includes(
+    String(session.status ?? "").toLowerCase()
+  ) || session.paymentAction === "view_status";
   const showTransferInstructions = !timingVisibility.terminal
     && !timingVisibility.manualReview
     && !isRejected
     && !isRenewable
-    && !countdownExpired;
-  const terminalNotice = normalizedOrderStatus === "cancelled"
+    && !countdownExpired
+    && !isNonPayableChainStatus;
+  const terminalNotice = normalizedOrderStatus === "refunded" || normalizedPaymentStatus === "refunded"
+    ? "该订单已全额退款至站内余额，请勿继续转账。如已转账请联系在线客服提供订单号和 TxHash 核验。"
+    : normalizedOrderStatus === "cancelled"
     ? "订单已取消，不能继续付款。"
     : normalizedOrderStatus === "expired" || session.status === "expired" || session.paymentAction === "closed" || countdownExpired
       ? "本订单的链上支付会话已过期，请勿继续转账。如您已完成转账，请联系在线客服并提供订单号和 TxHash，由客服人工核验。"

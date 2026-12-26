@@ -401,6 +401,48 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
               </Button>
             </CardContent>
           </Card>
+        ) : currentStatus === "refunded" || normalizedPaymentStatus === "refunded" ? (
+          <Card
+            data-testid="payment-refunded-view"
+            className="mx-auto w-full max-w-2xl rounded-[26px] border border-amber-200/90 bg-white/85 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl"
+          >
+            <CardContent className="space-y-4 p-6 sm:p-8">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <h2 className="text-lg font-extrabold text-slate-900">
+                    {isTempPhoneOrder || isApiOtpOrder
+                      ? "当前暂时缺货 · 已自动退回余额"
+                      : "订单已退款"}
+                  </h2>
+                  <p className="text-xs leading-5 text-slate-600">
+                    {isTempPhoneOrder || isApiOtpOrder
+                      ? `订单 ${order.order_no} 对应通道暂无可用资源，实付金额 ${formatMoney(Number(order.refunded_amount ?? 0) > 0 ? Number(order.refunded_amount) : order.total_amount, order.currency)} 已自动全额退回您的站内余额，请勿重复付款，可直接返回重新选择其他有货通道。`
+                      : `订单 ${order.order_no} 已完成退款处理，请勿重复付款。如需进一步协助请联系在线客服。`}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                {isTempPhoneOrder ? (
+                  <Button className="rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white" asChild>
+                    <Link href="/temp-phone">返回全球接码换通道</Link>
+                  </Button>
+                ) : isApiOtpOrder ? (
+                  <Button className="rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white" asChild>
+                    <Link href="/api-otp">返回邮箱接码换项目</Link>
+                  </Button>
+                ) : null}
+                <Button variant="outline" className="rounded-xl" asChild>
+                  <Link href="/account/orders">查看我的订单</Link>
+                </Button>
+                <Button variant="outline" className="rounded-xl" onClick={openPublicSupport}>
+                  联系在线客服
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         ) : isPaidSuccessView ? (
           /* 新版液态玻璃支付成功页：桌面端 lg+ 居中双拼交付工作台，移动端 <lg 居中电子票据 */
           <div
@@ -670,7 +712,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             </div>
 
             {/* 右栏：暖米金液态玻璃专属上手指南 & 快捷入口 */}
-            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/82 via-[#fceddc]/72 to-[#f6e3cc]/68 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
+            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/85 via-[#fceddc]/75 to-[#f6e3cc]/70 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
               <div className="space-y-4">
                 <div>
                   <div className="hidden text-[11px] font-extrabold tracking-wider text-[#9a3412] lg:block">
@@ -694,7 +736,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                 </div>
 
                 {/* 3 步指引卡 */}
-                <div className="space-y-3 rounded-2xl border border-white/90 bg-white/72 p-4 shadow-xs backdrop-blur-md">
+                <div className="space-y-3 rounded-2xl border border-white/90 bg-white/75 p-4 shadow-xs backdrop-blur-md">
                   {successGuide.steps.map((step, idx) => (
                     <div key={idx} className="flex items-start gap-2.5 text-xs leading-5 text-slate-700">
                       <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-orange-600 text-[11px] font-extrabold text-white">
@@ -1185,7 +1227,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             </div>
 
             {/* 右栏：桌面端方案 C 暖米金液态玻璃凭证侧栏 / 移动端方案 B 票据底部明细 */}
-            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/82 via-[#fceddc]/72 to-[#f6e3cc]/68 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
+            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/85 via-[#fceddc]/75 to-[#f6e3cc]/70 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
               <div className="space-y-4">
                 <div className="hidden lg:block">
                   <div className="text-[11px] font-bold tracking-wider text-[#9a3412]">订单付款摘要</div>
@@ -1339,7 +1381,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
           setSafetyNoticeAckKey(currentNoticeKey);
           setSafetyNoticeOpen(false);
         }}
-        amountDisplay={order ? formatMoney(session?.payableAmount ?? order.total_amount, session?.currency ?? order.currency) : null}
+        amountDisplay={order ? displayCashierAmountText : null}
         referenceNo={order?.order_no ?? orderNo}
         channelLabel={fiatVisual.label}
       />

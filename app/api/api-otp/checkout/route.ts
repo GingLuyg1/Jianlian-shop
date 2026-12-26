@@ -643,16 +643,40 @@ export async function POST(request: Request) {
           clientRequestId,
         });
         const resolvedOrderNo = paymentResult.orderNo ?? orderNo;
+        const { data: refreshedOrder } = await service
+          .from("orders")
+          .select("status,payment_status,fulfillment_status,refund_status,refunded_amount")
+          .eq("id", orderId)
+          .maybeSingle();
+        const finalStatus = String(refreshedOrder?.status ?? paymentResult.status ?? "");
+        const finalPaymentStatus = String(refreshedOrder?.payment_status ?? paymentResult.paymentStatus ?? "");
+        const finalFulfillmentStatus = String(refreshedOrder?.fulfillment_status ?? "");
+        const finalRefundedAmount = Number(refreshedOrder?.refunded_amount ?? 0);
+        const normalizedRefundedAmount = Number.isFinite(finalRefundedAmount) ? finalRefundedAmount : 0;
+        const autoRefunded =
+          finalStatus === "refunded" ||
+          finalPaymentStatus === "refunded" ||
+          String(refreshedOrder?.refund_status ?? "").toLowerCase() === "refunded";
+        const refundedAmountText =
+          normalizedRefundedAmount > 0
+            ? normalizedRefundedAmount.toFixed(2)
+            : Number(effectiveTotalAmountCny || 0).toFixed(2);
+        const deliveryError = autoRefunded
+          ? `当前所选项目暂时缺货，实付 ¥${refundedAmountText} 已自动全额退回您的站内余额，请更换其他有货项目重试`
+          : paymentResult.deliveryError;
         return buildOrderResponse(
           {
             request_id: clientRequestId,
             order: {
               ...baseOrderPayload,
               order_no: resolvedOrderNo,
-              status: paymentResult.status,
-              payment_status: paymentResult.paymentStatus,
+              status: finalStatus,
+              payment_status: finalPaymentStatus,
+              fulfillment_status: finalFulfillmentStatus || undefined,
+              refunded_amount: normalizedRefundedAmount,
+              auto_refunded: autoRefunded,
               balance_transaction_no: paymentResult.transactionNo,
-              delivery_error: paymentResult.deliveryError,
+              delivery_error: deliveryError,
             },
           },
           resolvedOrderNo

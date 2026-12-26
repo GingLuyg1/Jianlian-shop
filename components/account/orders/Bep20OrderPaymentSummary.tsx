@@ -360,8 +360,11 @@ export function Bep20OrderPaymentSummary({
         <div className="rounded-lg bg-slate-50 px-3 py-4 text-center text-muted-foreground">正在读取支付信息...</div>
       ) : session
         && session.paymentAction !== "renew_payment_session"
+        && session.paymentAction !== "view_status"
         && !timingVisibility.manualReview
-        && (!timingVisibility.terminal || isExpired) ? (
+        && !timingVisibility.terminal
+        && !isExpired
+        && !["underpaid", "overpaid", "late_payment"].includes(String(session.status ?? "").toLowerCase()) ? (
         <div className="space-y-2 rounded-lg bg-slate-50 p-3">
           <DetailRow label="支付网络" value={isTrc20Order ? "TRON Network (TRC20)" : "BNB Smart Chain (BEP20)"} />
           <DetailRow label="应付金额" value={`${session.expectedAmount || "—"} USDT`} copyValue={session.expectedAmount || null} strong />

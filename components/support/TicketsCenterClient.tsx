@@ -1059,7 +1059,17 @@ export default function TicketsCenterClient() {
                   /* 新建工单表单（简洁清爽，无多余小字） */
                   <form
                     onSubmit={handleSubmitTicket}
-                    onPaste={(e) => handlePasteImages(e, (imgs) => setFormData((p) => ({ ...p, images: imgs as any })))}
+                    onPaste={(e) =>
+                      handlePasteImages(e, (nextOrUpdater) =>
+                        setFormData((p) => ({
+                          ...p,
+                          images:
+                            typeof nextOrUpdater === "function"
+                              ? nextOrUpdater(p.images)
+                              : nextOrUpdater,
+                        }))
+                      )
+                    }
                     className="flex flex-col h-full overflow-hidden"
                   >
                     <div className="flex items-center justify-between border-b border-orange-50/80 pb-3 shrink-0">

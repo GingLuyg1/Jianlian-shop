@@ -837,7 +837,7 @@ export default function ApiDocsClient() {
       </section>
 
       {/* 移动端横向滑动目录条 */}
-      <div className="sticky top-16 z-30 border-y border-orange-200/70 bg-[#fbf7f2]/92 px-4 py-2 backdrop-blur-md lg:hidden">
+      <div className="sticky top-16 z-30 border-y border-orange-200/70 bg-[#fbf7f2]/95 px-4 py-2 backdrop-blur-md lg:hidden">
         <div
           ref={mobileTocRef}
           className="relative flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

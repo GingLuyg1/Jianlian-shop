@@ -308,6 +308,10 @@ export function RechargePaymentPage({
                 <div className="mb-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
                   当前充值单已结束：{rechargeStatusLabel(recharge.status)}。请勿继续转账，如已付款请联系客服。
                 </div>
+              ) : !switchingChain && expiredByTime ? (
+                <div className="mb-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+                  当前充值单已超过付款有效期并自动关闭，请勿继续转账；如需充值请返回重新发起。如您已转账，请联系在线客服并提供充值单号与 TxHash 核验。
+                </div>
               ) : !switchingChain && !canTransfer ? (
                 <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                   当前充值正在处理或等待人工复核，请勿重复付款。页面会继续自动刷新状态。
@@ -575,16 +579,18 @@ export function RechargePaymentPage({
               </div>
 
               <div className="mt-6 flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    void loadRecharge({ silent: true });
-                    toast.success("已触发链上入账状态刷新");
-                  }}
-                  className="h-10 w-full rounded-xl bg-slate-900 text-xs font-semibold text-white transition hover:bg-slate-800"
-                >
-                  我已完成转账，立即查账
-                </button>
+                {canTransfer ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void loadRecharge({ silent: true });
+                      toast.success("已触发链上入账状态刷新");
+                    }}
+                    className="h-10 w-full rounded-xl bg-slate-900 text-xs font-semibold text-white transition hover:bg-slate-800"
+                  >
+                    我已完成转账，立即查账
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={openPublicSupport}

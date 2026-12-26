@@ -21,7 +21,6 @@ import {
   Search,
   ShieldCheck,
   Smartphone,
-  Wallet,
   X,
   Zap,
 } from "lucide-react";
@@ -331,12 +330,10 @@ export default function TempPhoneWorkspaceClient() {
   );
   const [offers, setOffers] = useState<TempPhoneOffer[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
-  const [skeletonLeaving, setSkeletonLeaving] = useState(false);
   const [offerBatchKey, setOfferBatchKey] = useState(0);
   const [catalogError, setCatalogError] = useState("");
   const [channelReady, setChannelReady] = useState(true);
   const catalogSeqRef = useRef(0);
-  const skeletonLeaveTimerRef = useRef<number | null>(null);
 
   const [selectedOfferKey, setSelectedOfferKey] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodCode>("balance");
@@ -402,26 +399,15 @@ export default function TempPhoneWorkspaceClient() {
       .catch(() => setLegalDocs([]));
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (skeletonLeaveTimerRef.current !== null) {
-        window.clearTimeout(skeletonLeaveTimerRef.current);
-      }
-    };
-  }, []);
-
-  const loadCatalog = useCallback(async (productCode: string) => {
+  const loadCatalog = useCallback(async (productCode: string, options?: { force?: boolean }) => {
     const seq = ++catalogSeqRef.current;
-    if (skeletonLeaveTimerRef.current !== null) {
-      window.clearTimeout(skeletonLeaveTimerRef.current);
-      skeletonLeaveTimerRef.current = null;
-    }
-    setSkeletonLeaving(false);
     setCatalogLoading(true);
     setCatalogError("");
     try {
+      const qs = new URLSearchParams({ product: productCode });
+      if (options?.force) qs.set("force", "1");
       const res = await fetchWithTimeout(
-        `/api/temp-phone/catalog?product=${encodeURIComponent(productCode)}`,
+        `/api/temp-phone/catalog?${qs.toString()}`,
         { cache: "no-store" }
       );
       const payload = (await res.json().catch(() => null)) as {
@@ -450,12 +436,7 @@ export default function TempPhoneWorkspaceClient() {
       setSelectedOfferKey("");
     } finally {
       if (seq === catalogSeqRef.current) {
-        setSkeletonLeaving(true);
         setCatalogLoading(false);
-        skeletonLeaveTimerRef.current = window.setTimeout(() => {
-          setSkeletonLeaving(false);
-          skeletonLeaveTimerRef.current = null;
-        }, 280);
       }
     }
   }, []);
@@ -491,29 +472,74 @@ export default function TempPhoneWorkspaceClient() {
     }
   }, [authReady, loadActivations, searchParams]);
 
-  // Auto-poll newly paid online order (?order=JL...) until synced into inbox
+  const incomingOrderSynced = Boolean(
+    incomingOrderNo && activations.some((a) => a.order_no === incomingOrderNo)
+  );
+
+  // Auto-poll newly paid online order (?order=JL...) until synced, refunded, or failed
   useEffect(() => {
-    if (!incomingOrderNo || !isLoggedIn) {
+    if (!incomingOrderNo || !isLoggedIn || incomingOrderSynced) {
       setIncomingOrderWaiting(false);
       return;
     }
-    const alreadySynced = activations.some((a) => a.order_no === incomingOrderNo);
-    if (alreadySynced) {
-      setIncomingOrderWaiting(false);
-      return;
-    }
+    let cancelled = false;
     setIncomingOrderWaiting(true);
     let attempts = 0;
     const timer = window.setInterval(() => {
+      if (cancelled) return;
       attempts += 1;
       void loadActivations();
-      if (attempts >= 6) {
+      void fetchWithTimeout(`/api/orders/${encodeURIComponent(incomingOrderNo)}`, { cache: "no-store" })
+        .then(async (res) => {
+          if (!res.ok || cancelled) return;
+          const payload = (await res.json().catch(() => null)) as {
+            order?: {
+              status?: string;
+              payment_status?: string;
+              fulfillment_status?: string;
+              refunded_amount?: number;
+              total_amount?: number;
+            };
+          } | null;
+          if (cancelled || !payload?.order) return;
+          const ordStatus = String(payload.order.status ?? "").toLowerCase();
+          const payStatus = String(payload.order.payment_status ?? "").toLowerCase();
+          const fulStatus = String(payload.order.fulfillment_status ?? "").toLowerCase();
+          if (ordStatus === "refunded" || payStatus === "refunded") {
+            cancelled = true;
+            window.clearInterval(timer);
+            setIncomingOrderWaiting(false);
+            notifyAccountBalanceUpdated();
+            const refundedText = Number(payload.order.refunded_amount || payload.order.total_amount || 0).toFixed(2);
+            toast.error(
+              `订单 ${incomingOrderNo} 对应通道暂无可用号码，实付 ¥${refundedText} 已自动全额退回您的站内余额，请更换其他国家或运营商重试`,
+              { duration: 7000 }
+            );
+            void loadCatalog(selectedProduct, { force: true });
+          } else if (fulStatus === "delivery_failed" || ordStatus === "failed") {
+            cancelled = true;
+            window.clearInterval(timer);
+            setIncomingOrderWaiting(false);
+            toast.error(
+              `订单 ${incomingOrderNo} 暂时未能自动分配号码，请稍后在订单记录中查看或联系在线客服处理`,
+              { duration: 7000 }
+            );
+          }
+        })
+        .catch(() => undefined);
+
+      if (attempts >= 6 && !cancelled) {
+        cancelled = true;
         window.clearInterval(timer);
         setIncomingOrderWaiting(false);
+        toast.info("号码仍在同步中，如稍后未显示请点击「刷新记录」或联系在线客服核查");
       }
     }, 2500);
-    return () => window.clearInterval(timer);
-  }, [activations, incomingOrderNo, isLoggedIn, loadActivations]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [incomingOrderNo, incomingOrderSynced, isLoggedIn, loadActivations, loadCatalog, selectedProduct]);
 
   const pollActivation = useCallback(
     async (id: string, silent = false) => {
@@ -787,6 +813,11 @@ export default function TempPhoneWorkspaceClient() {
       } | null;
 
       if (!res.ok) {
+        // Only rotate idempotency key on deterministic client/preflight rejections;
+        // preserve it on 500/502/504 so ambiguous server failures cannot double-charge on retry.
+        if (![500, 502, 504].includes(res.status)) {
+          checkoutIdempotencyRef.current = null;
+        }
         throw new Error(payload?.error || "全球接码下单失败");
       }
 
@@ -816,7 +847,7 @@ export default function TempPhoneWorkspaceClient() {
               "当前所选通道暂无可用号码，请更换其他国家或运营商重试",
             { duration: 6000 }
           );
-          void loadCatalog(selectedOffer.product);
+          void loadCatalog(selectedOffer.product, { force: true });
           return;
         } else {
           toast.success("支付成功，正在同步接码号码...");
@@ -1259,7 +1290,7 @@ export default function TempPhoneWorkspaceClient() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => void loadCatalog(selectedProduct)}
+                    onClick={() => void loadCatalog(selectedProduct, { force: true })}
                     disabled={catalogLoading}
                     aria-label="刷新实时报价"
                     className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#ebd8c7] bg-white text-[#5A493C]"
@@ -1595,21 +1626,6 @@ export default function TempPhoneWorkspaceClient() {
                     </div>
                   ) : null}
 
-                  <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-[#ebd8c7]/80 bg-white/85 p-2.5 text-center text-[10.5px]">
-                    <div className="rounded-xl bg-[#FCF9F4] px-2 py-1.5">
-                      <div className="font-extrabold text-[#17120E]">1. 秒级出号</div>
-                      <div className="mt-0.5 text-[9.5px] text-[#7A685B]">支付即分号</div>
-                    </div>
-                    <div className="rounded-xl bg-[#FCF9F4] px-2 py-1.5">
-                      <div className="font-extrabold text-[#17120E]">2. 自动收码</div>
-                      <div className="mt-0.5 text-[9.5px] text-[#7A685B]">4 秒自动查码</div>
-                    </div>
-                    <div className="rounded-xl bg-[#FCF9F4] px-2 py-1.5">
-                      <div className="font-extrabold text-[#17120E]">3. 自动退款</div>
-                      <div className="mt-0.5 text-[9.5px] text-[#7A685B]">未收退余额</div>
-                    </div>
-                  </div>
-
                   <div className="space-y-3 rounded-2xl border border-[#ebd8c7] bg-white p-3.5 shadow-sm">
                     <div className="space-y-1.5">
                       <label className="text-xs font-extrabold text-[#17120E]">支付方式</label>
@@ -1911,7 +1927,7 @@ export default function TempPhoneWorkspaceClient() {
               {activations.length > 0 ? (
                 <span
                   className={cn(
-                    "rounded-full px-1.5 py-0.2 font-mono text-[10px] font-black",
+                    "rounded-full px-1.5 py-0.5 font-mono text-[10px] font-black",
                     pendingCount > 0
                       ? "bg-rose-500 text-white"
                       : "bg-orange-100/90 text-[#c2410c]"
@@ -2098,7 +2114,7 @@ export default function TempPhoneWorkspaceClient() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void loadCatalog(selectedProduct)}
+                  onClick={() => void loadCatalog(selectedProduct, { force: true })}
                   disabled={catalogLoading}
                   title="刷新实时报价"
                   className={cn(
@@ -2155,7 +2171,7 @@ export default function TempPhoneWorkspaceClient() {
                 <OfferListSkeleton count={8} />
               ) : (
                 <div className="relative min-h-full">
-                  {skeletonLeaving ? <OfferListSkeleton count={8} leaving /> : null}
+                  {null}
                   {catalogError ? (
                     <div className="catalog-enter-item relative z-10 rounded-2xl border border-rose-200/85 bg-rose-50/85 p-4 text-center text-xs text-rose-700">
                       {catalogError}
@@ -2259,7 +2275,7 @@ export default function TempPhoneWorkspaceClient() {
               "flex flex-col justify-between gap-3 p-4 md:h-full md:min-h-0"
             )}
           >
-            <div className="space-y-2.5">
+            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-0.5">
               {/* 已选摘要磨砂内嵌卡（加载期同款骨架占位，就绪后细腻覆盖动画） */}
               {catalogLoading ? (
                 <OfferSummarySkeleton />
@@ -2306,30 +2322,6 @@ export default function TempPhoneWorkspaceClient() {
                 </div>
               )}
 
-              {/* 通透磨砂接码保障条 */}
-              <div className={cn(glass.inset, "rounded-2xl px-3 py-2.5 text-xs")}>
-                <div className="flex items-center justify-between text-[11px] font-bold text-[#9a4b1f]">
-                  <span>实时接码流程</span>
-                  <span className="rounded-full bg-emerald-50/90 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
-                    零损退款保障
-                  </span>
-                </div>
-                <div className="mt-2 grid grid-cols-3 gap-1.5 text-[10.5px]">
-                  <div className="rounded-xl border border-[#ebd8c7]/70 bg-white/60 px-2 py-1.5 shadow-[inset_0_1px_0_#fff]">
-                    <div className="font-extrabold text-slate-900">1. 秒级出号</div>
-                    <div className="mt-0.5 text-[9.5px] text-slate-500">支付即分号</div>
-                  </div>
-                  <div className="rounded-xl border border-[#ebd8c7]/70 bg-white/60 px-2 py-1.5 shadow-[inset_0_1px_0_#fff]">
-                    <div className="font-extrabold text-slate-900">2. 自动收码</div>
-                    <div className="mt-0.5 text-[9.5px] text-slate-500">4 秒自动查码</div>
-                  </div>
-                  <div className="rounded-xl border border-[#ebd8c7]/70 bg-white/60 px-2 py-1.5 shadow-[inset_0_1px_0_#fff]">
-                    <div className="font-extrabold text-slate-900">3. 自动退款</div>
-                    <div className="mt-0.5 text-[9.5px] text-slate-500">未收退余额</div>
-                  </div>
-                </div>
-              </div>
-
               {/* 支付方式与必填邮箱（磨砂内嵌卡） */}
               <div className={cn(glass.inset, "space-y-2.5 rounded-2xl p-3")}>
                 <div className="space-y-1.5">
@@ -2358,7 +2350,7 @@ export default function TempPhoneWorkspaceClient() {
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                     <span className="text-rose-500">*</span>
                     <span>收货与查单邮箱</span>
-                    <span className="rounded-full bg-rose-50/90 px-1.5 py-0.2 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200/80">
+                    <span className="rounded-full bg-rose-50/90 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200/80">
                       必填
                     </span>
                   </div>
@@ -2386,7 +2378,7 @@ export default function TempPhoneWorkspaceClient() {
             <label
               data-testid="temp-phone-agreement-label"
               className={cn(
-                "flex cursor-pointer items-start gap-2 rounded-xl px-2 py-1.5 text-[11px] leading-4 text-[#5c4a3c]",
+                "flex shrink-0 cursor-pointer items-start gap-2 rounded-xl px-2 py-1.5 text-[11px] leading-4 text-[#5c4a3c]",
                 agreementError && "border border-rose-300 bg-rose-50/70 text-rose-700"
               )}
             >
@@ -2412,7 +2404,7 @@ export default function TempPhoneWorkspaceClient() {
                 {agreementError ? "（请先勾选确认）" : ""}
               </span>
             </label>
-            <div className="grid grid-cols-[7fr_3fr] gap-2 border-t border-[#ebd8c7]/70 pt-2.5">
+            <div className="grid shrink-0 grid-cols-[7fr_3fr] gap-2 border-t border-[#ebd8c7]/70 pt-2.5">
               <button
                 type="button"
                 disabled={submitting || !selectedOffer || selectedOffer.stock <= 0 || !channelReady}
@@ -2582,7 +2574,7 @@ export default function TempPhoneWorkspaceClient() {
             <div className={cn(glass.hero, "flex items-center justify-between border-b border-[#ebd8c7]/75 px-5 py-4")}>
               <div className="flex items-center gap-2.5">
                 <div className={cn(glass.icon, "h-9 w-9")}>
-                  <MessageSquareText className="h-4.5 w-4.5" />
+                  <MessageSquareText className="h-4 w-4" />
                 </div>
                 <div>
                   <h2 className="flex items-center gap-2 text-base font-black text-slate-950">

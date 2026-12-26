@@ -11,6 +11,7 @@ import {
 } from "@/lib/providers/fivemail/otp-expiry-ui.mjs";
 import { buildJianlianOtpProxyUrl } from "@/lib/providers/fivemail/pricing.mjs";
 import { evaluatePublicOtpAccess } from "@/lib/providers/fivemail/public-otp-access.mjs";
+import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -54,8 +55,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "请先登录后查看您的 API 接码订单" }, { status: 401 });
   }
 
-  // Guests share synthetic contact-email accounts; never enumerate historical mailboxes across guest sessions.
-  if (isGuestAuthUser(user)) {
+  const url = new URL(request.url);
+  const requestedOrderNo = String(url.searchParams.get("order") ?? "").trim();
+
+  // Guests share synthetic contact-email accounts; only allow reading the single order
+  // verified by the HMAC-signed HttpOnly guest session cookie.
+  const isGuest = isGuestAuthUser(user);
+  if (isGuest && (!requestedOrderNo || !hasGuestOrderAccess(request, user.id, requestedOrderNo))) {
     return NextResponse.json({
       orders: [],
       totals: { orders: 0, mailboxes: 0, done: 0, pending: 0 },
@@ -70,17 +76,20 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "服务端配置未就绪" }, { status: 500 });
   }
 
-  const url = new URL(request.url);
   const keyword = String(url.searchParams.get("q") ?? "").trim().toLowerCase();
   const statusFilter = String(url.searchParams.get("status") ?? "all").trim().toLowerCase();
 
-  // Strictly scoped to user.id; NEVER selects upstream_uid or upstream_url.
-  const { data: mailboxRows, error: mailboxError } = await service
+  // Strictly scoped to user.id (and verified order_no for guests); NEVER selects upstream_uid or upstream_url.
+  let mailboxQuery = service
     .from("api_otp_mailboxes")
     .select(
       "id,order_id,order_no,service_code,service_name,seq_no,email,public_token,separator,otp_code,otp_status,fetch_count,received_at,created_at"
     )
-    .eq("user_id", user.id)
+    .eq("user_id", user.id);
+  if (isGuest) {
+    mailboxQuery = mailboxQuery.eq("order_no", requestedOrderNo);
+  }
+  const { data: mailboxRows, error: mailboxError } = await mailboxQuery
     .order("created_at", { ascending: false })
     .order("seq_no", { ascending: true })
     .limit(500);

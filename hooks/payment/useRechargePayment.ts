@@ -128,6 +128,7 @@ export function useRechargePayment({
 
     const schedule = () => {
       if (stopped || switchRechargeInFlight.current || RECHARGE_TERMINAL_STATUSES.has(statusRef.current)) return;
+      if (["pending", "waiting_payment"].includes(statusRef.current) && isRechargePastDue(recharge?.expiresAt)) return;
       if (pollTimer.current !== null) window.clearTimeout(pollTimer.current);
       const elapsed = Date.now() - pollStartedAt.current;
       const delay = document.hidden ? 30000 : elapsed < 120000 ? 4000 : 10000;
@@ -170,7 +171,11 @@ export function useRechargePayment({
   const succeeded = rechargeStatus === "succeeded";
   const isCnyGatewayRecharge = ["alipay", "alipay_invoice", "wechat", "wechat_pay"].includes(recharge?.channelCode ?? "");
   const rechargeExpiredByClock = useExpiryFlag(recharge?.expiresAt);
-  const expiredByTime = Boolean(isCnyGatewayRecharge && recharge?.expiresAt && (rechargeExpiredByClock || isRechargePastDue(recharge.expiresAt)));
+  const expiredByTime = Boolean(
+    ["pending", "waiting_payment"].includes(rechargeStatus) &&
+      recharge?.expiresAt &&
+      (rechargeExpiredByClock || isRechargePastDue(recharge.expiresAt))
+  );
   const canTransfer = !switchingChain && ["pending", "waiting_payment"].includes(rechargeStatus) && !rechargeExpiredByClock && secondsLeft(recharge?.expiresAt) > 0;
   const isTrc20Recharge = recharge?.channelCode === "usdt_trc20";
   const isUsdtChainRecharge = recharge?.channelCode === "usdt_bep20" || isTrc20Recharge;

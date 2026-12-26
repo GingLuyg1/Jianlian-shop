@@ -4,7 +4,7 @@ const HREF_KEY_PAIR_RE = /(?:"?_href"?\s*[:=]\s*"?[^"\s,}]+"?|(?<![a-z0-9])_href
 const ANY_HTTP_URL_RE = /https?:\/\/\S+/gi;
 const PROTOCOL_RELATIVE_URL_RE = /(?:^|[\s(:：])\/\/[a-z0-9.-]+\.[a-z]{2,}\S*/gi;
 const WWW_URL_RE = /\bwww\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?/gi;
-const SAFE_OWN_OTP_URL_RE = /(?<![a-z0-9?&=/:._-])https:\/\/(?:www\.)?jianlian\.shop\/api\/otp\/[a-zA-Z0-9_-]+(?![a-z0-9?&=/:._-])/gi;
+const SAFE_OWN_OTP_URL_RE = /(?<![a-z0-9./?&=])https:\/\/(?:www\.)?jianlian\.shop\/api\/otp\/[a-zA-Z0-9_-]+(?![a-z0-9?&=/:._-])/gi;
 const UPSTREAM_BRAND_RE =
   /(?<![a-z0-9])(?:bitrefill(?:\.com)?|5sim(?:\.net)?|fivesim|5mail(?:\.io)?|fivemail|daju(?:ai\.us)?|kuajingzy|kuajing\.one|didipifa(?:\.net)?|xingxuan(?:\.si)?|simcardhome(?:\.com)?|hanfolk(?:\.xyz)?)(?![a-z0-9])/gi;
 

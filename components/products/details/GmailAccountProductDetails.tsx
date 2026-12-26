@@ -75,7 +75,7 @@ export default function GmailAccountProductDetails({ product }: { product: Produ
       icon: KeyRound,
       title: has2fa ? "自带 2FA 双重验证" : "格式清晰 · 上手即用",
       text: has2fa
-        ? "支持通过 2fa.show / 2fa.run 或验证器 App 解析 6 位动态验证码，登录更稳更抗风控。"
+        ? "支持通过本站「工具箱 → 2FA 验证码工具」（/tools?tool=2fa）或验证器 App 本地解析 6 位动态验证码，登录更稳更抗风控。"
         : isAutoDelivery
           ? "标准分隔符格式自动交付，支持 PC 浏览器、移动端及第三方邮件客户端登录。"
           : "标准分隔符格式交付，支持 PC 浏览器、移动端及第三方邮件客户端登录。",
@@ -111,7 +111,7 @@ export default function GmailAccountProductDetails({ product }: { product: Produ
     ],
     [
       "第三步：处理 2FA 验证码（如含 2FA）",
-      "若卡密内附带 2FA 密钥且登录时提示输入谷歌身份验证码，可将密钥复制到 2fa.show 或 2fa.run 解析 6 位动态码登录。",
+      "若卡密内附带 2FA 密钥且登录时提示输入谷歌身份验证码，可将密钥复制到本站「工具箱 → 2FA 验证码工具」（/tools?tool=2fa）本地解析 6 位动态码登录。",
     ],
     [
       "第四步：稳定使用后修改安全资料",

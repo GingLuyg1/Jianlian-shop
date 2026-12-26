@@ -1015,7 +1015,7 @@ export default function AllProductsContent({
                   <div
                     data-testid="all-products-refresh-skeleton"
                     data-skeleton-count={0}
-                    className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-[#fffdfa]/92 p-8 backdrop-blur-[2px]"
+                    className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-[#fffdfa]/90 p-8 backdrop-blur-[2px]"
                     role="status"
                     aria-label="商品列表刷新中"
                   >
@@ -1029,7 +1029,7 @@ export default function AllProductsContent({
                     data-testid="all-products-refresh-skeleton"
                     data-skeleton-count={expectedSkeletonCount}
                     className={cn(
-                      "pointer-events-none absolute inset-0 z-20 grid grid-cols-1 content-start gap-2.5 overflow-hidden rounded-2xl bg-[#fffdfa]/94 backdrop-blur-[2px]",
+                      "pointer-events-none absolute inset-0 z-20 grid grid-cols-1 content-start gap-2.5 overflow-hidden rounded-2xl bg-[#fffdfa]/95 backdrop-blur-[2px]",
                       !isMobile && "xl:grid-cols-2"
                     )}
                     role="status"
