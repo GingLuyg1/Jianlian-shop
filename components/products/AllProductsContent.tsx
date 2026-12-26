@@ -1107,7 +1107,7 @@ export default function AllProductsContent({
                         href={productDetailHref}
                         data-testid="mobile-all-product-card"
                         onClick={handleProductAnchorClick}
-                        className="group flex w-full flex-col rounded-2xl border border-[#efe2d5] bg-white/95 px-3.5 py-3 text-left shadow-[0_4px_14px_-8px_rgba(91,62,38,0.18)] transition-all active:scale-[0.99]"
+                        className="group flex w-full flex-col rounded-2xl border border-[#efe2d5] bg-white/95 px-3.5 py-3 text-left shadow-[0_4px_14px_-8px_rgba(91,62,38,0.18)] transition-[transform,border-color,background-color,box-shadow,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
                       >
                         {/* 上半部：图标 + 整行舒展商品标题与简述 */}
                         <div className="flex min-w-0 items-center gap-3">
@@ -1200,7 +1200,7 @@ export default function AllProductsContent({
                         }}
                         onBlur={() => setHoveredProductId((prev) => (prev === product.id ? "" : prev))}
                         onClick={handleProductAnchorClick}
-                        className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:border-orange-300/80 hover:shadow-[0_10px_24px_-14px_rgba(169,103,52,0.28)]"
+                        className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 text-left transition-[transform,border-color,background-color,box-shadow,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:border-orange-300/80 hover:shadow-[0_10px_24px_-14px_rgba(169,103,52,0.28)]"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-[#f6ede3]/75 ring-1 ring-inset ring-black/[0.07] shadow-[0_6px_12px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]">

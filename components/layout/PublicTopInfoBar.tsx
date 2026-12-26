@@ -163,7 +163,8 @@ export default function PublicTopInfoBar({
   const [searchActive, setSearchActive] = useState(false);
   const [searchFocusNonce, setSearchFocusNonce] = useState(0);
   const [announcementModalOpen, setAnnouncementModalOpen] = useState(false);
-  const [viewportWidth, setViewportWidth] = useState(1440);
+  const [compactNarrow, setCompactNarrow] = useState(false);
+  const [compactWithSidebar, setCompactWithSidebar] = useState(false);
 
   const lastWindowYRef = useRef(0);
   const lastModeSwitchAtRef = useRef(0);
@@ -191,11 +192,20 @@ export default function PublicTopInfoBar({
   }, [pathname]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const syncWidth = () => setViewportWidth(window.innerWidth);
-    syncWidth();
-    window.addEventListener("resize", syncWidth, { passive: true });
-    return () => window.removeEventListener("resize", syncWidth);
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mqNarrow = window.matchMedia("(max-width: 1259px)");
+    const mqSidebar = window.matchMedia("(max-width: 1379px)");
+    const syncBreakpoints = () => {
+      setCompactNarrow(mqNarrow.matches);
+      setCompactWithSidebar(mqSidebar.matches);
+    };
+    syncBreakpoints();
+    mqNarrow.addEventListener?.("change", syncBreakpoints);
+    mqSidebar.addEventListener?.("change", syncBreakpoints);
+    return () => {
+      mqNarrow.removeEventListener?.("change", syncBreakpoints);
+      mqSidebar.removeEventListener?.("change", syncBreakpoints);
+    };
   }, []);
 
   // 单 rAF 合批监听 window 与内页容器滚动方向，杜绝高频重渲染并拉满高刷帧率
@@ -382,8 +392,8 @@ export default function PublicTopInfoBar({
   const hasLeftSidebarSpace = sidebarPushed || offsetForDockedSidebar;
   const isCompactIcons =
     islandScrolled ||
-    viewportWidth < 1260 ||
-    (hasLeftSidebarSpace && viewportWidth < 1380);
+    compactNarrow ||
+    (hasLeftSidebarSpace && compactWithSidebar);
   const showSearchMode = centerMode === "search" || searchActive;
 
   return (

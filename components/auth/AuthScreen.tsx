@@ -172,8 +172,6 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
   const otpLockRef = useRef(false);
 
   // 卡通角色动效状态
-  const [isEmailFocused, setIsEmailFocused] = useState(false);
-  const [isPasswordFocused, setIsPasswordFocused] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [loginSuccess, setLoginSuccess] = useState(false);
   const authMainRef = useRef<HTMLElement>(null);
@@ -661,9 +659,18 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
   return (
     <main ref={authMainRef} className="relative min-h-screen overflow-hidden bg-[#fff6ee] text-foreground">
       {/* 优化后的高级暖色微光背景 */}
-      <div className="pointer-events-none fixed -left-32 -top-32 h-[480px] w-[480px] rounded-full bg-gradient-to-br from-[#ffd9b3] via-[#ffc68a] to-[#ffb366] opacity-60 blur-3xl" />
-      <div className="pointer-events-none fixed -right-24 top-1/4 h-[520px] w-[520px] rounded-full bg-gradient-to-tr from-[#ffe6cc] via-[#ffd2a8] to-[#ffb885] opacity-55 blur-3xl" />
-      <div className="pointer-events-none fixed bottom-[-160px] left-1/3 h-[420px] w-[420px] rounded-full bg-gradient-to-t from-[#ffcf9e] to-[#ffe8d1] opacity-45 blur-3xl" />
+      <div
+        className="pointer-events-none fixed -left-32 -top-32 h-[520px] w-[520px] rounded-full opacity-70"
+        style={{ background: "radial-gradient(circle, rgba(255,217,179,0.75) 0%, rgba(255,198,138,0.38) 42%, transparent 72%)" }}
+      />
+      <div
+        className="pointer-events-none fixed -right-24 top-1/4 h-[560px] w-[560px] rounded-full opacity-65"
+        style={{ background: "radial-gradient(circle, rgba(255,230,204,0.75) 0%, rgba(255,184,133,0.32) 45%, transparent 72%)" }}
+      />
+      <div
+        className="pointer-events-none fixed bottom-[-160px] left-1/3 h-[460px] w-[460px] rounded-full opacity-55"
+        style={{ background: "radial-gradient(circle, rgba(255,207,158,0.7) 0%, rgba(255,232,209,0.3) 48%, transparent 74%)" }}
+      />
 
       <div className="relative mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 py-6">
         <div className="flex items-center justify-between gap-2">
@@ -689,7 +696,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
           <section className="hidden lg:block">
             <div
               data-testid="auth-warm-stage-card"
-              className="relative max-w-xl overflow-hidden rounded-[36px] border border-white/95 bg-[linear-gradient(150deg,#FFFDF9_0%,#FDF5EB_46%,#F8EADB_100%)] p-8 shadow-[inset_0_2px_6px_rgba(255,255,255,0.98),0_28px_72px_-20px_rgba(145,86,40,0.22),0_10px_28px_-10px_rgba(217,99,37,0.12)] backdrop-blur-2xl ring-1 ring-[#E8D2BD]/75"
+              className="relative max-w-xl overflow-hidden rounded-[36px] border border-white/95 bg-[linear-gradient(150deg,#FFFDF9_0%,#FDF5EB_46%,#F8EADB_100%)] p-8 shadow-[inset_0_2px_6px_rgba(255,255,255,0.98),0_28px_72px_-20px_rgba(145,86,40,0.22),0_10px_28px_-10px_rgba(217,99,37,0.12)] ring-1 ring-[#E8D2BD]/75"
             >
               {/* 顶部液态镜面高光带 */}
               <span
@@ -709,10 +716,19 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                     "radial-gradient(ellipse 85% 75% at 50% 55%, #000 35%, transparent 100%)",
                 }}
               />
-              {/* 暖瓷焦糖弥散光晕 */}
-              <div className="pointer-events-none absolute -left-16 -top-16 h-72 w-72 rounded-full bg-gradient-to-br from-[#FFD6AE]/45 via-[#F6B47A]/25 to-transparent blur-3xl" />
-              <div className="pointer-events-none absolute -right-16 top-16 h-72 w-72 rounded-full bg-gradient-to-bl from-[#F8CCA0]/35 via-[#F2A66E]/18 to-transparent blur-3xl" />
-              <div className="pointer-events-none absolute -bottom-20 left-1/4 h-64 w-80 rounded-full bg-gradient-to-t from-[#F4BC86]/40 via-[#FCE2C4]/25 to-transparent blur-3xl" />
+              {/* 暖瓷焦糖弥散光晕（纯 radial-gradient，零实时模糊开销） */}
+              <div
+                className="pointer-events-none absolute -left-16 -top-16 h-80 w-80 rounded-full"
+                style={{ background: "radial-gradient(circle, rgba(255,214,174,0.48) 0%, rgba(246,180,122,0.22) 45%, transparent 72%)" }}
+              />
+              <div
+                className="pointer-events-none absolute -right-16 top-16 h-80 w-80 rounded-full"
+                style={{ background: "radial-gradient(circle, rgba(248,204,160,0.38) 0%, rgba(242,166,110,0.16) 45%, transparent 72%)" }}
+              />
+              <div
+                className="pointer-events-none absolute -bottom-20 left-1/4 h-72 w-96 rounded-full"
+                style={{ background: "radial-gradient(ellipse, rgba(244,188,134,0.42) 0%, rgba(252,226,196,0.22) 48%, transparent 74%)" }}
+              />
 
               <div className="relative">
                 {/* 品牌微排版与 Xilu Hub 生态背书 */}
@@ -780,9 +796,9 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                   <div className="relative mb-6 flex rounded-2xl bg-slate-100/90 p-1">
                     <div
                       className={cn(
-                        "absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-out",
+                        "absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.28,0.64,1)]",
                         isRegister
-                          ? "translate-x-[calc(100%+8px)]"
+                          ? "translate-x-full"
                           : "translate-x-0"
                       )}
                     />
@@ -842,11 +858,9 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                               setIsTyping(true);
                             }}
                             onFocus={() => {
-                              setIsEmailFocused(true);
                               setIsTyping(true);
                             }}
                             onBlur={() => {
-                              setIsEmailFocused(false);
                               setIsTyping(false);
                             }}
                             placeholder="请输入邮箱"
@@ -937,11 +951,9 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                               setIsTyping(true);
                             }}
                             onFocus={() => {
-                              setIsPasswordFocused(true);
                               setIsTyping(true);
                             }}
                             onBlur={() => {
-                              setIsPasswordFocused(false);
                               setIsTyping(false);
                             }}
                             placeholder={isRegister ? "请设置 8–72 位密码" : "请输入密码"}

@@ -389,11 +389,11 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
         ) : null}
 
         {loading ? (
-          <div className="mx-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
+          <div className="mx-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg">
             正在读取订单...
           </div>
         ) : !order ? (
-          <Card className="mx-auto w-full max-w-2xl rounded-[26px] border-white/80 bg-white/70 backdrop-blur-2xl">
+          <Card className="mx-auto w-full max-w-2xl rounded-[26px] border-white/80 bg-white/70 backdrop-blur-lg">
             <CardContent className="space-y-4 p-6 text-center">
               <div className="text-sm text-muted-foreground">订单不存在或无权访问。</div>
               <Button variant="outline" onClick={() => void loadOrder()}>
@@ -405,7 +405,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
         ) : currentStatus === "refunded" || normalizedPaymentStatus === "refunded" ? (
           <Card
             data-testid="payment-refunded-view"
-            className="mx-auto w-full max-w-2xl rounded-[26px] border border-amber-200/90 bg-white/85 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl"
+            className="mx-auto w-full max-w-2xl rounded-[26px] border border-amber-200/90 bg-white/85 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg"
           >
             <CardContent className="space-y-4 p-6 sm:p-8">
               <div className="flex items-start gap-3">
@@ -448,7 +448,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
           /* 新版液态玻璃支付成功页：桌面端 lg+ 居中双拼交付工作台，移动端 <lg 居中电子票据 */
           <div
             data-testid="payment-success-delivery-view"
-            className="my-auto w-full overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:grid-cols-[minmax(0,1.22fr)_minmax(320px,0.92fr)]"
+            className="my-auto w-full overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-lg lg:grid lg:grid-cols-[minmax(0,1.22fr)_minmax(320px,0.92fr)]"
           >
             {/* 左栏：成功状态 + 卡密交付 / 人工客服主行动卡 + 订单凭证摘要 */}
             <div className="flex flex-col justify-between gap-5 bg-white/60 px-5 py-6 backdrop-blur-xl sm:px-7 lg:px-8 lg:py-7">
@@ -713,7 +713,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             </div>
 
             {/* 右栏：暖米金液态玻璃专属上手指南 & 快捷入口 */}
-            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/85 via-[#fceddc]/75 to-[#f6e3cc]/70 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
+            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/88 via-[#fceddc]/78 to-[#f6e3cc]/74 px-5 pb-6 pt-3 sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
               <div className="space-y-4">
                 <div>
                   <div className="hidden text-[11px] font-extrabold tracking-wider text-[#9a3412] lg:block">
@@ -837,7 +837,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
           </div>
         ) : isChainOrder ? (
           <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-            <div className="rounded-[28px] border border-white/80 bg-white/60 p-4 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl sm:p-5">
+            <div className="rounded-[28px] border border-white/80 bg-white/60 p-4 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-lg sm:p-5">
               <Bep20PaymentPanel
                 session={bep20Session}
                 isTrc20={isTrc20Order}
@@ -856,7 +856,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
               />
             </div>
 
-            <div className="flex h-fit flex-col justify-between rounded-[28px] border border-white/80 bg-white/60 p-5 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl sm:p-6">
+            <div className="flex h-fit flex-col justify-between rounded-[28px] border border-white/80 bg-white/60 p-5 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-lg sm:p-6">
               <div>
                 <h2 className="text-base font-bold text-slate-900">付款摘要</h2>
                 <div className="mt-3 rounded-2xl border border-orange-100/80 bg-[#fffaf5] p-3">
@@ -948,7 +948,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
           </div>
         ) : (
           /* 新版液态玻璃法币订单付款页：桌面端 lg+ 为方案 C（双拼扫码工作台，占满上下并与首页齐平），移动端 <lg 为方案 B（居中电子票据） */
-          <div className="overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:min-h-[calc(100dvh-118px)] lg:grid-cols-[minmax(0,1.32fr)_minmax(310px,0.92fr)]">
+          <div className="overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-lg lg:grid lg:min-h-[calc(100dvh-118px)] lg:grid-cols-[minmax(0,1.32fr)_minmax(310px,0.92fr)]">
             {/* 移动端方案 B 顶部渠道渐变微光头带 */}
             <div className={cn("flex items-center justify-between gap-3 border-b border-orange-100/70 bg-gradient-to-r px-5 py-4 lg:hidden", fiatVisual.mobileHeadBg)}>
               <div className="flex items-center gap-2.5">
@@ -1270,7 +1270,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             </div>
 
             {/* 右栏：桌面端方案 C 暖米金液态玻璃凭证侧栏 / 移动端方案 B 票据底部明细 */}
-            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/85 via-[#fceddc]/75 to-[#f6e3cc]/70 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
+            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/88 via-[#fceddc]/78 to-[#f6e3cc]/74 px-5 pb-6 pt-3 sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
               <div className="space-y-4">
                 <div className="hidden lg:block">
                   <div className="text-[11px] font-bold tracking-wider text-[#9a3412]">订单付款摘要</div>

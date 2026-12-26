@@ -2613,7 +2613,7 @@ export default function TempPhoneWorkspaceClient() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-[450px] flex-col border-l border-[#ebd8c7]/85 bg-[#fffaf4]/95 shadow-[inset_1px_0_0_rgba(255,255,255,0.85),-20px_0_48px_-24px_rgba(115,76,43,0.35)] backdrop-blur-2xl animate-in slide-in-from-right duration-200"
+            className="flex h-full w-full max-w-[450px] flex-col border-l border-[#ebd8c7]/85 bg-[#fffaf4]/96 shadow-[inset_1px_0_0_rgba(255,255,255,0.85),-20px_0_48px_-24px_rgba(115,76,43,0.35)] animate-in slide-in-from-right duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none"
           >
             <div className={cn(glass.hero, "flex items-center justify-between border-b border-[#ebd8c7]/75 px-5 py-4")}>
               <div className="flex items-center gap-2.5">

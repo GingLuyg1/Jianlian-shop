@@ -61,6 +61,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { GlassConfirmDialog } from "@/components/ui/GlassConfirmDialog";
 import { Input } from "@/components/ui/input";
+import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
@@ -247,7 +248,9 @@ function MyOrdersContent() {
   const [storedCount, setCount] = useState(0);
   const [scopeCounts, setScopeCounts] = useState<{ mall: number; otp: number }>({ mall: 0, otp: 0 });
   const [orderScope, setOrderScope] = useState<OrderScopeKey>("mall");
+  const [hasLoadedMemberOnce, setHasLoadedMemberOnce] = useState(false);
   const [loadedEpoch, setLoadedEpoch] = useState(identity.epoch);
+  const scopeSlider = useSlidingIndicator<OrderScopeKey>(orderScope, [scopeCounts.mall, scopeCounts.otp, isSignedInMember]);
   const [page, setPage] = useState(1);
   const [draftSearch, setDraftSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
@@ -431,6 +434,7 @@ function MyOrdersContent() {
     setAppliedSearch("");
     setOrderScope("mall");
     setScopeCounts({ mall: 0, otp: 0 });
+    setHasLoadedMemberOnce(false);
     setPage(1);
   }, [identity.epoch]);
 
@@ -475,6 +479,7 @@ function MyOrdersContent() {
         setOrders(cached.orders);
         setCount(cached.count);
         if (cached.scopeCounts) setScopeCounts(cached.scopeCounts);
+        setHasLoadedMemberOnce(true);
         setLoadedEpoch(identity.epoch);
         setError("");
         setLoading(false);
@@ -556,6 +561,7 @@ function MyOrdersContent() {
       setOrders(nextOrders);
       setCount(nextCount);
       if (nextScopeCounts) setScopeCounts(nextScopeCounts);
+      setHasLoadedMemberOnce(true);
       setLoadedEpoch(epoch);
       accountRecordPreload.rememberOrderProductNames(nextOrders);
     } catch (loadError) {
@@ -887,7 +893,7 @@ function MyOrdersContent() {
       </header>
 
       {/* 主体区域：1:1 匹配骨架加载态 / 游客居中查单台 / 会员高定订单控制台 */}
-      {loading ? (
+      {loading && !(isSignedInMember && hasLoadedMemberOnce && ownerMatches) ? (
         (() => {
           const useMemberSkeleton =
             isSignedInMember || (!authReady && ordersLayoutHint.view === "member");
@@ -1601,10 +1607,26 @@ function MyOrdersContent() {
           <div className="flex shrink-0 flex-col gap-3 border-b border-[#EAD8C8]/80 bg-white/45 px-4 py-3.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
             <div className={cn(styles.filterBar, "flex items-center gap-2 overflow-x-auto pb-0.5 lg:pb-0")}>
               <div
+                ref={scopeSlider.containerRef}
                 role="tablist"
                 aria-label="订单类型切换"
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F3CAA6] bg-[#FFF4EA] p-0.5"
+                className="relative inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F3CAA6] bg-[#FFF4EA] p-0.5"
               >
+                {scopeSlider.indicator.visible ? (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-full border border-[#D96325] bg-gradient-to-r from-[#EA580C] to-[#D96325] shadow-[0_6px_14px_-8px_rgba(217,99,37,0.75)]",
+                      scopeSlider.indicator.animated
+                        ? "transition-[transform,width] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                        : ""
+                    )}
+                    style={{
+                      width: `${scopeSlider.indicator.width}px`,
+                      transform: `translate3d(${scopeSlider.indicator.left}px, 0, 0)`,
+                    }}
+                  />
+                ) : null}
                 {(
                   [
                     { key: "mall", label: "商城订单", count: scopeCounts.mall },
@@ -1615,6 +1637,7 @@ function MyOrdersContent() {
                   return (
                     <button
                       key={scopeTab.key}
+                      ref={scopeSlider.setItemRef(scopeTab.key)}
                       type="button"
                       role="tab"
                       aria-selected={active}
@@ -1629,16 +1652,18 @@ function MyOrdersContent() {
                         }
                       }}
                       className={cn(
-                        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-all",
+                        "relative z-10 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors duration-200",
                         active
-                          ? "border-[#D96325] bg-gradient-to-r from-[#EA580C] to-[#D96325] text-white shadow-[0_6px_14px_-8px_rgba(217,99,37,0.75)]"
-                          : "border-[#F2C39E] bg-[#FFF5EC] text-[#9A4B24] hover:bg-[#FFEAD8]"
+                          ? scopeSlider.indicator.visible
+                            ? "border-transparent bg-transparent text-white"
+                            : "border-[#D96325] bg-gradient-to-r from-[#EA580C] to-[#D96325] text-white shadow-[0_6px_14px_-8px_rgba(217,99,37,0.75)]"
+                          : "border-transparent bg-transparent text-[#9A4B24] hover:text-[#7C2D12]"
                       )}
                     >
                       <span>{scopeTab.label}</span>
                       <span
                         className={cn(
-                          "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] tabular-nums",
+                          "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] tabular-nums transition-colors duration-200",
                           active ? "bg-white/22 text-white" : "bg-[#FCE2C9] text-[#9A4B24]"
                         )}
                       >
@@ -1737,7 +1762,13 @@ function MyOrdersContent() {
           </div>
 
           {/* 订单主体列表区 */}
-          <div className={cn(styles.orderScroll, "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 sm:px-6")}>
+          <div
+            className={cn(
+              styles.orderScroll,
+              "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 transition-opacity duration-200 sm:px-6",
+              loading && "opacity-60"
+            )}
+          >
             {error ? (
               <div className="flex min-h-[260px] flex-1 items-center justify-center rounded-2xl border border-red-200/90 bg-red-50/80 p-6 text-sm text-red-700">
                 <div className="text-center">

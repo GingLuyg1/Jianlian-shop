@@ -17,6 +17,10 @@ const config: Config = {
         65: '0.65',
         85: '0.85',
       },
+      transitionDuration: {
+        250: '250ms',
+        350: '350ms',
+      },
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
         'gradient-conic':

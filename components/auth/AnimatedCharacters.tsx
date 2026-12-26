@@ -32,17 +32,35 @@ function EyeBall({
   mouseY,
 }: EyeBallProps) {
   const eyeRef = useRef<HTMLDivElement>(null);
+  const centerRef = useRef<{ cx: number; cy: number } | null>(null);
+
+  useEffect(() => {
+    const updateCenter = () => {
+      const el = eyeRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      centerRef.current = {
+        cx: rect.left + rect.width / 2,
+        cy: rect.top + rect.height / 2,
+      };
+    };
+    updateCenter();
+    window.addEventListener("resize", updateCenter, { passive: true });
+    window.addEventListener("scroll", updateCenter, { passive: true });
+    return () => {
+      window.removeEventListener("resize", updateCenter);
+      window.removeEventListener("scroll", updateCenter);
+    };
+  }, []);
 
   const pupilPos = useMemo(() => {
     if (forceLookX !== undefined && forceLookY !== undefined) {
       return { x: forceLookX, y: forceLookY };
     }
-    if (!eyeRef.current) return { x: 0, y: 0 };
-    const rect = eyeRef.current.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dx = mouseX - cx;
-    const dy = mouseY - cy;
+    const center = centerRef.current;
+    if (!center) return { x: 0, y: 0 };
+    const dx = mouseX - center.cx;
+    const dy = mouseY - center.cy;
     const distance = Math.min(Math.sqrt(dx * dx + dy * dy), maxDistance);
     const angle = Math.atan2(dy, dx);
     return {
@@ -63,7 +81,8 @@ function EyeBall({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        transition: "all 0.26s cubic-bezier(0.4, 0, 0.2, 1)",
+        transition:
+          "height 0.16s ease-out, border-radius 0.2s ease-out, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)",
         overflow: "hidden",
         boxShadow:
           "inset 0 1.5px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.08)",
@@ -77,8 +96,8 @@ function EyeBall({
             height: `${pupilSize}px`,
             backgroundColor: pupilColor,
             borderRadius: "50%",
-            transform: `translate(${pupilPos.x}px, ${isSad ? -1 : pupilPos.y}px)`,
-            transition: "transform 0.32s cubic-bezier(0.25, 1, 0.5, 1)",
+            transform: `translate3d(${pupilPos.x}px, ${isSad ? -1 : pupilPos.y}px, 0)`,
+            transition: "transform 0.14s cubic-bezier(0.22, 1, 0.36, 1)",
           }}
         >
           <span
@@ -131,17 +150,35 @@ function Pupil({
   mouseY,
 }: PupilProps) {
   const pupilRef = useRef<HTMLDivElement>(null);
+  const centerRef = useRef<{ cx: number; cy: number } | null>(null);
+
+  useEffect(() => {
+    const updateCenter = () => {
+      const el = pupilRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      centerRef.current = {
+        cx: rect.left + rect.width / 2,
+        cy: rect.top + rect.height / 2,
+      };
+    };
+    updateCenter();
+    window.addEventListener("resize", updateCenter, { passive: true });
+    window.addEventListener("scroll", updateCenter, { passive: true });
+    return () => {
+      window.removeEventListener("resize", updateCenter);
+      window.removeEventListener("scroll", updateCenter);
+    };
+  }, []);
 
   const pupilPos = useMemo(() => {
     if (forceLookX !== undefined && forceLookY !== undefined) {
       return { x: forceLookX, y: forceLookY };
     }
-    if (!pupilRef.current) return { x: 0, y: 0 };
-    const rect = pupilRef.current.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dx = mouseX - cx;
-    const dy = mouseY - cy;
+    const center = centerRef.current;
+    if (!center) return { x: 0, y: 0 };
+    const dx = mouseX - center.cx;
+    const dy = mouseY - center.cy;
     const distance = Math.min(Math.sqrt(dx * dx + dy * dy), maxDistance);
     const angle = Math.atan2(dy, dx);
     return {
@@ -159,8 +196,8 @@ function Pupil({
         height: isBlinking ? "2.5px" : `${size}px`,
         backgroundColor: pupilColor,
         borderRadius: "50%",
-        transform: `translate(${pupilPos.x}px, ${pupilPos.y}px)`,
-        transition: "transform 0.32s cubic-bezier(0.25, 1, 0.5, 1), height 0.15s ease-out",
+        transform: `translate3d(${pupilPos.x}px, ${pupilPos.y}px, 0)`,
+        transition: "transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), height 0.15s ease-out",
         boxShadow: "0 1px 2px rgba(0,0,0,0.1)",
       }}
     >
@@ -307,7 +344,7 @@ const SPEECH_LINES = {
     "放我下来啦，吓死宝宝了！😱",
     "哇！刚刚脚底悬空了！",
     "好险好险，差点被抓走了~",
-    "咻~ 安全着陆！再拔我我就要叫保安了！",
+    "咻~ 安全着陆！再拔我就要叫保安了！",
     "呼…脚踏实地的感觉真好~ ✨",
     "救命，差点被当成萝卜拔出来了！🥕",
     "我的后颈皮都要被你揪秃啦！😆",
@@ -430,9 +467,19 @@ export default function AnimatedCharacters({
     orange: null,
     yellow: null,
   });
+  const lastBubbleTextRef = useRef<string>("");
   const lastSpokenEmailRef = useRef(false);
   const lastSpokenLongPwdRef = useRef(false);
   const prevModeRef = useRef(mode);
+  const charRectsRef = useRef<Record<CharKey, DOMRect | null>>({
+    purple: null,
+    black: null,
+    orange: null,
+    yellow: null,
+  });
+  const mouseTargetRef = useRef({ x: 0, y: 0 });
+  const mouseSmoothRef = useRef({ x: 0, y: 0 });
+  const mouseRafRef = useRef<number | null>(null);
 
   const isHidingPassword = passwordLength > 0 && !showPassword;
   const isRevealingPassword = passwordLength > 0 && showPassword;
@@ -440,14 +487,31 @@ export default function AnimatedCharacters({
   const triggerBubble = useCallback(
     (text: string, preferredChar?: CharKey, duration = 3200) => {
       const char = preferredChar || pickRandom(CHAR_KEYS);
-      setBubbles((prev) => ({
-        ...prev,
-        [char]: { text, key: Date.now() },
-      }));
-      if (bubbleTimerRef.current[char]) clearTimeout(bubbleTimerRef.current[char]!);
+      let finalText = text;
+      if (finalText === lastBubbleTextRef.current) {
+        const group = Object.values(SPEECH_LINES).find((lines) => lines.includes(text));
+        if (group && group.length > 1) {
+          const candidates = group.filter((line) => line !== text);
+          finalText = pickRandom(candidates);
+        }
+      }
+      lastBubbleTextRef.current = finalText;
+      CHAR_KEYS.forEach((k) => {
+        if (bubbleTimerRef.current[k]) {
+          clearTimeout(bubbleTimerRef.current[k]!);
+          bubbleTimerRef.current[k] = null;
+        }
+      });
+      setBubbles({
+        purple: null,
+        black: null,
+        orange: null,
+        yellow: null,
+        [char]: { text: finalText, key: Date.now() },
+      });
       bubbleTimerRef.current[char] = setTimeout(() => {
         setBubbles((prev) => {
-          if (prev[char]?.text === text) {
+          if (prev[char]?.text === finalText) {
             return { ...prev, [char]: null };
           }
           return prev;
@@ -473,11 +537,68 @@ export default function AnimatedCharacters({
   }, [mode, triggerBubble]);
 
   useEffect(() => {
-    const handleMove = (e: MouseEvent) => {
-      setMouse({ x: e.clientX, y: e.clientY });
+    const refreshCharRects = () => {
+      charRectsRef.current = {
+        purple: purpleRef.current?.getBoundingClientRect() ?? null,
+        black: blackRef.current?.getBoundingClientRect() ?? null,
+        orange: orangeRef.current?.getBoundingClientRect() ?? null,
+        yellow: yellowRef.current?.getBoundingClientRect() ?? null,
+      };
     };
+    refreshCharRects();
+    window.addEventListener("resize", refreshCharRects, { passive: true });
+    window.addEventListener("scroll", refreshCharRects, { passive: true });
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion) {
+      return () => {
+        window.removeEventListener("resize", refreshCharRects);
+        window.removeEventListener("scroll", refreshCharRects);
+      };
+    }
+
+    let lastTime = 0;
+    const step = (now: number) => {
+      const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 1 / 60;
+      lastTime = now;
+      const alpha = 1 - Math.exp(-dt * 14);
+      const curr = mouseSmoothRef.current;
+      const target = mouseTargetRef.current;
+      const nx = curr.x + (target.x - curr.x) * alpha;
+      const ny = curr.y + (target.y - curr.y) * alpha;
+      const dx = Math.abs(target.x - nx);
+      const dy = Math.abs(target.y - ny);
+      if (dx < 0.45 && dy < 0.45) {
+        mouseSmoothRef.current = { x: target.x, y: target.y };
+        setMouse({ x: target.x, y: target.y });
+        mouseRafRef.current = null;
+        lastTime = 0;
+        return;
+      }
+      mouseSmoothRef.current = { x: nx, y: ny };
+      setMouse({ x: nx, y: ny });
+      mouseRafRef.current = window.requestAnimationFrame(step);
+    };
+
+    const handleMove = (e: MouseEvent) => {
+      mouseTargetRef.current = { x: e.clientX, y: e.clientY };
+      if (mouseRafRef.current === null) {
+        mouseRafRef.current = window.requestAnimationFrame(step);
+      }
+    };
+
     window.addEventListener("mousemove", handleMove, { passive: true });
-    return () => window.removeEventListener("mousemove", handleMove);
+    return () => {
+      window.removeEventListener("resize", refreshCharRects);
+      window.removeEventListener("scroll", refreshCharRects);
+      window.removeEventListener("mousemove", handleMove);
+      if (mouseRafRef.current !== null) {
+        window.cancelAnimationFrame(mouseRafRef.current);
+        mouseRafRef.current = null;
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -758,7 +879,7 @@ export default function AnimatedCharacters({
   };
 
   const calcPos = (
-    el: HTMLDivElement | null,
+    key: CharKey,
     rangeX = 15,
     rangeY = 10,
     minX: number | null = null,
@@ -767,8 +888,8 @@ export default function AnimatedCharacters({
     maxY: number | null = null,
     centerRatioY = 1 / 3
   ) => {
-    if (!el) return { faceX: 0, faceY: 0, bodySkew: 0 };
-    const rect = el.getBoundingClientRect();
+    const rect = charRectsRef.current[key];
+    if (!rect) return { faceX: 0, faceY: 0, bodySkew: 0 };
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height * centerRatioY;
     const rMinX = minX !== null ? minX : -rangeX;
@@ -786,11 +907,11 @@ export default function AnimatedCharacters({
     };
   };
 
-  const purplePos = calcPos(purpleRef.current, 0, 0, -46, 18, -8, 5);
-  const blackPos = calcPos(blackRef.current);
+  const purplePos = calcPos("purple", 0, 0, -46, 18, -8, 5);
+  const blackPos = calcPos("black");
   // Enhanced, symmetrical and snappy mouse tracking for bottom-left orange character
-  const orangePos = calcPos(orangeRef.current, 0, 0, -38, 38, -24, 20, 0.45);
-  const yellowPos = calcPos(yellowRef.current);
+  const orangePos = calcPos("orange", 0, 0, -38, 38, -24, 20, 0.45);
+  const yellowPos = calcPos("yellow");
 
   const purpleHeight = activeFailPose ? 365 : isTyping ? 430 : 400;
   const blackHeight = activeFailPose ? 284 : 312;
@@ -1100,10 +1221,17 @@ export default function AnimatedCharacters({
             transform: translateY(0px) scale(1, 1);
           }
         }
+        @media (prefers-reduced-motion: reduce) {
+          .jianlian-char-stage * {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+          }
+        }
       `}</style>
 
       <div
-        className="relative origin-bottom"
+        className="jianlian-char-stage relative origin-bottom"
         style={{
           width: "520px",
           height: "460px",

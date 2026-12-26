@@ -420,11 +420,6 @@ export default function StorefrontCeramicReliefBg() {
 
     const onScroll = () => {
       markScrolling();
-      const vh = window.innerHeight || 900;
-      const nextMax = Math.max(1, document.documentElement.scrollHeight - vh);
-      if (Math.abs(nextMax - maxScroll) > 16) {
-        maxScroll = nextMax;
-      }
       targetProgress = readProgress();
       scheduleTick();
     };

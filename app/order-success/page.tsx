@@ -517,7 +517,7 @@ function OrderSuccessPageContent() {
         innerClassName="min-h-full max-w-[1040px] py-4 pb-6 lg:flex lg:h-full lg:items-stretch lg:py-0"
       >
         {loading || shouldRedirectToApiOtpWorkbench || shouldRedirectToTempPhoneWorkbench ? (
-          <div className="mx-auto my-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
+          <div className="mx-auto my-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg">
             {shouldRedirectToTempPhoneWorkbench
               ? "支付成功！正在自动跳转全球接码工作台并同步专属号码..."
               : shouldRedirectToApiOtpWorkbench
@@ -525,7 +525,7 @@ function OrderSuccessPageContent() {
                 : "正在读取订单..."}
           </div>
         ) : error ? (
-          <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-red-200/80 bg-white/75 p-6 text-center text-sm text-red-700 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
+          <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-red-200/80 bg-white/75 p-6 text-center text-sm text-red-700 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg">
             <div>{error}</div>
             <div className="flex items-center justify-center gap-3">
               <Button type="button" variant="outline" size="sm" onClick={() => void loadOrder()}>
@@ -538,7 +538,7 @@ function OrderSuccessPageContent() {
             </div>
           </div>
         ) : !order ? (
-          <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
+          <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg">
             <div>订单不存在或无权限查看。</div>
             <div className="flex items-center justify-center gap-3">
               <Button variant="outline" asChild>
@@ -551,7 +551,7 @@ function OrderSuccessPageContent() {
           </div>
         ) : (
           /* 统一液态玻璃外壳：桌面端 lg+ 严格对齐左侧栏高度（不超出），左侧独立滚动翻页、右侧始终垂直居中；移动端 <lg 居中步进交付单 */
-          <div className="my-auto w-full overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:my-0 lg:grid lg:h-full lg:max-h-full lg:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.95fr)]">
+          <div className="my-auto w-full overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-lg lg:my-0 lg:grid lg:h-full lg:max-h-full lg:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.95fr)]">
             {/* 左栏（桌面端独立滚动交付区 / 移动端第 1 步） */}
             <div className="sidebar-scroll flex flex-col justify-between gap-5 bg-white/60 px-5 py-6 backdrop-blur-xl sm:px-7 lg:h-full lg:overflow-y-auto lg:px-8 lg:py-7">
               <div className="space-y-5">
@@ -932,7 +932,7 @@ function OrderSuccessPageContent() {
             </div>
 
             {/* 右栏（桌面端始终垂直居中在页面中间 / 移动端第 2 步指南与快捷操作） */}
-            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/85 via-[#fceddc]/75 to-[#f6e3cc]/70 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:h-full lg:justify-center lg:overflow-y-auto lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
+            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/88 via-[#fceddc]/78 to-[#f6e3cc]/74 px-5 pb-6 pt-3 sm:px-7 lg:h-full lg:justify-center lg:overflow-y-auto lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
               <div className="space-y-4">
                 <div>
                   <div className="hidden text-[11px] font-extrabold tracking-wider text-[#9a3412] lg:block">

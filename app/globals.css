@@ -911,8 +911,14 @@ textarea:focus-visible,
   .live-chat-lightbox-exit,
   .live-chat-lightbox-img-enter,
   .live-chat-lightbox-img-exit,
-  .live-chat-online-ring {
+  .live-chat-online-ring,
+  .animate-ping,
+  .animate-pulse,
+  .animate-bounce,
+  [data-state="open"],
+  [data-state="closed"] {
     animation: none !important;
+    transition-duration: 0.01ms !important;
   }
 }
 

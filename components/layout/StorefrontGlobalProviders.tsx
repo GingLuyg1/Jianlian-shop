@@ -21,6 +21,10 @@ export default function StorefrontGlobalProviders({
 }) {
   const pathname = usePathname();
   const isAdminRoute = Boolean(pathname && pathname.startsWith("/admin"));
+  const isAuthFullScreenRoute = Boolean(
+    pathname &&
+      /^\/(?:en\/)?(?:login|register|forgot-password|reset-password)(?:\/|$)/.test(pathname)
+  );
 
   useEffect(() => {
     if (isAdminRoute) {
@@ -41,7 +45,7 @@ export default function StorefrontGlobalProviders({
   return (
     <SettingsProvider>
       <AuthProfileProvider>
-        {!isAdminRoute ? <StorefrontCeramicReliefBg /> : null}
+        {!isAdminRoute && !isAuthFullScreenRoute ? <StorefrontCeramicReliefBg /> : null}
         {children}
       </AuthProfileProvider>
     </SettingsProvider>

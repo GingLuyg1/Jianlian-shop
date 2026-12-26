@@ -350,7 +350,7 @@ export function LiuhaoyiRechargePaymentPanel({
   return (
     <div className="mx-auto w-full max-w-[1040px]">
       {/* 统一液态玻璃外壳：桌面端 lg+ 为方案 C（左右融合双拼步进工作台），移动端 <lg 为方案 B（居中电子票据） */}
-      <div className="overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:min-h-[calc(100dvh-118px)] lg:grid-cols-[minmax(0,1.32fr)_minmax(310px,0.92fr)]">
+      <div className="overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-lg lg:grid lg:min-h-[calc(100dvh-118px)] lg:grid-cols-[minmax(0,1.32fr)_minmax(310px,0.92fr)]">
         {/* 移动端方案 B 顶部渠道渐变微光头带 */}
         <div className={cn("flex items-center justify-between gap-3 border-b border-orange-100/70 bg-gradient-to-r px-5 py-4 lg:hidden", visual.mobileHeadBg)}>
           <div className="flex items-center gap-2.5">
@@ -481,7 +481,7 @@ export function LiuhaoyiRechargePaymentPanel({
         </div>
 
         {/* 右栏（桌面端方案 C 暖米金液态玻璃凭证侧栏 / 移动端方案 B 票据底部明细） */}
-        <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/82 via-[#fceddc]/72 to-[#f6e3cc]/68 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
+        <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/86 via-[#fceddc]/76 to-[#f6e3cc]/72 px-5 pb-6 pt-3 sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
           <div className="space-y-4">
             {/* 桌面端方案 C 突出本金与预计实付 */}
             <div data-no-currency-convert="true" className="hidden lg:block">

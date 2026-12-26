@@ -32,25 +32,30 @@ export function StorefrontScrollFadePanel({
       return;
     }
 
+    let pendingRaf: number | null = null;
     const updateEdges = () => {
+      pendingRaf = null;
       const top = el.scrollTop > 6;
       const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 6;
       setScrollEdges((prev) =>
         prev.top === top && prev.bottom === bottom ? prev : { top, bottom }
       );
     };
+    const scheduleUpdate = () => {
+      if (pendingRaf !== null) return;
+      pendingRaf = window.requestAnimationFrame(updateEdges);
+    };
 
     updateEdges();
-    const rafId = window.requestAnimationFrame(updateEdges);
-    el.addEventListener("scroll", updateEdges, { passive: true });
-    const ro = new ResizeObserver(updateEdges);
+    el.addEventListener("scroll", scheduleUpdate, { passive: true });
+    const ro = new ResizeObserver(scheduleUpdate);
     ro.observe(el);
-    const mo = new MutationObserver(updateEdges);
-    mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+    const mo = new MutationObserver(scheduleUpdate);
+    mo.observe(el, { childList: true, subtree: true });
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      el.removeEventListener("scroll", updateEdges);
+      if (pendingRaf !== null) window.cancelAnimationFrame(pendingRaf);
+      el.removeEventListener("scroll", scheduleUpdate);
       ro.disconnect();
       mo.disconnect();
     };
