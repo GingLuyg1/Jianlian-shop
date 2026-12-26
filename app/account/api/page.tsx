@@ -1311,7 +1311,7 @@ export default function AccountApiPage() {
                       完整开发文档、OpenAPI 3.1 与 AI 一键接入上下文
                     </h2>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      当前公网已上线 <strong>4 个通用 Bearer REST v1 接口</strong>（资产、商品目录、商品详情与 SKU、订单与交付查询）及 <strong>1 个免鉴权接码短链</strong>（<code>/api/otp/&#123;token&#125;</code>）。自动下单、Webhook 与独角兽 / 异次元网关属于预约定制能力，暂未公网开放。
+                      当前公网已上线 <strong>4 个通用 Bearer REST v1 查询接口</strong>（资产、商品目录、商品详情与 SKU、订单与交付查询）、<strong>1 个免鉴权接码短链</strong>（<code>/api/otp/&#123;token&#125;</code>），以及<strong>原生异次元发卡 (V3.1.2 重构后全新版) 货源对接协议</strong>（<code>/shared/*</code>，免改源码直接对接自动发货商品）。
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1341,6 +1341,58 @@ export default function AccountApiPage() {
                     llms.txt (AI 上下文)
                   </a>
                 </div>
+              </section>
+
+              {/* 异次元发卡 V3.1.2 零代码一键对接指南 */}
+              <section className={`${glass.surface} ${styles.panel} border-emerald-200/80 bg-gradient-to-br from-emerald-50/70 via-white to-orange-50/40 p-6 space-y-3`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-emerald-600" />
+                    <h2 className="text-base font-bold text-slate-900">
+                      异次元发卡 (V3.1.2) 零代码一键对接指南
+                    </h2>
+                  </div>
+                  <span className="text-xs font-semibold rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-emerald-700">
+                    /shared/* · 已上线
+                  </span>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2 text-xs text-slate-700">
+                  <div className="rounded-xl border border-emerald-100 bg-white/85 px-3.5 py-2.5">
+                    <div className="text-[11px] text-slate-500">1. 选择对接协议</div>
+                    <div className="mt-0.5 font-bold text-emerald-700">异次元(V3.1.2 重构后全新版)</div>
+                  </div>
+                  <div className="rounded-xl border border-emerald-100 bg-white/85 px-3.5 py-2.5">
+                    <div className="text-[11px] text-slate-500">2. 货源网址（勿加 /api/v1）</div>
+                    <div className="mt-0.5 font-mono font-bold text-slate-900">https://www.jianlian.shop</div>
+                  </div>
+                  <div className="rounded-xl border border-emerald-100 bg-white/85 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-slate-500">3. 对接 ID（app_id）</div>
+                      <div className="mt-0.5 font-mono font-bold text-slate-900 truncate">{appId || "MCH_EXAMPLE001"}</div>
+                    </div>
+                    {appId ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2 text-[11px] shrink-0"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(appId);
+                          toast.success("已复制 AppID");
+                        }}
+                      >
+                        复制
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="rounded-xl border border-emerald-100 bg-white/85 px-3.5 py-2.5">
+                    <div className="text-[11px] text-slate-500">4. 对接密钥（app_key）</div>
+                    <div className="mt-0.5 font-mono font-bold text-slate-900">填写您的 AppSecret (jl_live_...)</div>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  <strong>前置与边界说明：</strong>请先在「安全设置」中添加您的异次元服务器公网 IP 白名单，并确保本站余额充足。仅开放<strong>自动发货类商品</strong>（不含人工代充、手机/邮箱接码与充值商品），单笔上限 <strong>50 件</strong>；扣款秒发卡密、重复请求号幂等防重、确定性发货失败自动全额退回余额。
+                </p>
               </section>
 
               {/* 通用接入规范 */}

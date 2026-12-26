@@ -37,7 +37,8 @@ function isMaintenanceBypassPath(pathname: string) {
     pathname === "/register" ||
     pathname.startsWith("/admin") ||
     pathname.startsWith("/auth/") ||
-    pathname.startsWith("/api/")
+    pathname.startsWith("/api/") ||
+    pathname.startsWith("/shared/")
   );
 }
 
@@ -168,7 +169,9 @@ export async function middleware(request: NextRequest) {
   const isAdminApi = isAdminApiPath(normalizedPathname);
   const isAdminPage = isAdminPagePath(normalizedPathname);
 
-  if (normalizedPathname.startsWith("/api/") && !isAdminApi) return NextResponse.next();
+  if ((normalizedPathname.startsWith("/api/") && !isAdminApi) || normalizedPathname.startsWith("/shared/")) {
+    return NextResponse.next();
+  }
 
   // Permanent 301 redirect for legacy upstream-prefixed product URLs (e.g. /products/bitrefill-*
   // or /products/temp-phone-5sim-service) to clean white-label public slugs.
