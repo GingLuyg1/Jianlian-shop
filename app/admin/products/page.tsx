@@ -102,7 +102,6 @@ export default function AdminProductsPage() {
     handleProductSubmit,
     handleCategorySubmit,
     handleProductStatus,
-    handleSupplierStockSync,
     handleToggleCategory,
     resetProductFilters,
     copyText,
@@ -210,7 +209,6 @@ export default function AdminProductsPage() {
                   onCopyText={copyText}
                   onStatusChange={handleProductStatus}
                   onSupplierBinding={setBindingProduct}
-                  onSupplierStockSync={handleSupplierStockSync}
                   hasFilters={hasProductFilters}
                 />
               )}
@@ -246,7 +244,7 @@ export default function AdminProductsPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={productPage >= totalProductPages || products.length < productPageSize}
+                    disabled={productPage >= totalProductPages}
                     onClick={() => setProductPage(Math.min(totalProductPages, productPage + 1))}
                   >
                     下一页

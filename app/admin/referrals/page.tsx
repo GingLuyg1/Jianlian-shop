@@ -120,6 +120,9 @@ export default function AdminReferralsPage() {
 
   const handleMatureDue = async () => {
     if (maturing) return;
+    if (!window.confirm("确定立即执行到期成熟任务吗？系统将批量解冻到期返佣（最多 200 条）。")) {
+      return;
+    }
     setMaturing(true);
     try {
       const res = await fetch("/api/admin/referrals/mature", {
@@ -152,6 +155,12 @@ export default function AdminReferralsPage() {
     targetFlag: "clean" | "manual_blocked"
   ) => {
     if (busyId) return;
+    if (
+      targetFlag === "manual_blocked" &&
+      !window.confirm("确定封禁该推广关系并取消其所有未提现佣金吗？此操作不可自动撤销。")
+    ) {
+      return;
+    }
     setBusyId(referralId);
     try {
       const res = await fetch(`/api/admin/referrals/${referralId}/risk`, {
@@ -190,6 +199,15 @@ export default function AdminReferralsPage() {
     action: "deduct_promotion_balance" | "resolved" | "waived"
   ) => {
     if (busyId) return;
+    const actionLabel =
+      action === "deduct_promotion_balance"
+        ? "从可用返佣余额抵扣追回"
+        : action === "waived"
+          ? "豁免本次返佣追回（直接核销归零）"
+          : "标记为线下/人工已核销";
+    if (!window.confirm(`确定对返佣记录执行「${actionLabel}」吗？`)) {
+      return;
+    }
     setBusyId(commissionId);
     try {
       const res = await fetch(
@@ -410,7 +428,7 @@ export default function AdminReferralsPage() {
                       </td>
                       <td className="px-3 py-2.5 text-slate-500">
                         {row.availableAt
-                          ? new Date(row.availableAt).toLocaleString("zh-CN")
+                          ? new Date(row.availableAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false })
                           : "-"}
                       </td>
                     </tr>

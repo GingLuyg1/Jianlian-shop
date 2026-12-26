@@ -234,12 +234,30 @@ export default function DataConsistencyClient() {
                     <td className="px-3 py-2"><span className={`inline-flex rounded-full border px-2 py-0.5 text-xs ${severityClass[item.severity]}`}>{item.severity}</span></td>
                     <td className="truncate px-3 py-2 font-medium text-slate-900" title={item.title}>{item.title}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-center text-slate-600">{businessTypeLabel(item.entity_type)}</td>
-                    <td className="truncate px-3 py-2 font-mono text-xs text-slate-500" title={item.entity_id ?? "—"}>{item.entity_id ?? "—"}</td>
+                    <td className="truncate px-3 py-2 font-mono text-xs text-slate-500" title={item.entity_id ?? "—"}>
+                      {item.entity_id ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard
+                              ?.writeText(item.entity_id || "")
+                              .then(() => toast.success("已复制业务编号"))
+                              .catch(() => toast.error("复制失败，请手动复制"));
+                          }}
+                          className="truncate underline-offset-2 hover:text-slate-900 hover:underline"
+                          title="点击复制业务编号"
+                        >
+                          {item.entity_id}
+                        </button>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td className="px-3 py-2 text-center tabular-nums">{item.occurrences}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-500">{formatDate(item.first_seen_at)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-500">{formatDate(item.last_seen_at)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-slate-600">{statusText[item.status]}</td>
-                    <td className="px-3 py-2 text-right"><button type="button" onClick={() => setSelected(item)} className="text-sm font-medium text-blue-600 hover:text-blue-700">查看</button></td>
+                    <td className="px-3 py-2 text-right"><button type="button" onClick={() => { setSelected(item); setNote(""); }} className="text-sm font-medium text-blue-600 hover:text-blue-700">查看</button></td>
                   </tr>
                 ))
               ) : (

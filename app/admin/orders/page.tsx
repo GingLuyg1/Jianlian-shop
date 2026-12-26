@@ -190,7 +190,11 @@ export default function AdminOrdersPage() {
       const payload = await response.json().catch(() => null);
       if (seq !== ordersReqSeqRef.current || controller.signal.aborted) return;
       if (!response.ok) throw new Error(payload?.error || "订单列表读取失败");
-      setOrders(payload.orders ?? []);
+      const nextOrders: OrderRecord[] = payload.orders ?? [];
+      setOrders(nextOrders);
+      setSelectedOrder((current) =>
+        current ? (nextOrders.find((item) => item.id === current.id) ?? current) : null
+      );
       setCount(Number(payload.count ?? 0));
     } catch (err) {
       if (controller.signal.aborted || seq !== ordersReqSeqRef.current) return;

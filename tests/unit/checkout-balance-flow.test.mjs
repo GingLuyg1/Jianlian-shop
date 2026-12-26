@@ -179,6 +179,10 @@ test("a retained order restores its contact email without changing request ident
     orderNo: "ORDER-RETAINED-1",
     customerEmail: null,
     skuId: null,
+    quantity: null,
+    couponCode: null,
+    appliedCoupon: null,
+    addonIds: [],
   });
 
   const customerEmail = getRetainedOrderCustomerEmail({

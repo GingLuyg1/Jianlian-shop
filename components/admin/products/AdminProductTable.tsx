@@ -232,7 +232,6 @@ export function ProductTable({
   onCopyText,
   onStatusChange,
   onSupplierBinding,
-  onSupplierStockSync,
   hasFilters,
 }: {
   categoryMap: Map<string, AdminCategory>;
@@ -244,7 +243,6 @@ export function ProductTable({
   onCopyText: (value: string, successText: string) => void | Promise<void>;
   onStatusChange: (id: string, status: ProductStatus) => void;
   onSupplierBinding: (product: AdminProduct) => void;
-  onSupplierStockSync: (product: AdminProduct) => void;
   hasFilters: boolean;
 }) {
   return (
@@ -310,7 +308,6 @@ export function ProductTable({
                       >
                         {product.name}
                       </div>
-                      {(product.operational_summary?.sku_total ?? 0) >= 2 ? <Badge variant="outline" className="mt-1 h-5 border-blue-200 bg-blue-50 px-1.5 text-[10px] text-blue-700">多商品规格</Badge> : null}
                       <ProductOperationsSummary product={product} />
                     </div>
                   </div>

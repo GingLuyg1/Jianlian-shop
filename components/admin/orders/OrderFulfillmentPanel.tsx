@@ -29,7 +29,7 @@ import {
 
 function formatDate(value: string | null | undefined) {
   if (!value) return "—";
-  return new Date(value).toLocaleString("zh-CN", { hour12: false });
+  return new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
 }
 
 function statusClass(status: string) {
@@ -225,12 +225,13 @@ export default function OrderFulfillmentPanel({
       } | null;
       if (!response.ok) throw new Error(result?.error ?? "手动发货失败");
 
+      const doneSuffix = result?.orderCompleted ? "（订单已全部完成）" : "（仍有其他待交付项）";
       if (result?.emailSent && result.recipientEmail) {
-        toast.success(`手动发货成功，发货内容已发送至 ${result.recipientEmail}（订单已完成）`);
+        toast.success(`手动发货成功，发货内容已发送至 ${result.recipientEmail}${doneSuffix}`);
       } else if (result?.recipientEmail) {
-        toast.warning(`手动发货成功（订单已完成），但收货邮箱发送未完成：${result.emailReason || "请检查邮件服务"}`);
+        toast.warning(`手动发货成功${doneSuffix}，但收货邮箱发送未完成：${result.emailReason || "请检查邮件服务"}`);
       } else {
-        toast.success("手动发货成功（该订单未填写有效收货邮箱，客户可在订单中心查看）");
+        toast.success(`手动发货成功${doneSuffix}（该订单未填写有效收货邮箱，客户可在订单中心查看）`);
       }
 
       setManualItem(null);

@@ -240,6 +240,10 @@ export default function AdminOrderDetailDrawer(props: AdminOrderDetailDrawerProp
       void loadRelations();
       if (sendShipEmail && payload?.emailSent) {
         toast.success(shipping.trackingNo ? "物流单号已更新并邮件通知买家" : "物流已确认发货并邮件通知买家");
+      } else if (sendShipEmail && !payload?.emailSent) {
+        toast.warning(
+          `${shipping.trackingNo ? "物流单号已更新" : "物流已确认发货"}，但买家通知邮件发送未完成：${payload?.emailReason || "请检查邮件服务"}`
+        );
       } else {
         toast.success(shipping.trackingNo ? "物流单号已更新" : "物流已确认发货");
       }
@@ -356,22 +360,35 @@ export default function AdminOrderDetailDrawer(props: AdminOrderDetailDrawerProp
     [refundRecords]
   );
 
+  const hasAnyDelivered = useMemo(() => {
+    const deliveredDelivery = (order.order_deliveries ?? []).some(
+      (d) => String(d.delivery_status ?? "").toLowerCase() === "delivered"
+    );
+    const deliveredItem = (order.order_items ?? []).some(
+      (item) => String(item.delivery_status ?? "").toLowerCase() === "delivered"
+    );
+    return deliveredDelivery || deliveredItem;
+  }, [order.order_deliveries, order.order_items]);
+
   const refundCap = useMemo(
     () =>
-      computeOrderRefundableProductCap({
-        total_amount: order.total_amount,
-        addon_amount: order.addon_amount ?? 0,
-        refunded_amount: refundedAmount,
-      }),
-    [order.addon_amount, order.total_amount, refundedAmount]
+      computeOrderRefundableProductCap(
+        {
+          total_amount: order.total_amount,
+          addon_amount: order.addon_amount ?? 0,
+          refunded_amount: refundedAmount,
+        },
+        { hasAnyDelivered }
+      ),
+    [hasAnyDelivered, order.addon_amount, order.total_amount, refundedAmount]
   );
   const refundableAmount = refundCap.remainingRefundable;
 
+  const canRefundToBalance = Boolean(order.user_id);
   const canDirectRefund =
     (paymentStatus === "paid" || paymentStatus === "partially_refunded") &&
     orderStatus !== "refunded" &&
-    refundableAmount > 0 &&
-    Boolean(order.user_id);
+    refundableAmount > 0;
 
   const isSnpayOrder = relations?.paymentMeta?.provider === "snpay";
 
@@ -406,8 +423,14 @@ export default function AdminOrderDetailDrawer(props: AdminOrderDetailDrawerProp
         : pm.startsWith("usdt")
           ? "usdt"
           : "other";
+    const safeMethod: "balance" | "external" | "snpay_api" =
+      defaultMethod === "balance" && !canRefundToBalance
+        ? isSnpayOrder
+          ? "snpay_api"
+          : "external"
+        : defaultMethod;
     refundRequestIdRef.current = `ADMIN-RF-${order.id}-${createSafeUuid().slice(0, 8)}`;
-    setRefundMethodChoice(defaultMethod);
+    setRefundMethodChoice(safeMethod);
     setExternalRefundChannel(detectedChannel);
     setExternalRefundRefInput(relations?.paymentMeta?.providerOrderNo ?? "");
     setRefundAmountInput(refundableAmount.toFixed(2));
@@ -615,29 +638,31 @@ export default function AdminOrderDetailDrawer(props: AdminOrderDetailDrawerProp
                 <Button
                   size="sm"
                   className="h-8 bg-sky-600 px-2.5 text-xs text-white hover:bg-sky-700"
-                  disabled={working || refundSubmitting}
+                  disabled={working || refundSubmitting || relationsLoading}
                   onClick={() => openRefundDialog("snpay_api")}
                 >
                   {refundSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1.5 h-3.5 w-3.5" />}
                   德云付原路退
                 </Button>
               ) : null}
-              <Button
-                size="sm"
-                variant="destructive"
-                className="h-8 px-2.5 text-xs"
-                disabled={working || refundSubmitting}
-                onClick={() => openRefundDialog("balance")}
-                data-testid="admin-order-direct-refund-btn"
-              >
-                {refundSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1.5 h-3.5 w-3.5" />}
-                退回平台余额
-              </Button>
+              {canRefundToBalance ? (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  className="h-8 px-2.5 text-xs"
+                  disabled={working || refundSubmitting || relationsLoading}
+                  onClick={() => openRefundDialog("balance")}
+                  data-testid="admin-order-direct-refund-btn"
+                >
+                  {refundSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1.5 h-3.5 w-3.5" />}
+                  退回平台余额
+                </Button>
+              ) : null}
               <Button
                 size="sm"
                 variant="outline"
                 className="h-8 border-rose-200 bg-rose-50/80 px-2.5 text-xs text-rose-700 hover:bg-rose-100 hover:text-rose-800"
-                disabled={working || refundSubmitting}
+                disabled={working || refundSubmitting || relationsLoading}
                 onClick={() => openRefundDialog("external")}
               >
                 <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
@@ -1044,7 +1069,7 @@ export default function AdminOrderDetailDrawer(props: AdminOrderDetailDrawerProp
 
             {paymentStatus === "paid" && orderStatus !== "refunded" && refundableAmount > 0 && !order.user_id ? (
               <p className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-800">
-                该订单为游客未绑定账号订单，暂不支持直接退回本站账户余额，请通过线下渠道核实处理。
+                该订单为游客未绑定账号订单：仅不支持退回平台余额，可使用「德云付原路退」或「补录原路退回」。
               </p>
             ) : null}
           </CardContent>
@@ -1229,8 +1254,7 @@ export default function AdminOrderDetailDrawer(props: AdminOrderDetailDrawerProp
           order={order}
           esimDeliveries={relations?.esimDeliveries}
           onReload={async () => {
-            onClose();
-            await onRefresh();
+            await Promise.all([onRefresh(), loadRelations()]);
           }}
         />
 
@@ -1300,9 +1324,22 @@ export default function AdminOrderDetailDrawer(props: AdminOrderDetailDrawerProp
 
             {activeInFlightRefunds.length > 0 ? (
               <div className="rounded-xl border border-amber-300 bg-amber-50/85 p-3 text-xs text-amber-950">
-                <div className="flex items-center gap-1.5 font-semibold text-amber-900">
-                  <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-                  <span>当前存在 {activeInFlightRefunds.length} 笔处理中 / 待核实退款记录，系统已自动防止重复发起退款</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-amber-900">
+                  <div className="flex items-center gap-1.5">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                    <span>当前存在 {activeInFlightRefunds.length} 笔处理中 / 待核实退款记录，系统已自动防止重复发起退款</span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 border-amber-300 bg-white px-2.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                    disabled={relationsLoading}
+                    onClick={() => void loadRelations()}
+                  >
+                    <RefreshCcw className={cn("mr-1 h-3 w-3", relationsLoading && "animate-spin")} />
+                    刷新状态
+                  </Button>
                 </div>
                 {activeInFlightRefunds.map((rec) => (
                   <div key={rec.id} className="mt-1.5 rounded-lg bg-white/80 px-2.5 py-2 text-amber-950">
@@ -1569,10 +1606,12 @@ export default function AdminOrderDetailDrawer(props: AdminOrderDetailDrawerProp
               ) : null}
               <button
                 type="button"
-                disabled={refundSubmitting}
-                onClick={() => setRefundMethodChoice("balance")}
+                disabled={refundSubmitting || !canRefundToBalance}
+                onClick={() => {
+                  if (canRefundToBalance) setRefundMethodChoice("balance");
+                }}
                 className={cn(
-                  "rounded-lg px-2 py-2 text-xs font-semibold transition-all",
+                  "rounded-lg px-2 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45",
                   refundMethodChoice === "balance"
                     ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-600 hover:text-slate-900"

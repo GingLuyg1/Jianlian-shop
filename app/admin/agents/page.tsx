@@ -237,6 +237,9 @@ export default function AdminAgentsPage() {
 
   // 拒绝 API 申请（保留完整历史存档记录）
   const handleReject = async (app: ApiApplication) => {
+    if (!window.confirm(`确定要拒绝商户【${app.merchantName}】的 API 接入申请吗？`)) {
+      return;
+    }
     try {
       const res = await fetch("/api/admin/agents", {
         method: "POST",
@@ -274,6 +277,9 @@ export default function AdminAgentsPage() {
 
   // 删除白名单 IP
   const handleDeleteWhitelist = async (entry: WhitelistEntry) => {
+    if (!window.confirm(`确定要从白名单中移除 IP【${entry.ip}】吗？移除后该 IP 将立即无法调用 API。`)) {
+      return;
+    }
     try {
       const res = await fetch("/api/admin/agents", {
         method: "POST",

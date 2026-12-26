@@ -213,7 +213,9 @@ export default function AdminInventoryPage() {
   }, []);
 
   useEffect(() => {
-    void loadProducts().catch(() => undefined);
+    void loadProducts().catch((err) => {
+      toast.error(err instanceof Error ? err.message : "商品列表加载失败，请刷新重试");
+    });
   }, [loadProducts]);
 
   const loadSummary = useCallback(async (signal?: AbortSignal) => {

@@ -315,8 +315,9 @@ test("amended and partially/fully refunded orders scale locked gateway fee by ef
     gatewayFeeRate: 0.01,
   });
 
-  // 6.71 + 0.50 + 0 + 0.30 = 7.51 (never 13.41 + 1.00 + 6.00 + 0.30 = 20.71)
-  assert.equal(summary.gatewayFee, 7.51);
+  // Batch 3 policy: captured fiat gateway fees are non-refundable expenses once settled.
+  // 13.41 + 1.00 + 6.00 + 0.30 = 20.71
+  assert.equal(summary.gatewayFee, 20.71);
 });
 
 test("fee-config API enforces super_admin, write guard, audit log, and valid site_settings group constraint", () => {

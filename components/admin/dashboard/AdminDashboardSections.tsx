@@ -262,27 +262,6 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     loading={heroLoading}
                     trend={[]}
                   />
-                  <Link
-                    href="/admin/users"
-                    className="col-span-2 block min-w-0 rounded-xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/70 via-white to-white p-3.5 transition-colors hover:border-emerald-300 md:col-span-1"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-emerald-800">分销 / 代理利润</span>
-                      <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-100/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                        分销预留位
-                      </span>
-                    </div>
-                    <div className="mt-1.5 text-[22px] font-bold leading-7 tracking-tight tabular-nums text-slate-900">
-                      ¥0.00
-                    </div>
-                    <div className="mt-2.5 space-y-0.5 text-[11px] leading-4 text-slate-500">
-                      <div className="flex items-center justify-between">
-                        <span>API / 分站代理订单</span>
-                        <span className="font-medium text-slate-700 tabular-nums">0 单</span>
-                      </div>
-                      <div className="truncate text-emerald-700/80">接入 VIP 代理等级与分站加价后自动统计</div>
-                    </div>
-                  </Link>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">

@@ -67,14 +67,6 @@ const STATUS_OPTIONS = [
   { value: "cancelled", label: "已取消" },
 ];
 
-const QUICK_STATUS_PILLS = [
-  { value: "all", label: "全部记录" },
-  { value: "succeeded", label: "已完成" },
-  { value: "in_flight", label: "处理中 / 待核实" },
-  { value: "failed_or_rejected", label: "已失败 / 已拒绝" },
-  { value: "cancelled", label: "已取消" },
-];
-
 function getChannelMeta(row: RefundRow) {
   if (row.channelKey && row.channelLabel) {
     return { key: row.channelKey, label: row.channelLabel };
@@ -534,7 +526,7 @@ export default function AdminRefundsPage() {
             totalPages={pagination.totalPages}
             loading={loading || Boolean(error)}
             onPrevious={() => setPage((value) => Math.max(1, value - 1))}
-            onNext={() => setPage((value) => value + 1)}
+            onNext={() => setPage((value) => Math.min(Math.max(1, pagination.totalPages), value + 1))}
           />
         </div>
 
