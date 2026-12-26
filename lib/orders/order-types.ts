@@ -129,5 +129,9 @@ export type OrderRecord = {
 export type OrderListResult = {
   orders: OrderRecord[];
   count: number;
+  scopeCounts?: {
+    mall: number;
+    otp: number;
+  };
 };
 

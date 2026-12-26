@@ -158,7 +158,7 @@ export default function ApiBatchOtpToolModal({
     if (!pollingActiveRef.current && autoContinue) return;
     if (autoContinue && myRunId !== runIdRef.current) return;
 
-    const pending = currentRows.filter((r) => r.status !== "done" && r.status !== "expired");
+    const pending = currentRows.filter((r) => r.status !== "done" && r.status !== "expired" && r.status !== "error");
     if (pending.length === 0) {
       stopPolling();
       if (currentRows.some((r) => r.status === "done")) {

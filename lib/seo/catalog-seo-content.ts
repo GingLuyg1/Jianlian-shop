@@ -43,7 +43,7 @@ export function localizeStorefrontHref(href: string, locale?: CatalogSeoLocale):
   if (rawPath === "/") {
     return query ? `/en?${query}` : "/en";
   }
-  if (rawPath.startsWith("/products/category/") || rawPath === "/products/sms-code") {
+  if (rawPath === "/products/sms-code") {
     return href;
   }
   const hasEnRoute = BILINGUAL_STOREFRONT_PREFIXES.some(

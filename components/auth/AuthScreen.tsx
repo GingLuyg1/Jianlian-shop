@@ -130,6 +130,9 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
       setInviteCode(inviteFromUrl);
       if (invitePattern.test(inviteFromUrl)) {
         safeLocalStorageSet("jianlian_invite_code", inviteFromUrl);
+        if (typeof document !== "undefined") {
+          document.cookie = `jl_invite_code=${encodeURIComponent(inviteFromUrl)}; Path=/; Max-Age=2592000; SameSite=Lax${window.location.protocol === "https:" ? "; Secure" : ""}`;
+        }
       }
       return;
     }

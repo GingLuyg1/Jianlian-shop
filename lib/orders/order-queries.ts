@@ -394,12 +394,38 @@ async function attachBep20PaymentStates(supabase: SupabaseClient, orders: OrderR
   }));
 }
 
+async function loadUserOtpOrderIdSet(supabase: SupabaseClient, userId: string): Promise<Set<string>> {
+  const otpIds = new Set<string>();
+  const pageSize = 1000;
+  let offset = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from("order_items")
+      .select("order_id,product_slug,sku_code,orders!inner(user_id)")
+      .eq("orders.user_id", userId)
+      .or(
+        "product_slug.in.(api-otp-gmail-service,temp-phone-global-sms),sku_code.ilike.fivemail:%,sku_code.ilike.fivesim:%"
+      )
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error(getOrderErrorMessage(error, "订单读取失败"));
+    if (!Array.isArray(data) || data.length === 0) break;
+    for (const row of data as Array<{ order_id?: string | null }>) {
+      if (row.order_id) otpIds.add(String(row.order_id));
+    }
+    if (data.length < pageSize) break;
+    offset += pageSize;
+  }
+  return otpIds;
+}
+
 export async function listUserOrders(
   supabase: SupabaseClient,
   userId: string,
   options: {
     page?: number;
     pageSize?: number;
+    orderScope?: "all" | "mall" | "otp";
     status?: OrderStatus | "all";
     paymentStatus?: PaymentStatus | "all";
     deliveryStatus?: string;
@@ -513,6 +539,95 @@ export async function listUserOrders(
     if (intersectedOrderIds !== null) {
       matchedProductSkuIds = Array.from(intersectedOrderIds);
     }
+  }
+
+  const orderScope = options.orderScope ?? "all";
+  if (orderScope === "mall" || orderScope === "otp") {
+    const otpOrderIdSet = await loadUserOtpOrderIdSet(supabase, userId);
+    const matchingOrderIds: string[] = [];
+    const idPageSize = 1000;
+    let idOffset = 0;
+    while (true) {
+      let idQuery = supabase.from("orders").select("id").eq("user_id", userId);
+      if (options.status && options.status !== "all") {
+        idQuery =
+          options.status === "completed"
+            ? idQuery.in("status", ["completed", "delivered"])
+            : idQuery.eq("status", options.status);
+      }
+      if (options.paymentStatus && options.paymentStatus !== "all") {
+        idQuery = idQuery.eq("payment_status", options.paymentStatus);
+      }
+      if (options.startDate) idQuery = idQuery.gte("created_at", options.startDate);
+      if (options.endDate) idQuery = idQuery.lte("created_at", options.endDate);
+      const customerEmailVal = options.customerEmail?.trim().toLowerCase();
+      if (customerEmailVal) idQuery = idQuery.eq("customer_email", customerEmailVal);
+      if (matchedSearchIds !== null) {
+        idQuery = matchedSearchIds.length
+          ? idQuery.in("id", matchedSearchIds)
+          : idQuery.eq("id", "00000000-0000-0000-0000-000000000000");
+      }
+      if (matchedDeliveryIds !== null) {
+        idQuery = matchedDeliveryIds.length
+          ? idQuery.in("id", matchedDeliveryIds)
+          : idQuery.eq("id", "00000000-0000-0000-0000-000000000000");
+      }
+      if (matchedProductSkuIds !== null) {
+        idQuery = matchedProductSkuIds.length
+          ? idQuery.in("id", matchedProductSkuIds)
+          : idQuery.eq("id", "00000000-0000-0000-0000-000000000000");
+      }
+      const { data: idRows, error: idError } = await idQuery
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(idOffset, idOffset + idPageSize - 1);
+      if (idError) throw new Error(getOrderErrorMessage(idError, "订单读取失败"));
+      if (!Array.isArray(idRows) || idRows.length === 0) break;
+      for (const row of idRows as Array<{ id?: string | null }>) {
+        if (row.id) matchingOrderIds.push(String(row.id));
+      }
+      if (idRows.length < idPageSize) break;
+      idOffset += idPageSize;
+    }
+
+    const mallIds: string[] = [];
+    const otpIds: string[] = [];
+    for (const id of matchingOrderIds) {
+      if (otpOrderIdSet.has(id)) {
+        otpIds.push(id);
+      } else {
+        mallIds.push(id);
+      }
+    }
+    const scopeCounts = { mall: mallIds.length, otp: otpIds.length };
+    const targetIds = orderScope === "otp" ? otpIds : mallIds;
+    const pageIds = targetIds.slice(from, from + pageSize);
+    if (pageIds.length === 0) {
+      return { orders: [], count: targetIds.length, scopeCounts };
+    }
+
+    const runScopedFetch = (useLegacy: boolean) =>
+      useLegacy
+        ? supabase.from("orders").select(userOrderSelectLegacy).eq("user_id", userId).in("id", pageIds)
+        : supabase.from("orders").select(userOrderSelect).eq("user_id", userId).in("id", pageIds);
+
+    let scoped: { data: unknown[] | null; error: { code?: string | null; message?: string | null } | null } =
+      await runScopedFetch(false);
+    if (scoped.error && isValueAddedServiceSchemaMissing(scoped.error)) {
+      scoped = await runScopedFetch(true);
+    }
+    if (scoped.error) throw new Error(getOrderErrorMessage(scoped.error, "订单读取失败"));
+
+    const orderPosition = new Map(pageIds.map((id, idx) => [id, idx]));
+    const scopedOrders = ((scoped.data ?? []) as unknown as Array<Record<string, unknown>>)
+      .map(normalizeOrder)
+      .sort((a, b) => (orderPosition.get(a.id) ?? 0) - (orderPosition.get(b.id) ?? 0))
+      .map(sanitizeOrderForUser);
+    return {
+      orders: await attachBep20PaymentStates(supabase, scopedOrders),
+      count: targetIds.length,
+      scopeCounts,
+    };
   }
 
   const runUserList = (useLegacy: boolean) => {

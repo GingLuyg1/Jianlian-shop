@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getSafeInternalRedirect } from "@/lib/auth/redirect";
-import { getAuthSiteOrigin } from "@/lib/auth/site-origin";
+import { getAuthSiteOrigin, getRequestSiteOrigin } from "@/lib/auth/site-origin";
 import { mergeSameEmailGuestsForVerifiedAccount } from "@/lib/orders/claim-guest-orders";
 import { recordUserNetworkAndEvaluateReferralSafe } from "@/lib/promotion/referral-commission-service";
 import { getClientIp } from "@/lib/security/rate-limit";
@@ -23,7 +23,7 @@ function loginError(siteOrigin: string, reason: "config" | "invalid_link" | "res
 
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
-  const siteOrigin = getAuthSiteOrigin(requestUrl.origin);
+  const siteOrigin = getAuthSiteOrigin(getRequestSiteOrigin(request));
   const code = requestUrl.searchParams.get("code");
   const next = getSafeInternalRedirect(
     requestUrl.searchParams.get("next") ??

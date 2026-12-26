@@ -283,9 +283,14 @@ export async function GET(request: Request) {
     const productSearch = url.searchParams.get("productSearch") ?? "";
     const skuSearch = url.searchParams.get("skuSearch") ?? "";
 
+    const rawScope = (url.searchParams.get("scope") ?? "all").trim().toLowerCase();
+    const orderScope: "all" | "mall" | "otp" =
+      rawScope === "mall" || rawScope === "otp" ? rawScope : "all";
+
     const result = await listUserOrders(supabase, user.id, {
       page,
       pageSize,
+      orderScope,
       status: status as never,
       paymentStatus: paymentStatus as never,
       search,

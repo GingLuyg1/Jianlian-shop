@@ -91,6 +91,7 @@ const MEMBER_ORDER_CACHE_MAX_ENTRIES = 40;
 type MemberOrderCacheEntry = {
   orders: OrderRecord[];
   count: number;
+  scopeCounts?: { mall: number; otp: number };
   savedAt: number;
 };
 
@@ -145,6 +146,7 @@ function formatDate(value: string | null | undefined) {
   return dt.toLocaleString("zh-CN", { hour12: false });
 }
 
+type OrderScopeKey = "mall" | "otp";
 type OrderFilterKey = "all" | "completed" | "pending_payment" | "processing" | "closed";
 
 function getOrderFilterBucket(order: OrderRecord): Exclude<OrderFilterKey, "all"> {
@@ -243,6 +245,8 @@ function MyOrdersContent() {
 
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [storedCount, setCount] = useState(0);
+  const [scopeCounts, setScopeCounts] = useState<{ mall: number; otp: number }>({ mall: 0, otp: 0 });
+  const [orderScope, setOrderScope] = useState<OrderScopeKey>("mall");
   const [loadedEpoch, setLoadedEpoch] = useState(identity.epoch);
   const [page, setPage] = useState(1);
   const [draftSearch, setDraftSearch] = useState("");
@@ -380,7 +384,7 @@ function MyOrdersContent() {
     await runTokenLookup(tokenOrderNoInput, tokenInput, isSignedInMember);
   }
 
-  const listRequest = useRef<{ page: number; search: string; epoch: number; controller: AbortController; promise?: Promise<void> } | null>(null);
+  const listRequest = useRef<{ page: number; scope: OrderScopeKey; search: string; epoch: number; controller: AbortController; promise?: Promise<void> } | null>(null);
   const ownerMatches = loadedEpoch === identity.epoch;
   const count = ownerMatches ? storedCount : 0;
   const loading = isSignedInMember ? (requestLoading || !ownerMatches) : !authReady;
@@ -425,6 +429,8 @@ function MyOrdersContent() {
     setDraftSearch("");
     appliedSearchRef.current = "";
     setAppliedSearch("");
+    setOrderScope("mall");
+    setScopeCounts({ mall: 0, otp: 0 });
     setPage(1);
   }, [identity.epoch]);
 
@@ -455,7 +461,7 @@ function MyOrdersContent() {
       return Promise.resolve();
     }
     const normalizedSearch = appliedSearch.trim();
-    const cacheKey = `${identity.epoch}::${page}::${normalizedSearch.toLowerCase()}`;
+    const cacheKey = `${identity.epoch}::${orderScope}::${page}::${normalizedSearch.toLowerCase()}`;
     if (force) {
       orderPageCacheRef.current.clear();
     } else {
@@ -468,6 +474,7 @@ function MyOrdersContent() {
         listRequest.current = null;
         setOrders(cached.orders);
         setCount(cached.count);
+        if (cached.scopeCounts) setScopeCounts(cached.scopeCounts);
         setLoadedEpoch(identity.epoch);
         setError("");
         setLoading(false);
@@ -479,6 +486,7 @@ function MyOrdersContent() {
     if (
       !force &&
       prior?.page === page &&
+      prior.scope === orderScope &&
       prior.search === normalizedSearch &&
       prior.epoch === identity.epoch &&
       !prior.controller.signal.aborted
@@ -488,6 +496,7 @@ function MyOrdersContent() {
     prior?.controller.abort();
     const request = {
       page,
+      scope: orderScope,
       search: normalizedSearch,
       epoch: identity.epoch,
       controller: new AbortController(),
@@ -504,6 +513,7 @@ function MyOrdersContent() {
       const params = new URLSearchParams({
         page: String(page),
         pageSize: String(PAGE_SIZE),
+        scope: orderScope,
       });
       if (normalizedSearch) {
         params.set("search", normalizedSearch);
@@ -512,6 +522,7 @@ function MyOrdersContent() {
       const result = (await response.json().catch(() => null)) as {
         orders?: OrderRecord[];
         count?: number;
+        scopeCounts?: { mall: number; otp: number };
         error?: string;
       } | null;
       if (!isCurrent()) return;
@@ -519,6 +530,7 @@ function MyOrdersContent() {
       if (response.status === 401) {
         setOrders([]);
         setCount(0);
+        setScopeCounts({ mall: 0, otp: 0 });
         setLoadedEpoch(epoch);
         return;
       }
@@ -529,10 +541,12 @@ function MyOrdersContent() {
 
       const nextOrders = result?.orders ?? [];
       const nextCount = Number(result?.count ?? 0);
+      const nextScopeCounts = result?.scopeCounts;
       orderPageCacheRef.current.delete(cacheKey);
       orderPageCacheRef.current.set(cacheKey, {
         orders: nextOrders,
         count: nextCount,
+        scopeCounts: nextScopeCounts,
         savedAt: Date.now(),
       });
       while (orderPageCacheRef.current.size > MEMBER_ORDER_CACHE_MAX_ENTRIES) {
@@ -541,6 +555,7 @@ function MyOrdersContent() {
 
       setOrders(nextOrders);
       setCount(nextCount);
+      if (nextScopeCounts) setScopeCounts(nextScopeCounts);
       setLoadedEpoch(epoch);
       accountRecordPreload.rememberOrderProductNames(nextOrders);
     } catch (loadError) {
@@ -551,7 +566,7 @@ function MyOrdersContent() {
     }
     })();
     return request.promise;
-  }, [page, appliedSearch, isSignedInMember, identity.epoch]);
+  }, [page, orderScope, appliedSearch, isSignedInMember, identity.epoch]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -1582,51 +1597,99 @@ function MyOrdersContent() {
             "flex min-h-[360px] min-w-0 flex-1 flex-col overflow-hidden rounded-[26px]"
           )}
         >
-          {/* 控制台顶部：状态快速筛选胶囊 + 实时订单搜索框 */}
+          {/* 控制台顶部：一级订单大类（商城订单 / 接码订单）+ 二级状态筛选 + 实时订单搜索框 */}
           <div className="flex shrink-0 flex-col gap-3 border-b border-[#EAD8C8]/80 bg-white/45 px-4 py-3.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-            <div
-              role="tablist"
-              aria-label="订单状态筛选"
-              className={cn(styles.filterBar, "flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:pb-0")}
-            >
-              {(
-                [
-                  { key: "all", label: "全部订单" },
-                  { key: "completed", label: "已完成" },
-                  { key: "pending_payment", label: "待支付" },
-                  { key: "processing", label: "处理中" },
-                  { key: "closed", label: "已关闭/退款" },
-                ] as Array<{ key: OrderFilterKey; label: string }>
-              ).map((tab) => {
-                const active = statusFilter === tab.key;
-                const badgeCount = filterCounts[tab.key];
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-testid={`orders-status-filter-${tab.key}`}
-                    onClick={() => setStatusFilter(tab.key)}
-                    className={cn(
-                      "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors",
-                      active
-                        ? "border-[#1C1917] bg-[#1C1917] text-[#FFF9F2] shadow-[0_6px_14px_-8px_rgba(24,18,14,0.68)]"
-                        : "border-[#E6D5C4] bg-white/85 text-[#5C4B3E] hover:border-[#D96325]/50 hover:bg-white hover:text-[#1C1917]"
-                    )}
-                  >
-                    <span>{tab.label}</span>
-                    <span
+            <div className={cn(styles.filterBar, "flex items-center gap-2 overflow-x-auto pb-0.5 lg:pb-0")}>
+              <div
+                role="tablist"
+                aria-label="订单类型切换"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F3CAA6] bg-[#FFF4EA] p-0.5"
+              >
+                {(
+                  [
+                    { key: "mall", label: "商城订单", count: scopeCounts.mall },
+                    { key: "otp", label: "接码订单", count: scopeCounts.otp },
+                  ] as Array<{ key: OrderScopeKey; label: string; count: number }>
+                ).map((scopeTab) => {
+                  const active = orderScope === scopeTab.key;
+                  return (
+                    <button
+                      key={scopeTab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`orders-scope-${scopeTab.key}`}
+                      onClick={() => {
+                        if (orderScope !== scopeTab.key) {
+                          setOrderScope(scopeTab.key);
+                          setStatusFilter("all");
+                          setPage(1);
+                        } else if (statusFilter !== "all") {
+                          setStatusFilter("all");
+                        }
+                      }}
                       className={cn(
-                        "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] tabular-nums",
-                        active ? "bg-white/18 text-[#FFF9F2]" : "bg-[#F5ECE2] text-[#7A685B]"
+                        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-all",
+                        active
+                          ? "border-[#D96325] bg-gradient-to-r from-[#EA580C] to-[#D96325] text-white shadow-[0_6px_14px_-8px_rgba(217,99,37,0.75)]"
+                          : "border-[#F2C39E] bg-[#FFF5EC] text-[#9A4B24] hover:bg-[#FFEAD8]"
                       )}
                     >
-                      {badgeCount}
-                    </span>
-                  </button>
-                );
-              })}
+                      <span>{scopeTab.label}</span>
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] tabular-nums",
+                          active ? "bg-white/22 text-white" : "bg-[#FCE2C9] text-[#9A4B24]"
+                        )}
+                      >
+                        {scopeTab.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="h-4 w-px shrink-0 bg-[#E5D3C2]" aria-hidden="true" />
+
+              <div role="tablist" aria-label="订单状态筛选" className="flex shrink-0 items-center gap-1.5">
+                {(
+                  [
+                    { key: "completed", label: "已完成" },
+                    { key: "pending_payment", label: "待支付" },
+                    { key: "processing", label: "处理中" },
+                    { key: "closed", label: "已关闭/退款" },
+                  ] as Array<{ key: OrderFilterKey; label: string }>
+                ).map((tab) => {
+                  const active = statusFilter === tab.key;
+                  const badgeCount = filterCounts[tab.key];
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`orders-status-filter-${tab.key}`}
+                      onClick={() => setStatusFilter((curr) => (curr === tab.key ? "all" : tab.key))}
+                      className={cn(
+                        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors",
+                        active
+                          ? "border-[#1C1917] bg-[#1C1917] text-[#FFF9F2] shadow-[0_6px_14px_-8px_rgba(24,18,14,0.68)]"
+                          : "border-[#E6D5C4] bg-white/85 text-[#5C4B3E] hover:border-[#CBB6A2] hover:bg-white hover:text-[#1C1917]"
+                      )}
+                    >
+                      <span>{tab.label}</span>
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] tabular-nums",
+                          active ? "bg-white/18 text-[#FFF9F2]" : "bg-[#F5ECE2] text-[#7A685B]"
+                        )}
+                      >
+                        {badgeCount}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="relative w-full lg:w-72 xl:w-80">
@@ -1699,10 +1762,12 @@ function MyOrdersContent() {
                   </h2>
                   <p className="mt-1.5 text-xs leading-6 text-[#7A685B] sm:text-sm">
                     {appliedSearch
-                      ? `没有找到包含「${appliedSearch}」的订单，请更换关键词或清空搜索条件。`
+                      ? `没有找到包含「${appliedSearch}」的${orderScope === "otp" ? "接码订单" : "商城订单"}，请更换关键词或清空搜索条件。`
                       : statusFilter !== "all"
-                        ? "当前页没有符合该状态的订单，可切回「全部订单」查看完整记录。"
-                        : "当前账号暂无订单记录，也可点击「邮箱订单查询」检索游客下单记录。"}
+                        ? `当前页没有符合该状态的${orderScope === "otp" ? "接码订单" : "商城订单"}，可重置状态筛选查看完整记录。`
+                        : orderScope === "otp"
+                          ? "当前账号暂无接码订单记录（全球接码 / API 接码订单会独立归档在这里）。"
+                          : "当前账号暂无商城订单记录，也可点击「邮箱订单查询」检索游客下单记录。"}
                   </p>
                   <div className="mt-5 flex flex-wrap justify-center gap-2">
                     {appliedSearch ? (
@@ -1724,7 +1789,7 @@ function MyOrdersContent() {
                         className="h-9 rounded-full border-[#E6D3C1] bg-white px-4 text-xs font-semibold"
                         onClick={() => setStatusFilter("all")}
                       >
-                        查看全部订单
+                        查看全部{orderScope === "otp" ? "接码订单" : "商城订单"}
                       </Button>
                     ) : (
                       <Button
@@ -1912,7 +1977,7 @@ function MyOrdersContent() {
           {isSignedInMember ? (
             <footer className="flex min-h-[50px] shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#EAD8C8]/80 bg-white/45 px-5 py-2.5 text-xs text-[#7A685B] sm:px-6">
               <span className="font-medium">
-                {`共 ${count} 条订单${statusFilter !== "all" ? ` · 当前筛选显示 ${filteredRows.length} 条` : ""}`}
+                {`共 ${count} 条${orderScope === "otp" ? "接码订单" : "商城订单"}${statusFilter !== "all" ? ` · 当前筛选显示 ${filteredRows.length} 条` : ""}`}
               </span>
               <div className="flex items-center gap-1.5">
                   <Button
