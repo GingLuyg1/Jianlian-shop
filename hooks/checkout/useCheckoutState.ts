@@ -75,7 +75,6 @@ import {
   mapCheckoutProduct,
   ORDER_ENABLED_PAYMENT_METHODS,
   REQUIRED_AGREEMENT_TYPES,
-  SKU_OPTIONS_BY_PRODUCT_ID,
   type AppliedCoupon,
   type BalanceLoadStatus,
   type LegalDocument,
@@ -759,7 +758,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const skuOptions = product
     ? mergeCheckoutSkuOptions(
         databaseSkuOptions,
-        SKU_OPTIONS_BY_PRODUCT_ID[product.id] ?? [],
+        [],
         { productHasSkus: productRow?.has_skus === true },
       )
     : [];

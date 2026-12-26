@@ -73,14 +73,12 @@ test("Fiat payment pages embed the anti-dispute safety notice modal for both ord
   const modal = read("components/payment/FiatPaymentSafetyNoticeModal.tsx");
   const orderPay = read("components/payment/OrderPaymentPage.tsx");
   const qrWidgets = read("components/payment/PaymentQrWidgets.tsx");
-  const preview = read("app/preview/page.tsx");
 
   assert.match(modal, /对订单有疑问/);
   assert.match(modal, /openPublicSupport/);
   assert.match(modal, /data-testid="fiat-payment-safety-confirm"/);
   assert.match(orderPay, /<FiatPaymentSafetyNoticeModal/);
   assert.match(qrWidgets, /<FiatPaymentSafetyNoticeModal/);
-  assert.match(preview, /<FiatPaymentSafetyNoticeModal/);
 });
 
 test("Storefront background restores 5 sculpted ceramic relief pieces without rectangular paint clipping", () => {
@@ -112,22 +110,17 @@ test("Standalone WeChat/Alipay payment preview route and dynamic real-content fl
   );
 
   const layout = read("components/layout/PublicLayout.tsx");
-  const demoRoute = read("app/payment/demo/page.tsx");
-  const demoPage = read("components/payment/DemoFiatPaymentPage.tsx");
   const showcaseConfig = read("lib/home-showcase-projects.ts");
   const flagship = read("components/home/FlagshipHomeExperience.tsx");
   const flagshipCss = read("components/home/FlagshipHomeExperience.module.css");
 
-  assert.match(layout, /href="\/payment\/demo\?channel=wechat"/);
-  assert.match(layout, /href="\/payment\/demo\?channel=alipay"/);
+  assert.doesNotMatch(layout, /href="\/payment\/demo\?channel=wechat"/);
+  assert.doesNotMatch(layout, /href="\/payment\/demo\?channel=alipay"/);
+  assert.doesNotMatch(layout, /href="\/preview"/);
   assert.match(layout, /\{!immersiveHome \? \(/);
-  assert.match(demoRoute, /process\.env\.NODE_ENV === "production"/);
-  assert.match(demoRoute, /notFound\(\)/);
-  assert.match(demoPage, /data-testid="standalone-fiat-payment-page"/);
-  assert.match(demoPage, /data-testid="standalone-simulate-paid"/);
-  assert.match(demoPage, /data-testid="standalone-demo-delivered-view"/);
-  assert.match(demoPage, /<LocalPaymentQr/);
-  assert.match(demoPage, /<FiatPaymentSafetyNoticeModal/);
+  assert.equal(fs.existsSync(path.join(process.cwd(), "app/payment/demo/page.tsx")), false);
+  assert.equal(fs.existsSync(path.join(process.cwd(), "components/payment/DemoFiatPaymentPage.tsx")), false);
+  assert.equal(fs.existsSync(path.join(process.cwd(), "app/preview/page.tsx")), false);
 
   assert.doesNotMatch(flagship, /HOME_HERO_FEATURE_IMAGE/);
   assert.match(flagship, /data-testid="flagship-ticker"/);

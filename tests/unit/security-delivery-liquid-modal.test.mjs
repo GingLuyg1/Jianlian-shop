@@ -78,9 +78,7 @@ test("P1: coupon rollback RPC name, Bitrefill 429 retry throttle, preview prod b
   assert.match(costSync, /sleepMs\((?:220|pacingMs)\)/);
   assert.match(costSync, /429\|rate\|too many/i);
 
-  const previewLayout = read("app/preview/layout.tsx");
-  assert.match(previewLayout, /NODE_ENV === "production"/);
-  assert.match(previewLayout, /notFound\(\)/);
+  assert.equal(fs.existsSync(path.join(process.cwd(), "app/preview/layout.tsx")), false);
 
   const deliveryEmail = read("lib/email/order-delivery-email.ts");
   assert.match(deliveryEmail, /issueOrderQueryShortLink/);

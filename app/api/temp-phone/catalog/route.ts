@@ -123,6 +123,7 @@ export async function GET(request: Request) {
             sellPriceCny: pricing.sellPriceCny,
           };
         })
+        .filter((o) => (!inStockOnly ? true : o.stock > 0))
     );
 
     return NextResponse.json(

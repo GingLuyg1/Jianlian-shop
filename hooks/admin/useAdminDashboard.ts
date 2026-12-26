@@ -244,6 +244,7 @@ export function useAdminDashboard() {
             grossProfit: number;
             grossMargin: string;
             gatewayFee: number;
+            referralCommission?: number;
             netProfit: number;
             unconfiguredCostItemCount: number;
             productCostRows: FinanceProductCostRow[];
@@ -271,6 +272,7 @@ export function useAdminDashboard() {
             gatewayEligibleAmount: 0,
             balancePaidAmount: safeNumber(m.balancePaidAmount),
             gatewayFee: safeNumber(m.gatewayFee),
+            referralCommission: safeNumber(m.referralCommission),
             netProfit: safeNumber(m.netProfit),
             unconfiguredCostItemCount: safeNumber(m.unconfiguredCostItemCount),
             apiOrdersGmv: 0,
@@ -914,6 +916,7 @@ export function useAdminDashboard() {
         gatewayEligibleAmount: 0,
         balancePaidAmount: 0,
         gatewayFee: 0,
+        referralCommission: 0,
         netProfit: 0,
         unconfiguredCostItemCount: 0,
         apiOrdersGmv: 0,

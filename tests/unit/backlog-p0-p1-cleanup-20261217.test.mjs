@@ -42,11 +42,8 @@ test("P0-1: sortTempPhoneCatalogOffers orders in-stock first, high rate first (>
   assert.match(routeSrc, /sortTempPhoneCatalogOffers/);
 });
 
-test("P0-2: gift-card-preview gates production with notFound() and next.config.js covers :path* noindex/no-store", () => {
-  const pageSrc = read("app/order-success/gift-card-preview/page.tsx");
-  assert.doesNotMatch(pageSrc, /"use client"/);
-  assert.match(pageSrc, /process\.env\.NODE_ENV === "production"/);
-  assert.match(pageSrc, /notFound\(\)/);
+test("P0-2: gift-card-preview route is retired and next.config.js covers :path* noindex/no-store", () => {
+  assert.equal(existsSync(path.join(ROOT, "app/order-success/gift-card-preview/page.tsx")), false);
 
   const nextCfg = read("next.config.js");
   for (const route of ["/checkout/:path*", "/payment/:path*", "/order-success/:path*", "/preview/:path*"]) {

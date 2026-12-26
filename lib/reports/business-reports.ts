@@ -322,6 +322,55 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
     if (skuStats.has(String(sku.id))) skuStats.get(String(sku.id))!.stock = numberValue(sku.stock);
   });
 
+  const orderById = new Map(orders.map((order) => [String(order.id), order]));
+  succeededRefunds.forEach((refund) => {
+    const targetOrder = orderById.get(String(refund.order_id ?? ""));
+    const items = targetOrder && Array.isArray(targetOrder.order_items) ? targetOrder.order_items : [];
+    items.forEach((item: Row) => {
+      const productId = String(item.product_id ?? "snapshot");
+      const product = productStats.get(productId) ?? {
+        productId,
+        name: textValue(item.product_name) || "未知商品",
+        quantity: 0,
+        amount: 0,
+        refunds: 0,
+      };
+      product.refunds += 1;
+      productStats.set(productId, product);
+    });
+  });
+
+  const allSalesRanking = Array.from(productStats.values()).sort((a, b) => b.quantity - a.quantity);
+  const allSkuSalesRanking = Array.from(skuStats.values()).sort((a, b) => b.quantity - a.quantity);
+
+  // Determine true first-time purchasers by checking for any paid order prior to range.start
+  const returningUserIds = new Set<string>();
+  const paidUserIdList = Array.from(paidUserIds);
+  if (paidUserIdList.length > 0) {
+    for (let i = 0; i < paidUserIdList.length; i += 200) {
+      const chunk = paidUserIdList.slice(i, i + 200);
+      let offset = 0;
+      const pageSize = 1000;
+      while (true) {
+        const priorRes = await supabase
+          .from("orders")
+          .select("user_id")
+          .in("user_id", chunk)
+          .in("payment_status", ["paid", "partially_refunded"])
+          .not("status", "in", "(cancelled,expired,failed,closed)")
+          .lt("created_at", range.start)
+          .range(offset, offset + pageSize - 1);
+        if (priorRes.error || !Array.isArray(priorRes.data) || priorRes.data.length === 0) break;
+        for (const row of priorRes.data as Array<{ user_id?: string | null }>) {
+          if (row.user_id) returningUserIds.add(String(row.user_id));
+        }
+        if (priorRes.data.length < pageSize) break;
+        offset += pageSize;
+      }
+    }
+  }
+  const firstPurchaseUsers = paidUserIdList.filter((uid) => !returningUserIds.has(uid)).length;
+
   const inventoryByStatus: Record<string, number> = {};
   inventory.forEach((item) => {
     const status = String(item.status ?? "unknown");
@@ -385,13 +434,15 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
       failedOrClosedPayments: payments.filter((payment) => FAILED_PAYMENT_STATUSES.has(String(payment.status ?? ""))).length,
     },
     products: {
-      salesRanking: Array.from(productStats.values()).sort((a, b) => b.quantity - a.quantity).slice(0, 10),
+      salesRanking: allSalesRanking.slice(0, 10),
+      allSalesRanking,
       revenueRanking: Array.from(productStats.values()).sort((a, b) => b.amount - a.amount).slice(0, 10),
-      refundRanking: Array.from(productStats.values()).sort((a, b) => b.refunds - a.refunds).slice(0, 10),
+      refundRanking: Array.from(productStats.values()).filter((p) => p.refunds > 0).sort((a, b) => b.refunds - a.refunds).slice(0, 10),
       lowStockProducts: products.filter((product) => numberValue(product.stock) > 0 && numberValue(product.stock) <= 5).slice(0, 20),
       soldOutProducts: products.filter((product) => numberValue(product.stock) <= 0 || product.status === "sold_out").slice(0, 20),
       recentProducts: products.filter((product) => inRange(product.created_at, range)).slice(0, 20),
-      skuSalesRanking: Array.from(skuStats.values()).sort((a, b) => b.quantity - a.quantity).slice(0, 10),
+      skuSalesRanking: allSkuSalesRanking.slice(0, 10),
+      allSkuSalesRanking,
       skuRevenueRanking: Array.from(skuStats.values()).sort((a, b) => b.amount - a.amount).slice(0, 10),
       skuStockRanking: skus.map((sku) => ({ skuId: String(sku.id), name: textValue(sku.sku_title ?? sku.title ?? sku.sku_code), stock: numberValue(sku.stock), status: textValue(sku.status) })).sort((a, b) => a.stock - b.stock).slice(0, 20),
     },
@@ -403,7 +454,7 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
       repeatUsers: summary.repeatUsers,
       restrictedUsers: profiles.filter((profile) => ["restricted", "suspended", "disabled"].includes(String(profile.account_status ?? "active"))).length,
       highRiskUsers: profiles.filter((profile) => ["high_risk", "blocked"].includes(String(profile.risk_status ?? "normal"))).length,
-      firstPurchaseUsers: summary.payingUsers,
+      firstPurchaseUsers,
       repeatRate: summary.payingUsers ? summary.repeatUsers / summary.payingUsers : null,
     },
     inventory: {
@@ -470,10 +521,10 @@ export function buildCsv(type: string, report: Awaited<ReturnType<typeof loadBus
     report.raw.profiles.forEach((row) => rows.push([row.id, row.email, row.role, csvAmount(row.balance, "CNY"), "CNY", row.account_status ?? "active", row.risk_status ?? "normal", csvDate(row.created_at)]));
   } else if (type === "product-sales") {
     rows.push(["商品ID", "商品名称", "销量", "销售额"]);
-    report.products.salesRanking.forEach((row) => rows.push([row.productId, row.name, row.quantity, row.amount.toFixed(2)]));
+    report.products.allSalesRanking.forEach((row) => rows.push([row.productId, row.name, row.quantity, row.amount.toFixed(2)]));
   } else if (type === "sku-sales") {
     rows.push(["SKU ID", "SKU 名称", "商品", "销量", "销售额", "库存"]);
-    report.products.skuSalesRanking.forEach((row) => rows.push([row.skuId, row.name, row.productName, row.quantity, row.amount.toFixed(2), row.stock]));
+    report.products.allSkuSalesRanking.forEach((row) => rows.push([row.skuId, row.name, row.productName, row.quantity, row.amount.toFixed(2), row.stock]));
   } else if (type === "inventory") {
     rows.push(["库存ID", "商品ID", "SKU ID", "批次", "状态", "创建时间"]);
     report.raw.inventory.forEach((row) => rows.push([row.id, row.product_id, row.sku_id, row.batch_no, row.status, csvDate(row.created_at)]));

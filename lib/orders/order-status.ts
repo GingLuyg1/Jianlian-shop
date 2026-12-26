@@ -111,8 +111,11 @@ export function getUserOrderDisplayStatus(order: {
   if (status === "cancelled") {
     return { label: "已取消", className: ORDER_STATUS_STYLES.cancelled };
   }
-  if (status === "refunded" || paymentStatus === "refunded" || paymentStatus === "partially_refunded") {
+  if (status === "refunded" || paymentStatus === "refunded") {
     return { label: "已退款", className: ORDER_STATUS_STYLES.refunded };
+  }
+  if (paymentStatus === "partially_refunded") {
+    return { label: "部分退款", className: "border-amber-200 bg-amber-50 text-amber-800" };
   }
   if (status === "refund_pending" || paymentStatus === "refund_pending") {
     return { label: "退款处理中", className: ORDER_STATUS_STYLES.refunded };

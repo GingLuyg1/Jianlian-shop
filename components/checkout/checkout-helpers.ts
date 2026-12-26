@@ -36,11 +36,6 @@ export type AppliedCoupon = {
   finalAmount: number;
 };
 
-export const PRICE_LABELS: Record<string, string> = {
-  "gift-apple-us": "¥14.84-¥742.00",
-  "gift-giffgaff-topup": "¥107.80-¥215.60",
-};
-
 export type SkuOption = {
   id: string;
   code?: string | null;
@@ -90,20 +85,6 @@ export const AGREEMENT_LABELS: Record<string, string> = {
   refund_policy: "退款政策",
   digital_delivery_policy: "数字商品交付规则",
   purchase_notice: "商品购买须知",
-};
-
-export const SKU_OPTIONS_BY_PRODUCT_ID: Record<string, SkuOption[]> = {
-  "gift-apple-us": [2, 3, 4, 5, 10, 15, 20, 25, 50, 100].map((usd) => ({
-    id: `${usd}-usd`,
-    code: `${usd}-usd`,
-    label: `${usd} USD`,
-    rmb: usd * 7 * 1.06,
-  })),
-  "gift-giffgaff-topup": [
-    { id: "10-gbp", code: "10-gbp", label: "10英镑", rmb: 14 * 7 * 1.1 },
-    { id: "15-gbp", code: "15-gbp", label: "15英镑", rmb: 21 * 7 * 1.1 },
-    { id: "20-gbp", code: "20-gbp", label: "20英镑", rmb: 28 * 7 * 1.1 },
-  ],
 };
 
 export const GPT_RECHARGE_PRODUCT_ID = "ai-gpt-cdk-tr-plus-1m";
@@ -377,7 +358,7 @@ export function getPriceLabel(product: Product, selectedSku?: SkuOption) {
     return `¥${selectedSku.rmb.toFixed(2)}`;
   }
 
-  return PRICE_LABELS[product.id] ?? `¥${product.price.toFixed(2)}`;
+  return `¥${product.price.toFixed(2)}`;
 }
 
 export function getProductListHref(product: Product) {
@@ -394,15 +375,4 @@ export function getProductListHref(product: Product) {
   }
   if (product.category === "sim-cards") return "/products/sim-cards";
   return `/products/${product.category}`;
-}
-
-export function getSmsCountryByProductId(productId: string) {
-  return productId.replace("sms-code-", "") || "us";
-}
-
-export function getAiCategoryByProductId(productId: string) {
-  if (productId.includes("claude")) return "claude";
-  if (productId.includes("gemini")) return "gemini";
-  if (productId.includes("grok")) return "grok";
-  return "chatgpt";
 }

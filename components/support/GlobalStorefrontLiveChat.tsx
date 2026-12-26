@@ -39,7 +39,6 @@ const HIDDEN_ROUTE_PREFIXES = [
   "/forgot-password",
   "/reset-password",
   "/maintenance",
-  "/preview",
 ];
 
 function isHiddenLiveChatPath(pathname: string | null): boolean {

@@ -21,6 +21,8 @@ type BatchRow = {
   status: "idle" | "waiting" | "done" | "expired" | "error";
   expiredReason?: FivemailOtpExpiredReason | null;
   code: string;
+  subject?: string;
+  confirmUrl?: string;
   message: string;
 };
 
@@ -61,6 +63,8 @@ export default function ApiBatchOtpToolModal({
   const [rows, setRows] = useState<BatchRow[]>([]);
   const [polling, setPolling] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const pollingActiveRef = useRef(false);
+  const runIdRef = useRef(0);
   const rowsRef = useRef<BatchRow[]>([]);
   rowsRef.current = rows;
 
@@ -80,44 +84,69 @@ export default function ApiBatchOtpToolModal({
 
   useEffect(() => {
     return () => {
+      pollingActiveRef.current = false;
+      runIdRef.current += 1;
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
   }, []);
 
-  async function fetchOneRow(row: BatchRow): Promise<BatchRow> {
+  async function fetchOneRow(row: BatchRow): Promise<{ row: BatchRow; rateLimited?: boolean; retryAfterMs?: number }> {
     try {
       const res = await fetch(row.proxyUrl, { cache: "no-store" });
+      if (res.status === 429) {
+        const retryHeader = Number(res.headers.get("retry-after") ?? "");
+        const retryAfterMs = Number.isFinite(retryHeader) && retryHeader > 0 ? Math.min(retryHeader * 1000, 30_000) : 8000;
+        return {
+          row: { ...row, status: "waiting", expiredReason: null, message: "请求较频繁，已自动放慢轮询速度..." },
+          rateLimited: true,
+          retryAfterMs,
+        };
+      }
       const data = (await res.json().catch(() => null)) as {
         status?: string;
         reason?: string;
         code?: string;
         message?: string;
         error?: string;
+        latestMail?: { subject?: string; confirmUrl?: string; url?: string; verifyUrl?: string } | null;
       } | null;
+      const subject = typeof data?.latestMail?.subject === "string" ? data.latestMail.subject.trim() : undefined;
+      const rawUrl = String(data?.latestMail?.confirmUrl ?? data?.latestMail?.verifyUrl ?? data?.latestMail?.url ?? "").trim();
+      const confirmUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
       if (data?.status === "done" && data.code) {
-        return { ...row, status: "done", expiredReason: null, code: String(data.code), message: "已出码" };
+        return {
+          row: { ...row, status: "done", expiredReason: null, code: String(data.code), subject, confirmUrl, message: "已出码" },
+        };
       }
       if (data?.status === "waiting") {
-        return { ...row, status: "waiting", expiredReason: null, message: data.message || "等待邮件到达..." };
+        return {
+          row: { ...row, status: "waiting", expiredReason: null, subject, confirmUrl, message: data.message || "等待邮件到达..." },
+        };
       }
       if (data?.status === "expired" || res.status === 410) {
         const expiredReason = normalizeOtpExpiredReason(data?.reason);
         const meta = getOtpExpiredReasonMeta(expiredReason);
         return {
-          ...row,
-          status: "expired",
-          expiredReason,
-          code: "",
-          message: meta.message,
+          row: {
+            ...row,
+            status: "expired",
+            expiredReason,
+            code: "",
+            message: meta.message,
+          },
         };
       }
-      return { ...row, status: "error", expiredReason: null, message: data?.message || data?.error || "获取失败" };
+      return {
+        row: { ...row, status: "error", expiredReason: null, message: data?.message || data?.error || "获取失败" },
+      };
     } catch {
-      return { ...row, status: "waiting", message: "网络波动，自动重试..." };
+      return { row: { ...row, status: "waiting", message: "网络波动，自动重试..." } };
     }
   }
 
   function stopPolling() {
+    pollingActiveRef.current = false;
+    runIdRef.current += 1;
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -125,7 +154,10 @@ export default function ApiBatchOtpToolModal({
     setPolling(false);
   }
 
-  async function runBatchRound(currentRows: BatchRow[], autoContinue: boolean) {
+  async function runBatchRound(currentRows: BatchRow[], autoContinue: boolean, myRunId = runIdRef.current) {
+    if (!pollingActiveRef.current && autoContinue) return;
+    if (autoContinue && myRunId !== runIdRef.current) return;
+
     const pending = currentRows.filter((r) => r.status !== "done" && r.status !== "expired");
     if (pending.length === 0) {
       stopPolling();
@@ -136,10 +168,25 @@ export default function ApiBatchOtpToolModal({
     }
 
     const updatedMap = new Map<number, BatchRow>();
-    for (let i = 0; i < pending.length; i += 5) {
-      const slice = pending.slice(i, i + 5);
+    let nextDelayMs = 3000;
+    let sawRateLimit = false;
+    for (let i = 0; i < pending.length; i += 3) {
+      if (autoContinue && (!pollingActiveRef.current || myRunId !== runIdRef.current)) return;
+      const slice = pending.slice(i, i + 3);
       const resList = await Promise.all(slice.map(fetchOneRow));
-      for (const r of resList) updatedMap.set(r.id, r);
+      if (autoContinue && (!pollingActiveRef.current || myRunId !== runIdRef.current)) return;
+      for (const item of resList) {
+        updatedMap.set(item.row.id, item.row);
+        if (item.rateLimited) {
+          sawRateLimit = true;
+          nextDelayMs = Math.max(nextDelayMs, item.retryAfterMs ?? 8000);
+        }
+      }
+    }
+
+    if (autoContinue && (!pollingActiveRef.current || myRunId !== runIdRef.current)) return;
+    if (sawRateLimit) {
+      toast.warning("请求较频繁，已自动放慢轮询速度");
     }
 
     const nextRows = currentRows.map((r) => updatedMap.get(r.id) ?? r);
@@ -148,10 +195,11 @@ export default function ApiBatchOtpToolModal({
     const stillPending = nextRows.some(
       (r) => r.status !== "done" && r.status !== "expired" && r.status !== "error"
     );
-    if (autoContinue && stillPending) {
+    if (autoContinue && pollingActiveRef.current && myRunId === runIdRef.current && stillPending) {
       timerRef.current = window.setTimeout(() => {
-        void runBatchRound(rowsRef.current, true);
-      }, 3000);
+        if (!pollingActiveRef.current || myRunId !== runIdRef.current) return;
+        void runBatchRound(rowsRef.current, true, myRunId);
+      }, nextDelayMs);
     } else if (!stillPending) {
       stopPolling();
     }
@@ -164,13 +212,17 @@ export default function ApiBatchOtpToolModal({
       return;
     }
     stopPolling();
+    const myRunId = runIdRef.current + 1;
+    runIdRef.current = myRunId;
+    pollingActiveRef.current = true;
     setRows(parsed);
     setPolling(true);
-    void runBatchRound(parsed, true);
+    void runBatchRound(parsed, true, myRunId);
   }
 
   async function handleRefreshSingle(target: BatchRow) {
-    const updated = await fetchOneRow(target);
+    const res = await fetchOneRow(target);
+    const updated = res.row;
     setRows((prev) => prev.map((r) => (r.id === target.id ? updated : r)));
     if (updated.status === "done") toast.success(`已提取 ${updated.email}：${updated.code}`);
   }
@@ -290,7 +342,24 @@ export default function ApiBatchOtpToolModal({
                   return (
                     <tr key={r.id} className="hover:bg-orange-50/35">
                       <td className="px-2.5 py-2 text-center font-mono text-slate-400">{i + 1}</td>
-                      <td className="truncate px-2.5 py-2 font-mono font-semibold text-slate-800">{r.email}</td>
+                      <td className="px-2.5 py-2 font-mono font-semibold text-slate-800">
+                        <div className="truncate">{r.email}</div>
+                        {r.subject ? (
+                          <div className="mt-0.5 truncate font-sans text-[10.5px] font-normal text-slate-500" title={r.subject}>
+                            主题：{r.subject}
+                          </div>
+                        ) : null}
+                        {r.confirmUrl ? (
+                          <a
+                            href={r.confirmUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-0.5 inline-block truncate font-sans text-[10.5px] font-semibold text-[#c2410c] underline underline-offset-2"
+                          >
+                            打开验证链接
+                          </a>
+                        ) : null}
+                      </td>
                       <td className="px-2.5 py-2 text-[11px] text-slate-500">
                         {r.status === "done" ? (
                           <span className="inline-flex items-center gap-1 font-bold text-emerald-700">

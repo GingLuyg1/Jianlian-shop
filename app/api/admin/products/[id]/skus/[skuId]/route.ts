@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
 import { auditCatalogAction, requireCatalogAdmin } from "../../../../catalog/_shared";
+import { revalidateProductCache } from "@/lib/cache/cache-tags";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { syncSharedSkuCodeInventory, syncSkuProductSummary } from "@/lib/products/sku-summary";
 import { inspectCatalogSkuSchema } from "@/lib/products/catalog-readiness.mjs";
@@ -47,7 +48,7 @@ export async function PATCH(
   }
   const [{ data: before }, { data: product, error: productError }] = await Promise.all([
     service.from("product_skus").select(SKU_FIELDS).eq("id", params.skuId).eq("product_id", params.id).maybeSingle(),
-    service.from("products").select("id,delivery_type,metadata").eq("id", params.id).maybeSingle(),
+    service.from("products").select("id,slug,category_id,delivery_type,metadata").eq("id", params.id).maybeSingle(),
   ]);
   if (!before) return json({ error: "SKU 不存在", requestId }, 404);
   if (productError || !product) return json({ error: "商品不存在", code: "PRODUCT_NOT_FOUND", requestId }, 404);
@@ -66,6 +67,7 @@ export async function PATCH(
   try {
     await syncSkuProductSummary(service, params.id);
     await syncSharedSkuCodeInventory(service, [params.skuId]);
+    revalidateProductCache({ id: params.id, slug: product.slug ?? null, categoryId: product.category_id ?? null });
   }
   catch { return json({ sku: data, error: "SKU 已保存，但商品汇总失败，请重试保存该 SKU", requestId }, 500); }
   return json({ sku: data, requestId });
@@ -85,12 +87,18 @@ export async function DELETE(
     if (!schemaReadiness.ready) return json({ error: "SKU schema 尚未就绪，删除已安全阻止", code: "CATALOG_SKU_SCHEMA_NOT_READY", diagnostics: schemaReadiness, requestId }, 503);
   }
   if (!service) return json({ error: "SKU 删除权限不可用", requestId }, 503);
-  const { data: before } = await service.from("product_skus").select(SKU_FIELDS).eq("id", params.skuId).eq("product_id", params.id).maybeSingle();
+  const [{ data: before }, { data: productForCache }] = await Promise.all([
+    service.from("product_skus").select(SKU_FIELDS).eq("id", params.skuId).eq("product_id", params.id).maybeSingle(),
+    service.from("products").select("slug,category_id").eq("id", params.id).maybeSingle(),
+  ]);
   if (!before) return json({ error: "SKU 不存在", requestId }, 404);
   const { error } = await service.from("product_skus").delete().eq("id", params.skuId).eq("product_id", params.id);
   if (error) return json({ error: "SKU 删除失败，可能仍被订单引用；可改为停用", requestId }, 409);
   await auditCatalogAction({ request, user: admin.user, action: "delete_product_sku", module: "products", targetType: "product_sku", targetId: params.skuId, targetLabel: String(before.sku_title ?? ""), result: "success", beforeSummary: before });
-  try { await syncSkuProductSummary(service, params.id); }
+  try {
+    await syncSkuProductSummary(service, params.id);
+    revalidateProductCache({ id: params.id, slug: productForCache?.slug ?? null, categoryId: productForCache?.category_id ?? null });
+  }
   catch { return json({ error: "SKU 已删除，但商品汇总失败，请刷新后重试保存剩余 SKU", requestId }, 500); }
   return json({ ok: true, requestId });
 }

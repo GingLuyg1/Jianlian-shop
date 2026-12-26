@@ -78,14 +78,14 @@ async function loadWorkersSummary(
     safeCount(async () => service.from('email_delivery_jobs').select('id', { count: 'exact', head: true }).in('status', ['pending', 'retrying', 'processing'])),
     safeCount(async () => service.from('email_delivery_jobs').select('id', { count: 'exact', head: true }).eq('status', 'failed')),
     safeLatestTimestamp(async () => service.from('email_delivery_jobs').select('sent_at').eq('status', 'sent').order('sent_at', { ascending: false }).limit(1), 'sent_at'),
-    safeCount(async () => service.from('supplier_fulfillment_requests').select('id', { count: 'exact', head: true }).in('status', ['pending', 'processing', 'retry_scheduled'])),
-    safeCount(async () => service.from('supplier_fulfillment_requests').select('id', { count: 'exact', head: true }).eq('status', 'failed')),
+    safeCount(async () => service.from('supplier_fulfillment_requests').select('id', { count: 'exact', head: true }).in('status', ['PENDING', 'PURCHASING', 'UNCERTAIN', 'RECONCILIATION', 'NEEDS_INPUT'])),
+    safeCount(async () => service.from('supplier_fulfillment_requests').select('id', { count: 'exact', head: true }).eq('status', 'FAILED')),
     safeLatestTimestamp(async () => service.from('supplier_fulfillment_requests').select('updated_at').order('updated_at', { ascending: false }).limit(1), 'updated_at'),
-    safeCount(async () => service.from('temp_phone_activations').select('id', { count: 'exact', head: true }).eq('status', 'waiting_sms').lt('expires_at', nowIso)),
+    safeCount(async () => service.from('temp_phone_activations').select('id', { count: 'exact', head: true }).eq('status', 'pending').lt('expires_at', nowIso)),
     safeCount(async () => service.from('referral_commissions').select('id', { count: 'exact', head: true }).eq('status', 'pending').lte('available_at', nowIso)),
-    safeCount(async () => service.from('orders').select('id', { count: 'exact', head: true }).eq('payment_status', 'unpaid').in('status', ['pending', 'waiting_payment']).lt('expires_at', nowIso)),
+    safeCount(async () => service.from('orders').select('id', { count: 'exact', head: true }).eq('payment_status', 'unpaid').eq('status', 'pending_payment').lt('payment_expires_at', nowIso)),
     safeLatestTimestamp(async () => service.from('payment_reconciliation_runs').select('created_at').order('created_at', { ascending: false }).limit(1), 'created_at'),
-    safeCount(async () => service.from('chain_payment_sessions').select('id', { count: 'exact', head: true }).in('status', ['pending', 'confirming', 'detected'])),
+    safeCount(async () => service.from('chain_payment_sessions').select('id', { count: 'exact', head: true }).in('status', ['waiting_payment', 'submitted', 'confirming', 'verified', 'completing'])),
   ]);
 
   const snpayHealthy =

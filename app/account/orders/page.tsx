@@ -602,6 +602,21 @@ function MyOrdersContent() {
     normalizePaymentStatus(order.payment_status) === "unpaid" &&
     action?.kind !== "status";
 
+  const getOrderOtpWorkspaceHref = (order: OrderRecord): string | null => {
+    const payStatus = normalizePaymentStatus(order.payment_status);
+    if (payStatus !== "paid" && payStatus !== "partially_refunded") return null;
+    const item = order.order_items?.[0];
+    const slug = String(item?.product_slug ?? "").trim().toLowerCase();
+    const skuCode = String(item?.sku_code ?? "").trim().toLowerCase();
+    if (slug === "api-otp-gmail-service" || skuCode.startsWith("fivemail:")) {
+      return `/api-otp?tab=workbench&order=${encodeURIComponent(order.order_no)}`;
+    }
+    if (slug === "temp-phone-global-sms" || skuCode.startsWith("fivesim:")) {
+      return `/temp-phone?tab=workbench&order=${encodeURIComponent(order.order_no)}`;
+    }
+    return null;
+  };
+
   const [statusFilter, setStatusFilter] = useState<OrderFilterKey>("all");
 
   const rows = useMemo(() => (ownerMatches ? orders : []), [orders, ownerMatches]);
@@ -1850,6 +1865,19 @@ function MyOrdersContent() {
                             <Link href={`/payment?order=${encodeURIComponent(order.order_no)}`}>继续支付</Link>
                           </Button>
                         ) : null}
+                        {(() => {
+                          const otpHref = getOrderOtpWorkspaceHref(order);
+                          if (!otpHref) return null;
+                          return (
+                            <Button
+                              asChild
+                              size="sm"
+                              className="h-8 rounded-full bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3 text-xs font-semibold text-white hover:brightness-105"
+                            >
+                              <Link href={otpHref}>进入接码工作台</Link>
+                            </Button>
+                          );
+                        })()}
                         {isOrderCancellableByMember(order, paymentAction) ? (
                           <Button
                             type="button"
@@ -2778,6 +2806,29 @@ function UserOrderDrawer({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            {(() => {
+              const payStatus = normalizePaymentStatus(order.payment_status);
+              if (payStatus !== "paid" && payStatus !== "partially_refunded") return null;
+              const item = order.order_items?.[0];
+              const slug = String(item?.product_slug ?? "").trim().toLowerCase();
+              const skuCode = String(item?.sku_code ?? "").trim().toLowerCase();
+              const otpHref =
+                slug === "api-otp-gmail-service" || skuCode.startsWith("fivemail:")
+                  ? `/api-otp?tab=workbench&order=${encodeURIComponent(order.order_no)}`
+                  : slug === "temp-phone-global-sms" || skuCode.startsWith("fivesim:")
+                    ? `/temp-phone?tab=workbench&order=${encodeURIComponent(order.order_no)}`
+                    : null;
+              if (!otpHref) return null;
+              return (
+                <Button
+                  asChild
+                  size="sm"
+                  className="h-8 rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-2.5 text-xs font-semibold text-white hover:brightness-105"
+                >
+                  <Link href={otpHref}>进入接码工作台</Link>
+                </Button>
+              );
+            })()}
             {canUserCancelOrder(order.status) &&
             normalizePaymentStatus(order.payment_status) === "unpaid" &&
             paymentAction?.kind !== "status" ? (

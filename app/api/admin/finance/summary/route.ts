@@ -151,11 +151,12 @@ export async function GET(request: Request) {
     async () => {
       const warnings: string[] = [];
 
-      const [ordersRes, rechargesRes, sessionsRes, feeConfig, rangeRefundsRes] = await Promise.all([
+      const [ordersRes, rechargesRes, sessionsRes, feeConfig, rangeRefundsRes, commissionsRes] = await Promise.all([
         selectAllPaginated<{
           id: string;
           total_amount: number | string | null;
           refunded_amount: number | string | null;
+          addon_amount: number | string | null;
           payment_method: string | null;
           payment_status: string | null;
           status: string | null;
@@ -164,9 +165,9 @@ export async function GET(request: Request) {
           (from, to) =>
             service
               .from("orders")
-              .select("id,total_amount,refunded_amount,payment_method,payment_status,status,created_at")
-              .in("payment_status", [...EFFECTIVE_PAID_PAYMENT_STATUSES])
-              .not("status", "in", POSTGREST_CLOSED_ORDER_STATUS_LIST)
+              .select("id,total_amount,refunded_amount,addon_amount,payment_method,payment_status,status,created_at")
+              .in("payment_status", ["paid", "partially_refunded", "refunded"])
+              .not("status", "in", "(cancelled,expired,failed,closed)")
               .gte("created_at", startIso)
               .lte("created_at", endIso)
               .order("created_at", { ascending: false })
@@ -228,6 +229,18 @@ export async function GET(request: Request) {
             }>,
           { pageSize: POSTGREST_PAGE_SIZE, maxRows: SUMMARY_MAX_ROWS }
         ),
+        selectAllPaginated<{ id: string; order_id: string | null; commission_amount: number | string | null; status: string | null }>(
+          (from, to) =>
+            service
+              .from("referral_commissions")
+              .select("id,order_id,commission_amount,status")
+              .in("status", ["pending", "available", "withdrawn"])
+              .gte("created_at", startIso)
+              .lte("created_at", endIso)
+              .order("created_at", { ascending: false })
+              .range(from, to),
+          { pageSize: POSTGREST_PAGE_SIZE, maxRows: SUMMARY_MAX_ROWS }
+        ),
       ]);
 
       const rangeRefundRows = rangeRefundsRes.error ? [] : rangeRefundsRes.rows;
@@ -236,6 +249,12 @@ export async function GET(request: Request) {
       if (ordersRes.error) warnings.push("已支付订单读取失败");
       if (rechargesRes.error) warnings.push("充值流水读取失败");
       if (sessionsRes.error) warnings.push("支付渠道会话读取失败");
+      if (commissionsRes.error) warnings.push("返佣成本读取失败");
+      const referralCommission = Number(
+        (commissionsRes.error ? [] : commissionsRes.rows)
+          .reduce((sum, row) => sum + safeNumber(row.commission_amount), 0)
+          .toFixed(2)
+      );
 
       const rawPaidOrders = ordersRes.error ? [] : ordersRes.rows;
       const paidRecharges = (rechargesRes.error ? [] : rechargesRes.rows).filter((row) =>
@@ -291,12 +310,16 @@ export async function GET(request: Request) {
       }
       const approvedRefundByOrderId = summarizeSucceededRefundsByOrder(refundRows);
 
-      const paidOrders = rawPaidOrders
-        .filter((row) => isEffectivePaidOrder(row, approvedRefundByOrderId.get(row.id)))
-        .map((row) => ({
-          ...row,
-          refunded_amount: getEffectiveOrderRefundedAmount(row, approvedRefundByOrderId.get(row.id)),
-        }));
+      const allSettledOrders = rawPaidOrders.map((row) => ({
+        ...row,
+        refunded_amount: getEffectiveOrderRefundedAmount(row, approvedRefundByOrderId.get(row.id)),
+      }));
+      const paidOrders = allSettledOrders.filter((row) => {
+        if (isEffectivePaidOrder(row, approvedRefundByOrderId.get(row.id))) return true;
+        // Preserve orders where non-refundable addon_amount leaves positive retained revenue after refund
+        const netRemaining = Math.max(0, safeNumber(row.total_amount) - safeNumber(row.refunded_amount));
+        return safeNumber(row.addon_amount) > 0 && netRemaining > 0.005;
+      });
 
       const paidOrderIds = paidOrders.map((row) => row.id);
       const orderIdChunks = chunkArray(paidOrderIds, 200);
@@ -371,7 +394,7 @@ export async function GET(request: Request) {
       ]);
 
       const orderPaymentMethodById: Record<string, string> = {};
-      for (const row of paidOrders) {
+      for (const row of allSettledOrders) {
         orderPaymentMethodById[row.id] = String(row.payment_method ?? "").trim().toLowerCase();
       }
 
@@ -499,10 +522,12 @@ export async function GET(request: Request) {
         fiatRecharge: rangeFiatRechargeAmount,
         paidRecharges,
         paidOrders,
+        allSettledOrders,
         orderItems,
         products,
         costData,
         gatewayFeeRate: feeConfig.channels.alipay.effectiveLossRate,
+        referralCommission,
       });
 
       // Normalize channel codes (e.g. wechat_pay -> wechat) and include paid account_recharges that do not create a payment_sessions row (such as USDT-BEP20 / USDT-TRC20 recharges).
@@ -539,38 +564,28 @@ export async function GET(request: Request) {
           const bType = String(row.business_type ?? "").trim().toLowerCase();
           const bId = row.business_id ? String(row.business_id) : "";
           let effectiveAmt = rawBaseAmt;
-          let orderWasAdjusted = false;
           if (bType === "order" && bId) {
             const matchedOrder = paidOrderById.get(bId);
             if (matchedOrder) {
               effectiveAmt = getEffectiveOrderNetAmount(matchedOrder);
-              if (Math.abs(effectiveAmt - rawBaseAmt) > 0.005 || safeNumber(matchedOrder.refunded_amount) > 0) {
-                orderWasAdjusted = true;
-              }
             } else if (rawOrderIdSet.has(bId)) {
               // Order exists in range but was fully refunded / cancelled
               effectiveAmt = 0;
-              orderWasAdjusted = true;
             }
           }
           sessionAmount += effectiveAmt;
           const snap = extractLockedFeeSnapshot(getSessionFeeMeta(row));
           if (snap) {
             lockedCount += 1;
-            if (effectiveAmt <= 0) {
-              // Fully refunded order contributes 0 effective loss
-            } else if (orderWasAdjusted || Math.abs(effectiveAmt - snap.fee_base_amount) > 0.005) {
-              sessionFee += Number((effectiveAmt * snap.effective_loss_rate).toFixed(2));
-            } else {
-              sessionFee += snap.locked_fee_amount;
-            }
+            // Gateway capture fee is non-refundable even if the order is later refunded (e.g. to balance).
+            sessionFee += snap.locked_fee_amount;
           } else {
             const fallbackRate = resolveUnlockedChannelEffectiveLossRate(
               ch.code,
               ch.effectiveLossRate,
               row.created_at
             );
-            sessionFee += effectiveAmt * fallbackRate;
+            sessionFee += rawBaseAmt * fallbackRate;
           }
         }
 
@@ -626,6 +641,7 @@ export async function GET(request: Request) {
           grossProfit: summary.grossProfit,
           grossMargin: summary.grossMargin,
           gatewayFee: summary.gatewayFee,
+          referralCommission: summary.referralCommission,
           netProfit: summary.netProfit,
           unconfiguredCostItemCount: summary.unconfiguredCostItemCount,
           productCostRows: summary.productCostRows,

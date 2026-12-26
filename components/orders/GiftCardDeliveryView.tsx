@@ -146,9 +146,6 @@ export function GiftCardDeliveryView({
       return `https://www.jianlian.shop/order-success?order_no=${encodeURIComponent(summary.orderNo)}#card-${cardIndex}`;
     }
     const origin = window.location.origin;
-    if (summary.isPreview) {
-      return `${origin}/order-success/gift-card-preview#card-${cardIndex}`;
-    }
     return `${origin}/order-success?order_no=${encodeURIComponent(summary.orderNo)}#card-${cardIndex}`;
   }
 

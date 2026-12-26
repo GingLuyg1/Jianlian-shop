@@ -742,50 +742,6 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           >
             全宽
           </button>
-          <Link
-            href="/payment/demo?channel=wechat"
-            prefetch={false}
-            data-testid="local-payment-wechat-preview-trigger"
-            onClick={(event) => {
-              startStorefrontPageExit(
-                event,
-                pathname,
-                "/payment/demo?channel=wechat",
-                () => router.push("/payment/demo?channel=wechat"),
-                () => router.prefetch("/payment/demo?channel=wechat")
-              );
-            }}
-            className="flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100"
-            title="打开站内独立微信付款页（非弹窗，含防投诉提示与自动跳转发货页演示）"
-          >
-            <span>微信付款页</span>
-          </Link>
-          <Link
-            href="/payment/demo?channel=alipay"
-            prefetch={false}
-            data-testid="local-payment-alipay-preview-trigger"
-            onClick={(event) => {
-              startStorefrontPageExit(
-                event,
-                pathname,
-                "/payment/demo?channel=alipay",
-                () => router.push("/payment/demo?channel=alipay"),
-                () => router.prefetch("/payment/demo?channel=alipay")
-              );
-            }}
-            className="flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100"
-            title="打开站内独立支付宝付款页（非弹窗，含防投诉提示与自动跳转发货页演示）"
-          >
-            <span>支付宝付款页</span>
-          </Link>
-          <Link
-            href="/preview"
-            className="flex items-center gap-1 rounded-xl bg-orange-500 px-2 py-1 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-orange-600"
-            title="打开全尺寸响应式模拟工作室 (支持 375/390/430手机、1366/1440笔记本、1K/2K屏幕)"
-          >
-            <Monitor className="h-3 w-3" />
-            <span>多端模拟器</span>
-          </Link>
         </div>
       ) : null}
 

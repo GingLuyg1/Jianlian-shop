@@ -113,7 +113,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
     [redirectTo]
   );
   const inviteFromUrl = useMemo(
-    () => searchParams?.get("invite") || searchParams?.get("salt") || "",
+    () => (searchParams?.get("invite") || searchParams?.get("salt") || "").trim().toUpperCase(),
     [searchParams]
   );
 
@@ -123,6 +123,29 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
   const [otpCountdown, setOtpCountdown] = useState(0);
   const [otpSending, setOtpSending] = useState(false);
   const [inviteCode, setInviteCode] = useState(inviteFromUrl);
+
+  useEffect(() => {
+    const invitePattern = /^JL[A-Z0-9]{6,12}$/i;
+    if (inviteFromUrl) {
+      setInviteCode(inviteFromUrl);
+      if (invitePattern.test(inviteFromUrl)) {
+        safeLocalStorageSet("jianlian_invite_code", inviteFromUrl);
+      }
+      return;
+    }
+    const storedInvite = (safeLocalStorageGet("jianlian_invite_code") || "").trim().toUpperCase();
+    if (invitePattern.test(storedInvite)) {
+      setInviteCode((prev) => prev || storedInvite);
+      return;
+    }
+    if (typeof document !== "undefined") {
+      const cookieMatch = document.cookie.match(/(?:^|;\s*)jl_invite_code=([^;]+)/);
+      const cookieInvite = cookieMatch ? decodeURIComponent(cookieMatch[1]).trim().toUpperCase() : "";
+      if (invitePattern.test(cookieInvite)) {
+        setInviteCode((prev) => prev || cookieInvite);
+      }
+    }
+  }, [inviteFromUrl]);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
   const [turnstileEnabled, setTurnstileEnabled] = useState(false);

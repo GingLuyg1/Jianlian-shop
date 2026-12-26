@@ -67,6 +67,7 @@ export type FinanceCostSummary = {
   gatewayEligibleAmount: number;
   balancePaidAmount: number;
   gatewayFee: number;
+  referralCommission: number;
   netProfit: number;
   unconfiguredCostItemCount: number;
   apiOrdersGmv: number;
@@ -119,10 +120,12 @@ export function computeFinanceCostSummary({
   fiatRecharge,
   paidRecharges,
   paidOrders,
+  allSettledOrders,
   orderItems,
   products,
   costData,
   gatewayFeeRate = DEFAULT_FIAT_EFFECTIVE_LOSS_RATE,
+  referralCommission = 0,
 }: {
   gmv: number;
   recharge: number;
@@ -138,6 +141,23 @@ export function computeFinanceCostSummary({
     id: string;
     total_amount?: number | string | null;
     refunded_amount?: number | string | null;
+    addon_amount?: number | string | null;
+    status?: string | null;
+    payment_status?: string | null;
+    payment_method?: string | null;
+    created_at?: string | null;
+    source?: string | null;
+    channel?: string | null;
+    order_source?: string | null;
+    app_id?: string | null;
+    cost_amount?: number | string | null;
+    supplier_cost?: number | string | null;
+  }>;
+  allSettledOrders?: Array<{
+    id: string;
+    total_amount?: number | string | null;
+    refunded_amount?: number | string | null;
+    addon_amount?: number | string | null;
     status?: string | null;
     payment_status?: string | null;
     payment_method?: string | null;
@@ -169,6 +189,7 @@ export function computeFinanceCostSummary({
   }>;
   costData?: FinanceCostDataPayload | null;
   gatewayFeeRate?: number;
+  referralCommission?: number;
 }): FinanceCostSummary {
   const productMap = new Map(products.map((p) => [p.id, p]));
 
@@ -184,6 +205,34 @@ export function computeFinanceCostSummary({
   const orderCreatedAtById = new Map(
     paidOrders.map((ord) => [ord.id, ord.created_at ?? null])
   );
+  const orderMetaById = new Map<
+    string,
+    { totalAmount: number; refundedAmount: number; netAmount: number }
+  >();
+  for (const ord of paidOrders) {
+    const totalAmount = Math.max(0, num(ord.total_amount));
+    const refundedAmount = Math.max(0, num(ord.refunded_amount));
+    const netAmount =
+      ord.payment_status || ord.status || ord.refunded_amount !== undefined
+        ? getEffectiveOrderNetAmount({
+            status: ord.status ?? "paid",
+            payment_status: ord.payment_status ?? "paid",
+            total_amount: ord.total_amount,
+            refunded_amount: ord.refunded_amount,
+          })
+        : Math.max(0, totalAmount - refundedAmount);
+    orderMetaById.set(ord.id, { totalAmount, refundedAmount, netAmount });
+  }
+  const orderItemsLineSumByOrderId = new Map<string, number>();
+  const orderIdsWithItems = new Set<string>();
+  for (const item of orderItems) {
+    if (!item.order_id) continue;
+    orderIdsWithItems.add(item.order_id);
+    orderItemsLineSumByOrderId.set(
+      item.order_id,
+      (orderItemsLineSumByOrderId.get(item.order_id) ?? 0) + Math.max(0, num(item.line_total))
+    );
+  }
 
   let totalCost = 0;
   const rowMap = new Map<
@@ -259,7 +308,19 @@ export function computeFinanceCostSummary({
       source = "product_metadata";
     }
 
-    totalCost += lineCost;
+    const orderMeta = item.order_id ? orderMetaById.get(item.order_id) : undefined;
+    const orderLineSum = item.order_id ? orderItemsLineSumByOrderId.get(item.order_id) ?? 0 : 0;
+    // Align product salesAmount with discounted net paid GMV (coupon + partial refund pro-rata)
+    const effectiveLineSales =
+      orderMeta && orderLineSum > 0 ? lineTotal * (orderMeta.netAmount / orderLineSum) : lineTotal;
+    // Scale item cost proportionally by unrefunded share so partial refunds don't overstate cost
+    const netCostRatio =
+      orderMeta && orderMeta.totalAmount > 0
+        ? Math.max(0, Math.min(1, (orderMeta.totalAmount - orderMeta.refundedAmount) / orderMeta.totalAmount))
+        : 1;
+    const effectiveLineCost = lineCost * netCostRatio;
+
+    totalCost += effectiveLineCost;
 
     const cur = rowMap.get(pid) ?? {
       id: pid,
@@ -283,8 +344,8 @@ export function computeFinanceCostSummary({
       cur.skuTitleSet.add(item.sku_title);
     }
     cur.quantity += qty;
-    cur.salesAmount += lineTotal;
-    cur.totalCost += lineCost;
+    cur.salesAmount += effectiveLineSales;
+    cur.totalCost += effectiveLineCost;
     if (known) {
       cur.knownCostQty += qty;
       if (cur.costSource === "unconfigured" || source === "supplier_actual") {
@@ -296,6 +357,7 @@ export function computeFinanceCostSummary({
 
   let apiOrdersGmv = 0;
   let apiOrdersCost = 0;
+  let apiFallbackCostWithoutItems = 0;
   let gatewayEligibleAmount = 0;
   let orderGatewayFee = 0;
   let balancePaidAmount = 0;
@@ -313,35 +375,6 @@ export function computeFinanceCostSummary({
     const method = String(ord.payment_method ?? paymentMethodMap[ord.id] ?? "").trim().toLowerCase();
     if (method === "balance") {
       balancePaidAmount += amt;
-    } else {
-      const locked = lockedOrderFeeMap[ord.id];
-      if (amt <= 0) {
-        // Fully refunded / zero-net orders contribute 0 effective gateway loss
-      } else if (locked && Number.isFinite(locked.feeAmount)) {
-        if (locked.rate !== 0 || isFiatOnlineGatewayMethod(method)) {
-          gatewayEligibleAmount += amt;
-        }
-        // Preserve the order's locked historical effective loss rate, but scale the fee base
-        // when the order was subsequently amended or partially refunded.
-        const hasBaseDrift =
-          locked.feeBaseAmount !== undefined &&
-          Number.isFinite(locked.feeBaseAmount) &&
-          Math.abs(amt - locked.feeBaseAmount) > 0.005;
-        const hasPartialRefund = num(ord.refunded_amount) > 0;
-        if (hasBaseDrift || hasPartialRefund) {
-          orderGatewayFee += Number((amt * locked.rate).toFixed(2));
-        } else {
-          orderGatewayFee += locked.feeAmount;
-        }
-      } else if (isFiatOnlineGatewayMethod(method)) {
-        gatewayEligibleAmount += amt;
-        const fallbackRate = resolveUnlockedChannelEffectiveLossRate(
-          method,
-          getFiatGatewayFeeRate(method, gatewayFeeRate, channelRates),
-          ord.created_at
-        );
-        orderGatewayFee += amt * fallbackRate;
-      }
     }
 
     const isApi =
@@ -350,12 +383,41 @@ export function computeFinanceCostSummary({
       ord.order_source === "api" ||
       Boolean(ord.app_id);
     if (isApi) {
-      const cost = num(ord.cost_amount ?? ord.supplier_cost ?? amt * 0.72);
       apiOrdersGmv += amt;
-      apiOrdersCost += cost;
+      const explicitApiCost = num(ord.cost_amount ?? ord.supplier_cost ?? 0);
+      if (explicitApiCost > 0) {
+        apiOrdersCost += explicitApiCost;
+        // Avoid double-counting items already costed in orderItems above, and never invent a fake 72% fallback cost.
+        if (!orderIdsWithItems.has(ord.id)) {
+          apiFallbackCostWithoutItems += explicitApiCost;
+        }
+      }
     }
   }
-  totalCost += apiOrdersCost;
+
+  // Gateway fees are incurred when fiat payment is captured and are NOT refunded when orders are refunded (especially to wallet balance).
+  const feeOrdersPool = Array.isArray(allSettledOrders) && allSettledOrders.length > 0 ? allSettledOrders : paidOrders;
+  for (const ord of feeOrdersPool) {
+    const grossAmt = Math.max(0, num(ord.total_amount));
+    const method = String(ord.payment_method ?? paymentMethodMap[ord.id] ?? "").trim().toLowerCase();
+    if (method === "balance" || grossAmt <= 0) continue;
+    const locked = lockedOrderFeeMap[ord.id];
+    if (locked && Number.isFinite(locked.feeAmount)) {
+      if (locked.rate !== 0 || isFiatOnlineGatewayMethod(method)) {
+        gatewayEligibleAmount += grossAmt;
+      }
+      orderGatewayFee += locked.feeAmount;
+    } else if (isFiatOnlineGatewayMethod(method)) {
+      gatewayEligibleAmount += grossAmt;
+      const fallbackRate = resolveUnlockedChannelEffectiveLossRate(
+        method,
+        getFiatGatewayFeeRate(method, gatewayFeeRate, channelRates),
+        ord.created_at
+      );
+      orderGatewayFee += grossAmt * fallbackRate;
+    }
+  }
+  totalCost += apiFallbackCostWithoutItems;
 
   const productCostRows: FinanceProductCostRow[] = Array.from(rowMap.values())
     .map((row) => {
@@ -407,7 +469,8 @@ export function computeFinanceCostSummary({
       }, 0)
     : (fiatRecharge !== undefined ? fiatRecharge : 0) * gatewayFeeRate;
   const gatewayFee = Number((orderGatewayFee + rechargeGatewayFee).toFixed(2));
-  const netProfit = grossProfit - gatewayFee;
+  const safeReferralCommission = Number(Math.max(0, num(referralCommission)).toFixed(2));
+  const netProfit = Number((grossProfit - gatewayFee - safeReferralCommission).toFixed(2));
 
   return {
     revenue,
@@ -420,6 +483,7 @@ export function computeFinanceCostSummary({
     gatewayEligibleAmount,
     balancePaidAmount,
     gatewayFee,
+    referralCommission: safeReferralCommission,
     netProfit,
     unconfiguredCostItemCount,
     apiOrdersGmv,

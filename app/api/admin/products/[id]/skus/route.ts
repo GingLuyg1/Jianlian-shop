@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
 import { auditCatalogAction, requireCatalogAdmin } from "../../../catalog/_shared";
+import { revalidateProductCache } from "@/lib/cache/cache-tags";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { syncSharedSkuCodeInventory, syncSkuProductSummary } from "@/lib/products/sku-summary";
 import { buildCatalogSkuDiagnostics, inspectCatalogSkuSchema } from "@/lib/products/catalog-readiness.mjs";
@@ -78,7 +79,7 @@ export async function POST(request: Request, props: RouteContext) {
   const deliveryType = body?.delivery_type === null || body?.delivery_type === "" || body?.delivery_type === undefined ? null : text(body.delivery_type, 40);
   if (!title || !code || price === undefined || originalPrice === undefined || stock === undefined || sortOrder === undefined || !status || !STATUSES.has(status) || (deliveryType !== null && !DELIVERY_TYPES.has(deliveryType))) return json({ error: "SKU 参数无效", requestId }, 400);
   const payload = { product_id: id, sku_title: title, sku_code: code, combination_key: code.toLowerCase(), price, original_price: originalPrice, stock, status, sort_order: sortOrder, delivery_type: deliveryType, image_url: text(body?.image_url, 2000), metadata: {} };
-  const { data: product, error: productError } = await service.from("products").select("id,delivery_type").eq("id", id).maybeSingle();
+  const { data: product, error: productError } = await service.from("products").select("id,slug,category_id,delivery_type,metadata").eq("id", id).maybeSingle();
   if (productError || !product) return json({ error: "商品不存在", code: "PRODUCT_NOT_FOUND", requestId }, 404);
   const categoryError = await readSkuCategoryError(service, id, [status]);
   if (categoryError) return json({ error: categoryError, code: "SKU_CATEGORY_NOT_PUBLISHABLE", requestId }, 409);
@@ -92,6 +93,7 @@ export async function POST(request: Request, props: RouteContext) {
   try {
     await syncSkuProductSummary(service, id);
     await syncSharedSkuCodeInventory(service, [String(data.id)]);
+    revalidateProductCache({ id, slug: product.slug ?? null, categoryId: product.category_id ?? null });
   }
   catch { return json({ sku: data, error: "SKU 已新增，但商品汇总失败，请刷新后重试保存该 SKU", requestId }, 500); }
   return json({ sku: data, requestId }, 201);

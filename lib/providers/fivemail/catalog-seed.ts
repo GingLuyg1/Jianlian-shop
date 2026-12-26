@@ -89,7 +89,7 @@ const CURATED_ITEMS: ReadonlyArray<FivemailCatalogSeedItem> = [
 
   // ===== 万能通用通道（支持不在独立列表中的平台，如 Gemini 等） =====
   { code: "g_api_mail", name: "AnyMail 通用任何邮件", category: "cloud", badge: "全平台通用", description: "不限平台（不含上方独立专属列表项目），支持接收 Gemini / Midjourney / DeepSeek 等任意网站验证码", abbr: "ALL", color: "#df7334", upstreamPriceUsd: 0.12, aliases: ["anymail", "哈基米", "哈吉米", "gemini", "双子座", "midjourney", "deepseek", "cloudflare", "supabase", "万能", "通用", "任意", "全平台", "all", "不限"], isHot: true, sortOrder: 360 },
-  { code: "g_api_custom", name: "Custom Services 定制项目", category: "cloud", badge: "定制", description: "5mail 定制接码服务通道", abbr: "CS", color: "#64748b", upstreamPriceUsd: 0.04, aliases: ["custom", "定制", "定制服务"], sortOrder: 365 },
+  { code: "g_api_custom", name: "Custom Services 定制项目", category: "cloud", badge: "定制", description: "专属定制邮箱接码服务通道", abbr: "CS", color: "#64748b", upstreamPriceUsd: 0.04, aliases: ["custom", "定制", "定制服务"], sortOrder: 365 },
 ];
 
 type RawLongTailTuple = readonly [

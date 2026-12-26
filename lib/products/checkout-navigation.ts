@@ -3,10 +3,10 @@ import type { ProductCategory } from "@/lib/types";
 const categories: ProductCategory[] = ["sim-cards", "gift-cards", "digital-accounts", "ai-membership", "sms-code", "account-recharge"];
 
 export function safeProductReturnTo(value: string | null | undefined): string | null {
-  if (!value || !/^\/products\/[a-z0-9-]+(?:[/?#]|$)/i.test(value) || /[\\\u0000-\u001f]/.test(value)) return null;
+  if (!value || !/^\/(?:en\/)?products\/[a-z0-9-]+(?:[/?#]|$)/i.test(value) || /[\\\u0000-\u001f]/.test(value)) return null;
   try {
     const url = new URL(value, "https://jianlian.shop");
-    return url.origin === "https://jianlian.shop" && /^\/products\/[a-z0-9-]+(?:\/|$)/i.test(url.pathname) ? value : null;
+    return url.origin === "https://jianlian.shop" && /^\/(?:en\/)?products\/[a-z0-9-]+(?:\/|$)/i.test(url.pathname) ? value : null;
   } catch { return null; }
 }
 
@@ -57,7 +57,8 @@ export function resolveCheckoutCategory(product: Evidence, source?: string | nul
     if (categories.includes(value as ProductCategory)) return value as ProductCategory;
   }
   const safeSource = safeProductReturnTo(source);
-  const fromRoute = safeSource?.split(/[/?#]/)[2];
+  const sourceParts = safeSource?.split(/[/?#]/) ?? [];
+  const fromRoute = sourceParts[1] === "en" ? sourceParts[3] : sourceParts[2];
   if (categories.includes(fromRoute as ProductCategory)) return fromRoute as ProductCategory;
   if (resolveRechargeProductFamily(product) !== "other") return "ai-membership";
   const slug = (product.slug ?? product.id ?? "").toLowerCase();

@@ -112,6 +112,7 @@ type FinanceSummaryMetrics = {
   grossProfit: number;
   grossMargin: string;
   gatewayFee: number;
+  referralCommission?: number;
   netProfit: number;
   unconfiguredCostItemCount: number;
   productCostRows: FinanceProductCostRow[];
@@ -130,6 +131,7 @@ const EMPTY_SUMMARY_METRICS: FinanceSummaryMetrics = {
   grossProfit: 0,
   grossMargin: "0.0%",
   gatewayFee: 0,
+  referralCommission: 0,
   netProfit: 0,
   unconfiguredCostItemCount: 0,
   productCostRows: [],
@@ -492,7 +494,7 @@ export default function AdminFinancePage() {
                 {loading ? "…" : formatMoney(metrics.netProfit)}
               </div>
               <div className="mt-0.5 text-[10px] text-emerald-700/80">
-                扣除采购成本与通道手续费
+                {`毛利 − 通道费 − 返佣 ${formatMoney(metrics.referralCommission ?? 0)}`}
               </div>
             </div>
           </div>

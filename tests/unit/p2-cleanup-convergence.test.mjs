@@ -6,12 +6,9 @@ import test from "node:test";
 const ROOT = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
-test("P2-6: /preview enforces both production block and server-side admin guard", () => {
-  const layout = read("app/preview/layout.tsx");
-  assert.match(layout, /export const dynamic = "force-dynamic"/);
-  assert.match(layout, /NODE_ENV === "production"/);
-  assert.match(layout, /getServerAdminContext\(\)/);
-  assert.match(layout, /if \(!admin\.ok\)[\s\S]*?notFound\(\)/);
+test("P2-6: retired /preview route stays removed", () => {
+  assert.equal(fs.existsSync(path.join(ROOT, "app/preview/layout.tsx")), false);
+  assert.equal(fs.existsSync(path.join(ROOT, "app/preview/page.tsx")), false);
 });
 
 test("P2-6: canonical /admin/system/data-consistency is mounted and duplicate consistency alias is removed", () => {

@@ -836,6 +836,16 @@ export default function AccountRechargeContent() {
         </button>
       ) : null}
 
+      {isUsdtCnyRecharge && dailyRate ? (
+        <div
+          data-no-currency-convert="true"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/65 px-3 py-2 text-xs text-emerald-900"
+        >
+          <span>当前结算汇率：1 USDT ≈ <strong>¥{dailyRate.settlementRate}</strong></span>
+          <span className="font-semibold text-emerald-700">链上直充 · 免手续费</span>
+        </div>
+      ) : null}
+
       {isUsdtCnyRecharge && !dailyRate ? (
         <p role="status" className="text-xs text-[#7A685B]">{rateError ?? "正在准备应付金额…"}</p>
       ) : null}
@@ -884,7 +894,7 @@ export default function AccountRechargeContent() {
         <Notice icon={FileText} title="付款说明">收款页无法显示请关代理重试；二维码超限请重新获取。</Notice>
         <Notice icon={WalletCards} title="到账与异常">支付成功请等 1 分钟刷新；未到账请带截图联系客服。</Notice>
         <Notice icon={Coins} title="余额说明">余额仅限本站消费不可提现，充值前请核对登录邮箱。</Notice>
-        <Notice icon={Clock3} title="费用说明">支付宝 3% · 微信约 4.55%（站内 1.5%+收银台 3%，开票约 8.15%）；USDT 免手续费。</Notice>
+        <Notice icon={Clock3} title="费用说明">支付宝 3% · 微信约 4.55% · USDT 免手续费，实际手续费以提交前上方试算为准。</Notice>
       </div>
     </div>
   );
@@ -892,7 +902,25 @@ export default function AccountRechargeContent() {
   const historyCardNode = (
     <Card data-testid="recharge-history-panel" className={cn(channelGridStyles.historyGlass, "flex min-w-0 flex-1 flex-col overflow-hidden rounded-[26px] md:min-h-0", isMobile && "!h-auto !overflow-hidden rounded-[22px]")}>
       <CardContent className={cn("flex min-w-0 flex-1 flex-col p-4 sm:p-5 md:min-h-0 md:overflow-hidden", isMobile && "!h-auto !overflow-visible !p-3.5")}>
-        <RechargeRecordTabs value={historyTab} onChange={setHistoryTab} />
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <RechargeRecordTabs value={historyTab} onChange={setHistoryTab} />
+          </div>
+          {historyTab === "recharges" && recordIdentity.status === "signed-in" ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={recordsLoading}
+              onClick={() => {
+                void loadRecords(recordPage, true);
+              }}
+              className="h-8 shrink-0 rounded-full border-[#e3d0be] bg-white/85 px-3 text-[11px] font-semibold text-[#5C4B3E] hover:bg-white"
+            >
+              {recordsLoading ? "刷新中…" : "刷新记录"}
+            </Button>
+          ) : null}
+        </div>
         <div id="recharge-history-content" role="tabpanel" aria-labelledby="recharge-history-tab" hidden={historyTab !== "recharges"} className={cn("min-w-0 flex-1 flex-col md:min-h-0", historyTab === "recharges" ? "flex" : "hidden")}>
           <RechargeRecords
             records={recordViewKey === `${recordIdentity.epoch}:${recordPage}` ? records : []}
@@ -903,7 +931,6 @@ export default function AccountRechargeContent() {
             count={recordViewKey === `${recordIdentity.epoch}:${recordPage}` ? recordCount : 0}
             onRetry={() => void loadRecords(recordPage, true)}
             onPageChange={setRecordPage}
-            onProofSubmitted={() => void loadRecords(recordPage, true)}
           />
         </div>
         <div id="balance-history-content" role="tabpanel" aria-labelledby="balance-history-tab" hidden={historyTab !== "balance"} className={cn("min-w-0 flex-1 flex-col md:min-h-0", historyTab === "balance" ? "flex" : "hidden")}>
@@ -1122,6 +1149,7 @@ function rechargeStatusBadgeClass(status: string): string {
   switch (status) {
     case "completed":
     case "credited":
+    case "succeeded":
     case "paid":
       return "border-emerald-200/90 bg-emerald-50 text-emerald-700";
     case "pending":
@@ -1153,10 +1181,8 @@ function RecordLine({ label, value }: { label: string; value: string }) {
 
 function RechargeRecordRow({
   record,
-  onProofSubmitted,
 }: {
   record: RechargeRecord;
-  onProofSubmitted: () => void;
 }) {
   const isPendingLike = ["pending", "waiting_payment"].includes(String(record.status));
   const expiryReached = useExpiryReached(isPendingLike ? record.expiresAt : null);
@@ -1228,15 +1254,11 @@ function RechargeRecordRow({
           </Link>
         </Button>
       ) : null}
-
-      {!expired && ["waiting_payment", "submitted", "rejected"].includes(String(record.status)) ? (
-        !record.expectedUsdtAmount ? <RechargeProofForm record={record} onSubmitted={onProofSubmitted} /> : null
-      ) : null}
     </div>
   );
 }
 
-function RechargeRecords({ records, loading, loadingCount, error, page, count, onRetry, onPageChange, onProofSubmitted }: { records: RechargeRecord[]; loading: boolean; loadingCount?: number; error: RechargeListError | null; page: number; count: number; onRetry: () => void; onPageChange: (page: number) => void; onProofSubmitted: () => void }) {
+function RechargeRecords({ records, loading, loadingCount, error, page, count, onRetry, onPageChange }: { records: RechargeRecord[]; loading: boolean; loadingCount?: number; error: RechargeListError | null; page: number; count: number; onRetry: () => void; onPageChange: (page: number) => void }) {
   const totalPages = Math.max(1, Math.ceil(count / 10));
   if (error?.code === "RECHARGE_AUTH_REQUIRED") return <RecordLoginState />;
   if (error) return (
@@ -1260,7 +1282,6 @@ function RechargeRecords({ records, loading, loadingCount, error, page, count, o
           <RechargeRecordRow
             key={record.rechargeNo}
             record={record}
-            onProofSubmitted={onProofSubmitted}
           />
         ))}
       </div>
@@ -1277,38 +1298,6 @@ function RechargeRecords({ records, loading, loadingCount, error, page, count, o
     </div>
   );
 }
-
-function RechargeProofForm({ record, onSubmitted }: { record: RechargeRecord; onSubmitted: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [files, setFiles] = useState<File[]>([]);
-  const [reference, setReference] = useState("");
-  const [payer, setPayer] = useState("");
-  const [paymentTime, setPaymentTime] = useState("");
-  const [note, setNote] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const proofLockRef = useRef(false);
-  async function submit() {
-    if (proofLockRef.current || submitting) return;
-    proofLockRef.current = true;
-    setSubmitting(true);
-    try {
-      const form = new FormData();
-      form.set("paymentAmount", String(record.payableAmount));
-      form.set("transactionReference", reference);
-      form.set("payerAccountSummary", payer);
-      form.set("paymentTime", paymentTime);
-      form.set("userNote", note);
-      files.forEach((file) => form.append("files", file));
-      const response = await fetchWithTimeout(`/api/recharges/${encodeURIComponent(record.rechargeNo)}/proof`, { method: "POST", body: form });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.error || "凭证提交失败，请稍后重试。");
-      setOpen(false); setFiles([]); setReference(""); setPayer(""); setPaymentTime(""); setNote(""); onSubmitted();
-    } catch (cause) { toast.error(cause instanceof Error ? cause.message : "凭证提交失败，请稍后重试。"); }
-    finally { proofLockRef.current = false; setSubmitting(false); }
-  }
-  return <div className="mt-3 border-t pt-3">{!open ? <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{record.status === "submitted" ? "补充支付凭证" : "提交支付凭证"}</Button> : <div className="space-y-2 rounded-lg border bg-white p-3"><div className="text-xs text-slate-500">付款金额：{formatPaymentAmount(record.payableAmount, record.currency)}</div><Input value={reference} maxLength={160} onChange={(e) => setReference(e.target.value)} placeholder="交易流水号" /><Input value={payer} maxLength={120} onChange={(e) => setPayer(e.target.value)} placeholder="付款账号摘要（请勿填写完整敏感信息）" /><Input type="datetime-local" value={paymentTime} onChange={(e) => setPaymentTime(e.target.value)} /><Input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="用户备注（可选）" /><Input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 3))} /><p className="text-xs text-slate-500">支持 JPG、PNG、WEBP、PDF，单个最大 5MB，最多 3 个。</p><div className="flex gap-2"><Button size="sm" disabled={submitting} onClick={() => void submit()}>{submitting ? "提交中..." : "提交审核"}</Button><Button size="sm" variant="outline" disabled={submitting} onClick={() => setOpen(false)}>取消</Button></div></div>}</div>;
-}
-
 
 async function copyRechargeNo(value: string) {
   try {

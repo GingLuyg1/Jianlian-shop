@@ -1015,6 +1015,8 @@ export default function ApiOtpWorkspaceClient() {
         ok?: boolean;
         polled?: number;
         newlyReceived?: number;
+        transientErrorCount?: number;
+        warning?: string | null;
         mailSummaries?: Record<string, ApiOtpLatestMail>;
         expiredReasons?: Record<string, FivemailOtpExpiredReason>;
         primaryExpiredReason?: FivemailOtpExpiredReason | null;
@@ -1050,6 +1052,8 @@ export default function ApiOtpWorkspaceClient() {
         toast.success("已刷新最新邮件内容");
       } else if ((payload?.polled ?? 0) === 0 && targetExpiredReason) {
         toast.warning(getOtpExpiredReasonMeta(targetExpiredReason).message);
+      } else if (payload?.warning) {
+        toast.warning(payload.warning);
       } else {
         toast.info("暂未收到新验证码，发送邮件后等待 3 秒再次点击即可");
       }
@@ -1486,6 +1490,23 @@ export default function ApiOtpWorkspaceClient() {
                 </DialogHeader>
 
                 <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
+                  {resolvedCartLines.length > 0 ? (
+                    <div className="rounded-2xl border border-orange-200/80 bg-[#fff9f2] p-3 text-xs shadow-sm">
+                      <div className="mb-1.5 font-extrabold text-[#9A4B24]">
+                        本次结算明细（{resolvedCartLines.length} 项 · 共 {cartTotalQty} 个）
+                      </div>
+                      <div className="max-h-28 space-y-1 overflow-y-auto pr-1">
+                        {resolvedCartLines.map((line) => (
+                          <div key={line.code} className="flex items-center justify-between gap-2 text-[11px] text-[#4A3B30]">
+                            <span className="truncate">{line.service.name} × {line.quantity}</span>
+                            <span className="shrink-0 font-mono font-bold text-[#C24D18]">
+                              ¥{line.subtotal.toFixed(2)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                   {selectedService ? (
                     <>
                       {/* 数量与分隔符 */}

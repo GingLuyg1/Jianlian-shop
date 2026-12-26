@@ -282,6 +282,7 @@ function RatePill({ rate }: { rate: number | null }) {
   if (rate === null) return null;
   const high = rate >= 60;
   const mid = rate >= 35;
+  const veryLow = rate < 20;
   return (
     <span
       className={cn(
@@ -290,16 +291,18 @@ function RatePill({ rate }: { rate: number | null }) {
           ? "bg-emerald-50/85 text-emerald-700 ring-1 ring-emerald-200/80"
           : mid
             ? "bg-amber-50/85 text-amber-700 ring-1 ring-amber-200/80"
-            : "bg-white/70 text-slate-600 ring-1 ring-slate-200/80"
+            : veryLow
+              ? "bg-rose-50/90 text-rose-700 ring-1 ring-rose-200/85"
+              : "bg-white/70 text-slate-600 ring-1 ring-slate-200/80"
       )}
     >
       <span
         className={cn(
           "h-1.5 w-1.5 rounded-full",
-          high ? "bg-emerald-500" : mid ? "bg-amber-500" : "bg-slate-400"
+          high ? "bg-emerald-500" : mid ? "bg-amber-500" : veryLow ? "bg-rose-500" : "bg-slate-400"
         )}
       />
-      接码率 {rate.toFixed(0)}%
+      接码率 {rate.toFixed(0)}%{rate <= 0 ? " · 极低" : ""}
     </span>
   );
 }
@@ -357,6 +360,8 @@ export default function TempPhoneWorkspaceClient() {
 
   const [activations, setActivations] = useState<TempPhoneActivation[]>([]);
   const [activationsLoading, setActivationsLoading] = useState(false);
+  const [activationsError, setActivationsError] = useState("");
+  const prevPendingActivationIdsRef = useRef<Set<string>>(new Set());
   const [pollingId, setPollingId] = useState<string | null>(null);
   const [actionId, setActionId] = useState<string | null>(null);
   const pollingIdsRef = useRef<Set<string>>(new Set());
@@ -444,6 +449,8 @@ export default function TempPhoneWorkspaceClient() {
   const loadActivations = useCallback(async () => {
     if (!isLoggedIn) {
       setActivations([]);
+      setActivationsError("");
+      prevPendingActivationIdsRef.current = new Set();
       return;
     }
     setActivationsLoading(true);
@@ -451,12 +458,30 @@ export default function TempPhoneWorkspaceClient() {
       const res = await fetchWithTimeout("/api/temp-phone/activations", { cache: "no-store" });
       const payload = (await res.json().catch(() => null)) as {
         activations?: TempPhoneActivation[];
+        error?: string;
       } | null;
-      if (res.ok && payload && Array.isArray(payload.activations)) {
-        setActivations(payload.activations);
+      if (!res.ok) {
+        setActivationsError(payload?.error || "接码记录加载失败，请稍后重试");
+        return;
+      }
+      if (payload && Array.isArray(payload.activations)) {
+        const nextList = payload.activations;
+        const prevPending = prevPendingActivationIdsRef.current;
+        if (prevPending.size > 0) {
+          const newlyRefunded = nextList.some((item) => prevPending.has(item.id) && item.refunded);
+          if (newlyRefunded) {
+            notifyAccountBalanceUpdated();
+            toast.info("检测到未收码超时订单已自动全额退回站内余额");
+          }
+        }
+        prevPendingActivationIdsRef.current = new Set(
+          nextList.filter((item) => isAwaitingSms(item)).map((item) => item.id)
+        );
+        setActivations(nextList);
+        setActivationsError("");
       }
     } catch {
-      // Ignore transient refresh failure
+      setActivationsError("网络异常，接码记录加载失败，请点击「重新加载」");
     } finally {
       setActivationsLoading(false);
     }
@@ -574,6 +599,8 @@ export default function TempPhoneWorkspaceClient() {
             );
           }
         }
+      } catch {
+        if (!silent) toast.error("拉取短信失败，请检查网络后重试");
       } finally {
         pollingIdsRef.current.delete(id);
         if (!silent) setPollingId((prev) => (prev === id ? null : prev));
@@ -672,12 +699,14 @@ export default function TempPhoneWorkspaceClient() {
       );
     }
     const sorted = [...list];
+    const tieBreak = (a: TempPhoneOffer, b: TempPhoneOffer) =>
+      a.country.localeCompare(b.country) || a.operator.localeCompare(b.operator);
     if (sortMode === "price_asc") {
-      sorted.sort((a, b) => a.sellPriceCny - b.sellPriceCny);
+      sorted.sort((a, b) => a.sellPriceCny - b.sellPriceCny || tieBreak(a, b));
     } else if (sortMode === "rate_desc") {
-      sorted.sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
+      sorted.sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || tieBreak(a, b));
     } else if (sortMode === "stock_desc") {
-      sorted.sort((a, b) => b.stock - a.stock);
+      sorted.sort((a, b) => b.stock - a.stock || tieBreak(a, b));
     }
     return sorted;
   }, [countrySearch, offers, sortMode]);
@@ -726,7 +755,7 @@ export default function TempPhoneWorkspaceClient() {
   );
 
   const handleCheckout = async () => {
-    if (submittingRef.current || submitting) return;
+    if (submittingRef.current || submitting || catalogLoading) return;
     if (!selectedOffer || selectedOffer.stock <= 0) {
       toast.warning("请选择一个当前有库存的国家/运营商通道");
       return;
@@ -1074,9 +1103,9 @@ export default function TempPhoneWorkspaceClient() {
         ) : null}
 
         {/* 操作按钮 */}
-        {isPending || canCancel || canFinish ? (
+        {isPending || canCancel || canFinish || (!act.refunded && act.status !== "finished" && act.status !== "canceled" && act.status !== "timeout" && act.status !== "banned") ? (
           <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
-            {isPending ? (
+            {isPending || (!act.refunded && act.status !== "finished" && act.status !== "canceled" && act.status !== "timeout" && act.status !== "banned") ? (
               <button
                 type="button"
                 disabled={pollingId === act.id}
@@ -1091,7 +1120,7 @@ export default function TempPhoneWorkspaceClient() {
                 ) : (
                   <RefreshCw className="h-3 w-3" />
                 )}
-                立即查码
+                {isPending ? "立即查码" : "刷新下一条短信"}
               </button>
             ) : null}
             {canCancel ? (
@@ -1678,13 +1707,13 @@ export default function TempPhoneWorkspaceClient() {
                 </div>
 
                 <div className="shrink-0 space-y-2 border-t border-[#ebd8c7]/80 bg-white/95 px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3">
-                  <button
-                    type="button"
-                    data-testid="temp-phone-mobile-checkout-submit"
-                    disabled={submitting || !selectedOffer || selectedOffer.stock <= 0 || !channelReady}
-                    onClick={() => void handleCheckout()}
-                    className="inline-flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#D96325] to-[#BC4715] text-sm font-black text-white shadow-md disabled:opacity-45"
-                  >
+                <button
+                  type="button"
+                  data-testid="temp-phone-mobile-checkout-submit"
+                  disabled={submitting || catalogLoading || !selectedOffer || selectedOffer.stock <= 0 || !channelReady}
+                  onClick={() => void handleCheckout()}
+                  className="inline-flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#D96325] to-[#BC4715] text-sm font-black text-white shadow-md disabled:opacity-45"
+                >
                     {submitting ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -1793,6 +1822,19 @@ export default function TempPhoneWorkspaceClient() {
                 >
                   查看发货单
                 </Link>
+              </div>
+            ) : null}
+
+            {activationsError && isLoggedIn ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50/90 px-3.5 py-2.5 text-xs text-rose-700">
+                <span>{activationsError}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadActivations()}
+                  className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700"
+                >
+                  重新加载
+                </button>
               </div>
             ) : null}
 
@@ -2379,7 +2421,7 @@ export default function TempPhoneWorkspaceClient() {
               <div className="grid shrink-0 grid-cols-[7fr_3fr] gap-2">
                 <button
                   type="button"
-                  disabled={submitting || !selectedOffer || selectedOffer.stock <= 0 || !channelReady}
+                  disabled={submitting || catalogLoading || !selectedOffer || selectedOffer.stock <= 0 || !channelReady}
                   onClick={() => void handleCheckout()}
                   className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3 text-sm font-black text-white shadow-md shadow-orange-500/20 transition hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                 >

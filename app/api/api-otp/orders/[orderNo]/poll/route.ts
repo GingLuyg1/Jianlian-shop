@@ -150,6 +150,7 @@ export async function POST(request: Request, context: RouteContext) {
   });
   const primaryExpiredReason = Object.values(expiredReasons)[0] ?? null;
   let newlyReceived = 0;
+  let transientErrorCount = 0;
   const mailSummaries: Record<string, FivemailLatestMail> = {};
 
   for (const r of rows) {
@@ -224,6 +225,8 @@ export async function POST(request: Request, context: RouteContext) {
                 updated_at: nowIso,
               })
               .eq("id", row.id);
+          } else if (!isExpired) {
+            transientErrorCount += 1;
           }
           // Transient errors stay in-process without writing DB.
         }
@@ -236,6 +239,11 @@ export async function POST(request: Request, context: RouteContext) {
       ok: true,
       polled: rowsToPoll.length,
       newlyReceived,
+      transientErrorCount,
+      warning:
+        transientErrorCount > 0 && newlyReceived === 0
+          ? "部分邮箱通道暂时繁忙，正在自动重试，请稍候"
+          : null,
       mailSummaries,
       expiredReasons,
       primaryExpiredReason,

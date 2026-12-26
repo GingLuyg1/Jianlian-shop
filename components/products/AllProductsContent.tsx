@@ -717,9 +717,7 @@ export default function AllProductsContent({
                       aria-label="清空搜索关键词"
                       onClick={() => {
                         setDraftSearch("");
-                        appliedSearchRef.current = "";
-                        setAppliedSearch("");
-                        setPage(1);
+                        scheduleSearchCommit("", true);
                       }}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[#9a7d6c] transition hover:bg-orange-100/70 hover:text-[#c85e22]"
                     >

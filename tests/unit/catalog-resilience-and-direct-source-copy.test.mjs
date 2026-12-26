@@ -34,7 +34,6 @@ test("customer-facing storefront files do not leak upstream/supplier wording", (
     "app/api/orders/[orderNo]/delivery/route.ts",
     "app/api/temp-phone/checkout/route.ts",
     "app/order-success/page.tsx",
-    "app/order-success/gift-card-preview/page.tsx",
     "components/account/orders/SecureOrderDelivery.tsx",
     "components/account/RequiredReadingTutorial.tsx",
     "components/api-otp/ApiOtpWorkspaceClient.tsx",

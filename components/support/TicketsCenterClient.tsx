@@ -282,31 +282,47 @@ export default function TicketsCenterClient() {
   const [userEmail, setUserEmail] = useState<string>("");
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [ticketsLoading, setTicketsLoading] = useState<boolean>(true);
+  const [listLoadError, setListLoadError] = useState<string>("");
   const [ticketsReadyKey, setTicketsReadyKey] = useState<number>(0);
+  const [isDraggingNewTicketFiles, setIsDraggingNewTicketFiles] = useState<boolean>(false);
+  const [isDraggingReplyFiles, setIsDraggingReplyFiles] = useState<boolean>(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const loadUserTickets = useCallback(async (options?: { silent?: boolean }) => {
     clearLegacyLocalTickets();
-    if (!options?.silent) setTicketsLoading(true);
+    if (!options?.silent) {
+      setTicketsLoading(true);
+      setListLoadError("");
+    }
     try {
       const before = ticketsRef.current;
       const response = await fetch("/api/tickets", { cache: "no-store" });
       if (response.status === 401 || response.status === 403) {
         setIsAuthenticated(false);
         setTickets([]);
+        setListLoadError("");
         return;
       }
-      if (!response.ok) return;
+      if (!response.ok) {
+        const errPayload = (await response.json().catch(() => ({}))) as { error?: string };
+        if (!options?.silent) {
+          setListLoadError(errPayload.error || `工单列表加载失败（HTTP ${response.status}）`);
+        }
+        return;
+      }
       const payload = (await response.json().catch(() => ({}))) as { tickets?: TicketItem[] };
       const list = Array.isArray(payload.tickets) ? payload.tickets : [];
       if (options?.silent && before !== ticketsRef.current) return;
       setIsAuthenticated(true);
       setTickets(list);
+      setListLoadError("");
       if (list.length > 0 && !options?.silent) {
         setTicketsReadyKey((k) => k + 1);
       }
     } catch {
-      // ignore transient network errors
+      if (!options?.silent) {
+        setListLoadError("网络异常，暂时无法加载工单列表，请稍后重试");
+      }
     } finally {
       if (!options?.silent) setTicketsLoading(false);
     }
@@ -499,14 +515,12 @@ export default function TicketsCenterClient() {
     }
   };
 
-  // 本地图片或 PDF 附件上传（仅支持 PNG / JPG / WebP 图片及 PDF）
-  const handleAttachmentUpload = (
-    e: React.ChangeEvent<HTMLInputElement>,
+  // 处理文件数组（供文件选择上传与拖拽上传复用）
+  const processAttachmentFiles = (
+    files: FileList | File[],
     onImage: (url: string) => void,
     onAttachment: (att: TicketAttachment) => void
   ) => {
-    const files = e.target.files;
-    if (!files) return;
     Array.from(files).forEach((file) => {
       const classified = classifyTicketFile(file.name, file.type);
       if (!classified) {
@@ -547,6 +561,17 @@ export default function TicketsCenterClient() {
       };
       reader.readAsDataURL(file);
     });
+  };
+
+  // 本地图片或 PDF 附件上传（仅支持 PNG / JPG / WebP 图片及 PDF）
+  const handleAttachmentUpload = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    onImage: (url: string) => void,
+    onAttachment: (att: TicketAttachment) => void
+  ) => {
+    const files = e.target.files;
+    if (!files) return;
+    processAttachmentFiles(files, onImage, onAttachment);
     e.target.value = "";
   };
 
@@ -964,6 +989,20 @@ export default function TicketsCenterClient() {
                       </div>
                     ))}
                   </div>
+                ) : listLoadError && tickets.length === 0 ? (
+                  <div className="flex h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-rose-50/60 p-4 text-center">
+                    <AlertCircle className="h-7 w-7 text-rose-400 mb-1.5" />
+                    <p className="text-xs font-semibold text-rose-700">{listLoadError}</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void loadUserTickets()}
+                      className="mt-3 h-7 rounded-lg border-rose-200 bg-white px-3 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                    >
+                      重新加载
+                    </Button>
+                  </div>
                 ) : filteredTickets.length === 0 ? (
                   <div className="flex h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-orange-200/80 p-4 text-center">
                     <MessageSquare className="h-7 w-7 text-orange-300 mb-1.5" />
@@ -1070,7 +1109,37 @@ export default function TicketsCenterClient() {
                         }))
                       )
                     }
-                    className="flex flex-col h-full overflow-hidden"
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDraggingNewTicketFiles(true);
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        setIsDraggingNewTicketFiles(false);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDraggingNewTicketFiles(false);
+                      if (!e.dataTransfer?.files?.length) return;
+                      processAttachmentFiles(
+                        e.dataTransfer.files,
+                        (url) =>
+                          setFormData((p) => ({
+                            ...p,
+                            images: p.images.length < 6 ? [...p.images, url] : p.images,
+                          })),
+                        (att) =>
+                          setFormData((p) => ({
+                            ...p,
+                            attachments: p.attachments.length < 4 ? [...p.attachments, att] : p.attachments,
+                          }))
+                      );
+                    }}
+                    className={cn(
+                      "flex flex-col h-full overflow-hidden rounded-2xl transition-all",
+                      isDraggingNewTicketFiles && "ring-2 ring-dashed ring-orange-400 bg-orange-50/40"
+                    )}
                   >
                     <div className="flex items-center justify-between border-b border-orange-50/80 pb-3 shrink-0">
                       <div>
@@ -1525,7 +1594,29 @@ export default function TicketsCenterClient() {
                     <form
                       onSubmit={handleSendReply}
                       onPaste={(e) => handlePasteImages(e, setReplyImages)}
-                      className="border-t border-orange-50/90 pt-2.5 shrink-0"
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDraggingReplyFiles(true);
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                          setIsDraggingReplyFiles(false);
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDraggingReplyFiles(false);
+                        if (!e.dataTransfer?.files?.length) return;
+                        processAttachmentFiles(
+                          e.dataTransfer.files,
+                          (url) => setReplyImages((prev) => (prev.length < 6 ? [...prev, url] : prev)),
+                          (att) => setReplyAttachments((prev) => (prev.length < 4 ? [...prev, att] : prev))
+                        );
+                      }}
+                      className={cn(
+                        "border-t border-orange-50/90 pt-2.5 shrink-0 rounded-xl transition-all",
+                        isDraggingReplyFiles && "ring-2 ring-dashed ring-orange-400 bg-orange-50/40 px-2 pb-2"
+                      )}
                     >
                       <div className="space-y-2">
                         {replyTarget ? (

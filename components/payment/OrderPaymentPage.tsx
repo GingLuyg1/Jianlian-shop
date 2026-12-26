@@ -47,6 +47,7 @@ import {
 } from "@/lib/orders/order-status";
 import { submitPaymentForm } from "@/lib/payments/submit-payment-form.mjs";
 import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
+import { WhiteLabelReceiptButton } from "@/components/orders/WhiteLabelReceiptModal";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
 import {
@@ -1029,8 +1030,50 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                 </div>
 
                 {normalizedPaymentStatus === "paid" ? (
-                  <div className="w-full rounded-2xl border border-emerald-200 bg-emerald-50/85 p-4 text-sm text-emerald-800">
-                    支付成功，正在准备交付内容
+                  <div className="w-full space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/85 p-4 text-left text-sm text-emerald-900">
+                    <div className="flex items-center justify-center gap-2 font-bold">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      <span>支付成功，正在准备交付内容</span>
+                    </div>
+                    {isShippingDeliveryOrder && order ? (() => {
+                      const shippingNote = order.order_deliveries
+                        ?.map((d) => String(d.delivery_note || "").trim())
+                        .find(Boolean);
+                      const trackingContent = order.order_deliveries
+                        ?.map((d) => String(d.delivery_content || "").trim())
+                        .find(Boolean);
+                      if (!shippingNote && !trackingContent) return null;
+                      return (
+                        <div className="rounded-xl border border-emerald-200/80 bg-white/85 px-3 py-2 text-xs text-slate-700">
+                          <div className="flex items-center gap-1.5 font-semibold text-emerald-800">
+                            <Truck className="h-3.5 w-3.5" />
+                            <span>物流发货摘要</span>
+                          </div>
+                          {trackingContent ? (
+                            <p className="mt-1 break-all font-mono text-slate-800">{trackingContent}</p>
+                          ) : null}
+                          {shippingNote ? (
+                            <p className="mt-1 text-slate-600">{shippingNote}</p>
+                          ) : null}
+                        </div>
+                      );
+                    })() : null}
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      <Button asChild size="sm" className="rounded-xl bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-700">
+                        <Link href={`/order-success?orderNo=${encodeURIComponent(order?.order_no || orderNo)}`}>
+                          <PackageCheck className="mr-1.5 h-3.5 w-3.5" />
+                          查看交付详情 / 卡密
+                        </Link>
+                      </Button>
+                      {order && order.status !== "refunded" && order.refund_status !== "full" ? (
+                        <WhiteLabelReceiptButton
+                          order={order}
+                          label="英文收据"
+                          allowRefunded={false}
+                          className="h-8 rounded-xl border-emerald-200 bg-white px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
+                        />
+                      ) : null}
+                    </div>
                   </div>
                 ) : !canPay ? (
                   <div className="w-full rounded-2xl border border-slate-200/80 bg-white/80 p-4 text-sm text-muted-foreground">
