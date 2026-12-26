@@ -135,10 +135,13 @@ export async function runSiteAnomalyCheckForTelegram(options?: {
   const failedAutoOrders: Array<{ orderNo: string; reason: string }> = [];
   const manualPendingOrders: Array<{ orderNo: string }> = [];
   const usdtProblemSessions: Array<{ status: string; amount: string; method: string; businessNo: string }> = [];
+  const supplierProblemRequests: Array<{ supplier: string; status: string; orderNo: string; errorCode: string }> = [];
+  const deadEmailJobs: Array<{ templateCode: string; businessNo: string; errorCode: string }> = [];
 
   if (service) {
     try {
-      const [deliveriesRes, usdtRes] = await Promise.all([
+      const sinceIso = new Date(Date.now() - 72 * 3600_000).toISOString();
+      const [deliveriesRes, usdtRes, supplierReqRes, emailJobsRes] = await Promise.all([
         service
           .from("order_deliveries")
           .select("id,order_id,delivery_status,delivery_type,failure_reason,orders(id,order_no,status,payment_status)")
@@ -151,6 +154,20 @@ export async function runSiteAnomalyCheckForTelegram(options?: {
           .in("status", ["manual_review", "payment_failed", "underpaid"])
           .order("updated_at", { ascending: false })
           .limit(10),
+        service
+          .from("supplier_fulfillment_requests")
+          .select("supplier,status,last_error_code,order_id,orders(order_no,status,payment_status,refund_status)")
+          .in("status", ["FAILED", "UNCERTAIN"])
+          .gte("updated_at", sinceIso)
+          .order("updated_at", { ascending: false })
+          .limit(20),
+        service
+          .from("email_delivery_jobs")
+          .select("id,template_code,business_no,last_error_code")
+          .eq("status", "failed")
+          .gte("updated_at", sinceIso)
+          .order("updated_at", { ascending: false })
+          .limit(20),
       ]);
 
       const seenFailedOrderIds = new Set<string>();
@@ -184,6 +201,52 @@ export async function runSiteAnomalyCheckForTelegram(options?: {
           method: String(s.payment_method ?? "usdt"),
           businessNo: String(s.business_no ?? "-"),
         });
+      }
+
+      if (supplierReqRes.error) {
+        supplierProblemRequests.push({
+          supplier: "monitor",
+          status: "QUERY_ERROR",
+          orderNo: "-",
+          errorCode: truncateTelegramText(String(supplierReqRes.error.message ?? "采购异常表查询失败"), 40),
+        });
+      } else {
+        for (const req of (supplierReqRes.data ?? []) as Array<Record<string, unknown>>) {
+          const parentRaw = Array.isArray(req.orders) ? req.orders[0] : req.orders;
+          const parent = (parentRaw && typeof parentRaw === "object" ? parentRaw : null) as Record<string, unknown> | null;
+          const parentPay = String(parent?.payment_status ?? "").toLowerCase();
+          const parentStatus = String(parent?.status ?? "").toLowerCase();
+          const parentRefund = String(parent?.refund_status ?? "none").toLowerCase();
+          if (
+            parentPay !== "paid" ||
+            ["cancelled", "expired", "refunded", "failed"].includes(parentStatus) ||
+            (parentRefund && parentRefund !== "none")
+          ) {
+            continue;
+          }
+          supplierProblemRequests.push({
+            supplier: String(req.supplier ?? "unknown"),
+            status: String(req.status ?? ""),
+            orderNo: String(parent?.order_no ?? req.order_id ?? "-").slice(0, 24),
+            errorCode: truncateTelegramText(String(req.last_error_code ?? "异常"), 40),
+          });
+        }
+      }
+
+      if (emailJobsRes.error) {
+        deadEmailJobs.push({
+          templateCode: "monitor",
+          businessNo: "-",
+          errorCode: truncateTelegramText(String(emailJobsRes.error.message ?? "邮件任务表查询失败"), 40),
+        });
+      } else {
+        for (const job of (emailJobsRes.data ?? []) as Array<Record<string, unknown>>) {
+          deadEmailJobs.push({
+            templateCode: String(job.template_code ?? "unknown"),
+            businessNo: String(job.business_no ?? "-").slice(0, 24),
+            errorCode: truncateTelegramText(String(job.last_error_code ?? "发送失败"), 40),
+          });
+        }
       }
     } catch {
       // Non-fatal fallback
@@ -223,6 +286,24 @@ export async function runSiteAnomalyCheckForTelegram(options?: {
     );
     fpParts.push(`usdt:${usdtProblemSessions.map((u) => `${u.businessNo}:${u.status}`).sort().join(",")}`);
   }
+  if (supplierProblemRequests.length > 0) {
+    anomalies.push(
+      `🔴 上游自动采购异常/待核实（近72h）：${supplierProblemRequests.length} 单（${supplierProblemRequests
+        .slice(0, 3)
+        .map((r) => `${r.supplier}/${r.orderNo}[${r.status}:${r.errorCode}]`)
+        .join("；")}）`
+    );
+    fpParts.push(`supreq:${supplierProblemRequests.map((r) => `${r.supplier}:${r.orderNo}:${r.status}`).sort().join(",")}`);
+  }
+  if (deadEmailJobs.length > 0) {
+    anomalies.push(
+      `🟡 邮件发送失败死信（近72h）：${deadEmailJobs.length} 条（${deadEmailJobs
+        .slice(0, 3)
+        .map((j) => `${j.templateCode}/${j.businessNo}[${j.errorCode}]`)
+        .join("；")}）`
+    );
+    fpParts.push(`emailfail:${deadEmailJobs.map((j) => `${j.templateCode}:${j.businessNo}`).sort().join(",")}`);
+  }
   if (!bscStatus.ok) {
     anomalies.push(`🔴 BSC (BEP20) 节点异常：${bscStatus.label}`);
     fpParts.push("rpc:bsc");
@@ -250,6 +331,7 @@ export async function runSiteAnomalyCheckForTelegram(options?: {
 
   if (!hasAnomaly) {
     lines.push("• 已支付发货失败订单：<b>0</b> 单");
+    lines.push("• 上游采购异常：<b>0</b> 单 / 邮件失败死信：<b>0</b> 条");
     lines.push("• USDT 异常/欠额/待复核会话：<b>0</b> 笔");
     lines.push(`• BSC / TRON 节点：${escapeTelegramHtml(bscStatus.label)} / ${escapeTelegramHtml(tronStatus.label)}`);
     lines.push("• 上游供应商余额：全部正常");

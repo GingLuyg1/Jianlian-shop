@@ -133,7 +133,7 @@ function mapSkuSummary(rawSkus: unknown): {
 
   for (const sku of pool) {
     const priceNum = toFiniteNumber(sku.price_amount ?? sku.price ?? sku.member_price ?? sku.original_price);
-    if (priceNum !== null && priceNum >= 0 && priceNum < minPriceNum) {
+    if (priceNum !== null && priceNum > 0 && priceNum < minPriceNum) {
       minPriceNum = priceNum;
     }
     const qty = toFiniteNumber(sku.stock_quantity ?? sku.stock);
@@ -146,17 +146,20 @@ function mapSkuSummary(rawSkus: unknown): {
   }
 
   return {
-    minPrice: Number.isFinite(minPriceNum) ? minPriceNum.toFixed(2) : "0.00",
+    minPrice: Number.isFinite(minPriceNum) ? minPriceNum.toFixed(2) : "",
     totalStock: hasUnlimited && totalStock === 0 ? 999 : totalStock,
-    skus: pool.map((sku) => ({
-      id: sku.id,
-      title: pickLocalizedText(sku.title ?? sku.name ?? sku.sku_code) || `SKU #${String(sku.id ?? "")}`,
-      price: formatMoneyString(sku.price_amount ?? sku.price),
-      originalPrice: sku.original_price !== undefined ? formatMoneyString(sku.original_price) : null,
-      stockStatus: sku.stock_status ?? null,
-      stockQuantity: toFiniteNumber(sku.stock_quantity ?? sku.stock),
-      isActive: sku.is_active !== false,
-    })),
+    skus: pool.map((sku) => {
+      const skuPriceNum = toFiniteNumber(sku.price_amount ?? sku.price);
+      return {
+        id: sku.id,
+        title: pickLocalizedText(sku.title ?? sku.name ?? sku.sku_code) || `SKU #${String(sku.id ?? "")}`,
+        price: skuPriceNum !== null && skuPriceNum > 0 ? skuPriceNum.toFixed(2) : "",
+        originalPrice: sku.original_price !== undefined ? formatMoneyString(sku.original_price) : null,
+        stockStatus: sku.stock_status ?? null,
+        stockQuantity: toFiniteNumber(sku.stock_quantity ?? sku.stock),
+        isActive: sku.is_active !== false,
+      };
+    }),
   };
 }
 
@@ -166,8 +169,9 @@ function mapProductRecord(raw: unknown): XingxuanProductDetail | null {
   if (id === undefined || id === null || id === "") return null;
   const title = pickLocalizedText(row.title ?? row.name) || `星选商品 #${String(id)}`;
   const skuSummary = mapSkuSummary(row.skus);
-  const fallbackPrice = formatMoneyString(row.price_amount ?? row.price, skuSummary.minPrice);
-  const price = skuSummary.skus.length > 0 && skuSummary.minPrice !== "0.00" ? skuSummary.minPrice : fallbackPrice;
+  const rawTopPrice = toFiniteNumber(row.price_amount ?? row.price);
+  const fallbackPrice = rawTopPrice !== null && rawTopPrice > 0 ? rawTopPrice.toFixed(2) : skuSummary.minPrice;
+  const price = skuSummary.skus.length > 0 && skuSummary.minPrice ? skuSummary.minPrice : fallbackPrice;
   const fulfillmentType = String(row.fulfillment_type ?? "auto").toLowerCase();
   const isAuto = fulfillmentType === "auto" || fulfillmentType === "upstream";
 

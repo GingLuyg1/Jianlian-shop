@@ -44,6 +44,17 @@ export function CheckoutMobileDrawer({
     ? `${previewWidth >= 412 && previewWidth < 1024 ? Math.round(previewWidth / 1.2) : previewWidth}px`
     : undefined;
 
+  const hasAnyAvailableSku =
+    hasSku &&
+    skuOptions.some(
+      (sku) =>
+        sku.status !== "sold_out" &&
+        sku.status !== "inactive" &&
+        (typeof sku.stock !== "number" || sku.stock > 0)
+    );
+  const isAllOutOfStock = displayProduct.stockStatus === "out-of-stock" && !hasAnyAvailableSku;
+  const isSelectedSkuOutOfStockOnly = displayProduct.stockStatus === "out-of-stock" && hasAnyAvailableSku;
+
   return createPortal(
     <>
       <div
@@ -73,19 +84,21 @@ export function CheckoutMobileDrawer({
             type="button"
             data-testid="mobile-checkout-open-drawer-btn"
             onClick={() => setMobileOrderDrawerOpen(true)}
-            disabled={productLoading || displayProduct.stockStatus === "out-of-stock"}
+            disabled={productLoading || isAllOutOfStock}
             className={cn(
               "inline-flex h-10 shrink-0 whitespace-nowrap items-center justify-center rounded-full px-4 sm:px-5 text-sm font-bold text-white shadow-[0_6px_16px_rgba(216,88,20,0.28)] transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55",
-              displayProduct.stockStatus === "out-of-stock"
+              isAllOutOfStock
                 ? "bg-slate-400 shadow-none"
                 : "bg-gradient-to-r from-[#eb6f24] to-[#d85814]"
             )}
           >
-            {displayProduct.stockStatus === "out-of-stock"
+            {isAllOutOfStock
               ? "暂无库存"
-              : hasSku && skuOptions.length > 1
-                ? "选规格 / 下单"
-                : "立即下单"}
+              : isSelectedSkuOutOfStockOnly
+                ? "切换规格 / 下单"
+                : hasSku && skuOptions.length > 1
+                  ? "选规格 / 下单"
+                  : "立即下单"}
           </button>
         </div>
       </div>

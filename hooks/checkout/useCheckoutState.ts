@@ -255,7 +255,18 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     hasMatchedInitialProduct ? initialSkus : []
   );
   const [availableAddons, setAvailableAddons] = useState<PublicProductValueAddedService[]>([]);
-  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
+  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>(() => {
+    if (isModal) return [];
+    const raw = (searchParams.get("addons") || "").trim();
+    if (!raw) return [];
+    return Array.from(new Set(raw.split(",").map((s) => s.trim()).filter(Boolean)));
+  });
+  const retainedAddonIdsRef = useRef<string[] | null>(null);
+  const autoValidatedCouponKeyRef = useRef("");
+  const lastValidatedOrderRef = useRef<{ productId: string; skuId: string; quantity: number; orderAmount: number; code: string } | null>(null);
+  const prevCouponProductIdRef = useRef(productId);
+  const pendingBalanceOrderRef = useRef<PendingBalanceOrder | null>(null);
+  const appliedCouponRef = useRef<AppliedCoupon | null>(null);
   const [skuError, setSkuError] = useState("");
   const [categories, setCategories] = useState<PublicCategory[]>(() => options?.initialCategories ?? []);
   const [productLoading, setProductLoading] = useState(() => !hasReadyInitialCatalog);
@@ -291,6 +302,8 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const [balanceError, setBalanceError] = useState("");
   const [balanceRequiresLogin, setBalanceRequiresLogin] = useState(false);
   const [pendingBalanceOrder, setPendingBalanceOrder] = useState<PendingBalanceOrder | null>(null);
+  pendingBalanceOrderRef.current = pendingBalanceOrder;
+  appliedCouponRef.current = appliedCoupon;
   const [balanceDialogOpen, setBalanceDialogOpen] = useState(false);
   const [amountLimitDialogOpen, setAmountLimitDialogOpen] = useState(false);
   const [paymentLimitProfile, setPaymentLimitProfile] = useState<ClientPaymentLimitProfile | null>(null);
@@ -479,8 +492,22 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       if (!stored) return;
       clientRequestIdRef.current = stored.requestId;
       setPendingBalanceOrder(stored);
+      pendingBalanceOrderRef.current = stored;
       if (stored.skuId) setSelectedSkuId(stored.skuId);
       if (stored.customerEmail) setEmail(stored.customerEmail);
+      if (typeof stored.quantity === "number" && Number.isSafeInteger(stored.quantity) && stored.quantity >= 1) {
+        setQuantity(stored.quantity);
+        setQuantityDraft(String(stored.quantity));
+      }
+      if (stored.couponCode) setCouponCode(stored.couponCode);
+      if (stored.appliedCoupon) {
+        setAppliedCoupon(stored.appliedCoupon);
+        appliedCouponRef.current = stored.appliedCoupon;
+      }
+      if (Array.isArray(stored.addonIds) && stored.addonIds.length > 0) {
+        retainedAddonIdsRef.current = stored.addonIds;
+        setSelectedAddonIds(stored.addonIds);
+      }
       setPaymentMethod("balance");
 
       void (async () => {
@@ -566,7 +593,9 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       if (!hasHydratedProduct) {
         setProductSkus([]);
         setAvailableAddons([]);
-        setSelectedAddonIds([]);
+        if (!retainedAddonIdsRef.current) {
+          setSelectedAddonIds([]);
+        }
       }
 
       try {
@@ -600,10 +629,16 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
           new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
         ]);
         if (!active) return;
+        const loadedAddons = Array.isArray(detail.valueAddedServices) ? detail.valueAddedServices : [];
         setProductRow(detail.product);
         setProductSkus(detail.skus ?? []);
-        setAvailableAddons(Array.isArray(detail.valueAddedServices) ? detail.valueAddedServices : []);
-        setSelectedAddonIds([]);
+        setAvailableAddons(loadedAddons);
+        setSelectedAddonIds((current) => {
+          const validIds = new Set(loadedAddons.map((service) => service.id));
+          const candidate = retainedAddonIdsRef.current ?? current;
+          retainedAddonIdsRef.current = null;
+          return candidate.filter((id) => validIds.has(id));
+        });
         setSkuError(detail.sku_error ?? "");
         setSelectedSkuId((current) => requestedSkuId || current);
         setProductReadStatus("ready");
@@ -993,11 +1028,132 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   ]);
 
   useEffect(() => {
-    couponGeneration.current += 1;
-    setCouponLoading(false);
-    setAppliedCoupon(null);
+    if (prevCouponProductIdRef.current !== productId) {
+      prevCouponProductIdRef.current = productId;
+      autoValidatedCouponKeyRef.current = "";
+      lastValidatedOrderRef.current = null;
+      if (!pendingBalanceOrderRef.current) {
+        couponGeneration.current += 1;
+        setCouponLoading(false);
+        setAppliedCoupon(null);
+        setCouponError("");
+        const urlCoupon = (searchParams.get("coupon") || "").trim().toUpperCase();
+        setCouponCode(urlCoupon);
+      }
+    }
+  }, [productId, searchParams]);
+
+  // URL ?coupon= auto-validation once per product load when product pricing is ready
+  useEffect(() => {
+    if (pendingBalanceOrder || productReadStatus !== "ready" || orderAmount <= 0) return;
+    const urlCoupon = (searchParams.get("coupon") || "").trim().toUpperCase();
+    if (!urlCoupon) return;
+    if (appliedCouponRef.current?.code === urlCoupon) return;
+    const autoKey = `${productId}:${urlCoupon}`;
+    if (autoValidatedCouponKeyRef.current === autoKey) return;
+    if (couponCode.trim().toUpperCase() !== urlCoupon) return;
+    const currentSkuKey = selectedSku?.id ?? "";
+    autoValidatedCouponKeyRef.current = autoKey;
+    const generation = ++couponGeneration.current;
+    setCouponLoading(true);
     setCouponError("");
-  }, [productId, selectedSku?.id, quantity, orderAmount]);
+    void (async () => {
+      try {
+        const response = await fetchWithTimeout("/api/coupons/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: urlCoupon, orderAmount }),
+        });
+        const payload = (await response.json().catch(() => null)) as {
+          valid?: boolean;
+          error?: string;
+          coupon?: { code: string; name: string; appliedDiscount: number; finalAmount: number };
+        } | null;
+        if (generation !== couponGeneration.current) return;
+        if (!response.ok || !payload?.valid || !payload.coupon) {
+          setAppliedCoupon(null);
+          setCouponError(payload?.error || "URL 预填优惠券不可用");
+          return;
+        }
+        setCouponCode(payload.coupon.code);
+        setAppliedCoupon(payload.coupon);
+        setCouponError("");
+        lastValidatedOrderRef.current = {
+          productId,
+          skuId: currentSkuKey,
+          quantity,
+          orderAmount,
+          code: payload.coupon.code,
+        };
+      } catch {
+        if (generation !== couponGeneration.current) return;
+        setAppliedCoupon(null);
+        setCouponError("优惠券自动核验失败，请点击「使用」重试");
+      } finally {
+        if (generation === couponGeneration.current) setCouponLoading(false);
+      }
+    })();
+  }, [couponCode, orderAmount, pendingBalanceOrder, productId, productReadStatus, quantity, searchParams, selectedSku?.id]);
+
+  // Re-validate applied coupon when SKU/quantity/orderAmount changes on the same product
+  useEffect(() => {
+    if (pendingBalanceOrder || productReadStatus !== "ready" || orderAmount <= 0) return;
+    const activeApplied = appliedCouponRef.current;
+    if (!activeApplied) return;
+    const currentSkuKey = selectedSku?.id ?? "";
+    const prev = lastValidatedOrderRef.current;
+    if (
+      prev &&
+      prev.productId === productId &&
+      prev.skuId === currentSkuKey &&
+      prev.quantity === quantity &&
+      prev.orderAmount === orderAmount &&
+      prev.code === activeApplied.code
+    ) {
+      return;
+    }
+    const generation = ++couponGeneration.current;
+    setCouponLoading(true);
+    setCouponError("");
+    void (async () => {
+      try {
+        const response = await fetchWithTimeout("/api/coupons/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: activeApplied.code, orderAmount }),
+        });
+        const payload = (await response.json().catch(() => null)) as {
+          valid?: boolean;
+          error?: string;
+          coupon?: { code: string; name: string; appliedDiscount: number; finalAmount: number };
+        } | null;
+        if (generation !== couponGeneration.current) return;
+        if (!response.ok || !payload?.valid || !payload.coupon) {
+          const reason = payload?.error || "不满足当前商品或数量条件";
+          setAppliedCoupon(null);
+          setCouponError(`商品或数量变动后优惠券 ${activeApplied.code} 已失效：${reason}`);
+          toast.warning(`优惠券 ${activeApplied.code} 已失效：${reason}`);
+          return;
+        }
+        setAppliedCoupon(payload.coupon);
+        setCouponError("");
+        lastValidatedOrderRef.current = {
+          productId,
+          skuId: currentSkuKey,
+          quantity,
+          orderAmount,
+          code: payload.coupon.code,
+        };
+      } catch {
+        if (generation !== couponGeneration.current) return;
+        setAppliedCoupon(null);
+        setCouponError("商品或数量变动后优惠券重新核验失败，请点击「使用」重试");
+        toast.warning("优惠券重新核验失败，请重新点击使用");
+      } finally {
+        if (generation === couponGeneration.current) setCouponLoading(false);
+      }
+    })();
+  }, [orderAmount, pendingBalanceOrder, productId, productReadStatus, quantity, selectedSku?.id]);
 
   const handleApplyCoupon = async () => {
     const trimmed = couponCode.trim().toUpperCase();
@@ -1029,6 +1185,13 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       setCouponCode(payload.coupon.code);
       setAppliedCoupon(payload.coupon);
       setCouponError("");
+      lastValidatedOrderRef.current = {
+        productId,
+        skuId: selectedSku?.id ?? "",
+        quantity,
+        orderAmount,
+        code: payload.coupon.code,
+      };
       toast.success(`已使用优惠券，立减 ¥${payload.coupon.appliedDiscount.toFixed(2)}`);
     } catch {
       if (generation !== couponGeneration.current) return;
@@ -1110,12 +1273,13 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     if (quantity > 1) params.set("qty", String(quantity));
     const activeCoupon = appliedCoupon?.code || couponCode.trim().toUpperCase();
     if (activeCoupon) params.set("coupon", activeCoupon);
+    if (quantity === 1 && selectedAddonIds.length > 0) params.set("addons", selectedAddonIds.join(","));
     const qs = params.toString();
     if (checkoutPath) {
       return qs ? `${checkoutPath}?${qs}` : checkoutPath;
     }
     return `/checkout?${qs}`;
-  }, [appliedCoupon?.code, checkoutPath, couponCode, isModal, modalCtx?.returnTo, productId, quantity, searchParams, selectedSku?.id]);
+  }, [appliedCoupon?.code, checkoutPath, couponCode, isModal, modalCtx?.returnTo, productId, quantity, searchParams, selectedAddonIds, selectedSku?.id]);
   const rechargeReturnTo = useMemo(() => {
     const shortfallAmount =
       balanceSummary.kind === "ready" && balanceSummary.shortfallCents > 0
@@ -1332,6 +1496,10 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
           orderNo: pendingBalanceOrder?.orderNo ?? null,
           customerEmail: (pendingBalanceOrder?.customerEmail ?? email.trim()) || null,
           skuId: pendingBalanceOrder?.skuId ?? selectedDatabaseSkuId,
+          quantity: pendingBalanceOrder?.quantity ?? quantity,
+          couponCode: pendingBalanceOrder?.couponCode ?? (activeCouponCode || couponCode.trim().toUpperCase() || null),
+          appliedCoupon: pendingBalanceOrder?.appliedCoupon ?? appliedCoupon,
+          addonIds: pendingBalanceOrder?.addonIds ?? activeAddonIds,
         })
       );
 
@@ -1452,11 +1620,15 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         }
         if (responseClassification.kind === "balance_insufficient_existing_order") {
           const requestId = responseClassification.requestId ?? clientRequestIdRef.current;
-          const existingOrder = {
+          const existingOrder: PendingBalanceOrder = {
             orderNo: responseClassification.orderNo,
             requestId,
             customerEmail: email.trim() || null,
             skuId: selectedDatabaseSkuId,
+            quantity,
+            couponCode: activeCouponCode || couponCode.trim().toUpperCase() || null,
+            appliedCoupon,
+            addonIds: activeAddonIds,
           };
           clientRequestIdRef.current = requestId;
           setPendingBalanceOrder(existingOrder);
@@ -1469,11 +1641,15 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         }
         if (responseClassification.kind === "existing_order_payment_error" && paymentMethod === "balance") {
           const requestId = responseClassification.requestId ?? clientRequestIdRef.current;
-          const existingOrder = {
+          const existingOrder: PendingBalanceOrder = {
             orderNo: responseClassification.orderNo,
             requestId,
             customerEmail: email.trim() || null,
             skuId: selectedDatabaseSkuId,
+            quantity,
+            couponCode: activeCouponCode || couponCode.trim().toUpperCase() || null,
+            appliedCoupon,
+            addonIds: activeAddonIds,
           };
           clientRequestIdRef.current = requestId;
           setPendingBalanceOrder(existingOrder);

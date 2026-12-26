@@ -283,7 +283,7 @@ function ProductDetailContent() {
     setAmountLimitDialogOpen,
     bitrefillBulkDialogOpen,
     setBitrefillBulkDialogOpen,
-    setPaymentMethod,
+    handleSelectPaymentMethod,
     paymentLimitProfile,
     riskDialogState,
     paymentChannels,
@@ -868,7 +868,7 @@ function ProductDetailContent() {
         setAmountLimitDialogOpen={setAmountLimitDialogOpen}
         bitrefillBulkDialogOpen={bitrefillBulkDialogOpen}
         setBitrefillBulkDialogOpen={setBitrefillBulkDialogOpen}
-        setPaymentMethod={setPaymentMethod}
+        setPaymentMethod={handleSelectPaymentMethod}
         riskDialogState={riskDialogState}
         paymentLimitProfile={paymentLimitProfile}
         paymentChannels={paymentChannels}

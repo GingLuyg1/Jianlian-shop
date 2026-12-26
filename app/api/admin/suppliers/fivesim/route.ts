@@ -45,7 +45,7 @@ export async function GET() {
         balance: String(profile.balance),
         frozenBalance: String(profile.frozenBalance),
         rating: profile.rating,
-        currency: "RUB",
+        currency: "USD",
       },
       configured: true,
       purchaseEnabled: isFivesimAutoPurchaseEnabled(),

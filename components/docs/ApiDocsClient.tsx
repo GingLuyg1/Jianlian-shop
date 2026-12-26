@@ -1096,10 +1096,10 @@ export default function ApiDocsClient() {
                   <Pill>ipWhitelistEnforced: true</Pill>。仅放行白名单内的出口 IP / CIDR，非白名单一律返回 HTTP <Pill>403</Pill>。
                 </p>
               </div>
-              <div className="rounded-2xl border border-amber-200/90 bg-amber-50/70 p-4 text-xs leading-6 text-amber-950 space-y-1">
-                <div className="font-bold">态 B · 尚未配置白名单</div>
+              <div className="rounded-2xl border border-rose-200/90 bg-rose-50/75 p-4 text-xs leading-6 text-rose-900 space-y-1">
+                <div className="font-bold">态 B · 尚未配置白名单 (Fail-Closed)</div>
                 <p>
-                  <Pill>ipWhitelistEnforced: false</Pill>。暂放行合法双请求头，但强烈建议生产上线前联系客服绑定固定出口 IP。
+                  服务端强制要求至少绑定 1 条有效公网 IP / CIDR；未配置时拒绝全部调用并返回 HTTP <Pill>403</Pill>（<Pill>Merchant IP whitelist is required</Pill>）。
                 </p>
               </div>
               <div className="rounded-2xl border border-rose-200/90 bg-rose-50/70 p-4 text-xs leading-6 text-rose-950 space-y-1">
@@ -1114,8 +1114,8 @@ export default function ApiDocsClient() {
               <div className="font-bold text-stone-900">支持的 IP / CIDR 格式规范</div>
               <ul className="list-disc pl-5 space-y-1">
                 <li><strong>IPv4 单 IP</strong>：例如 <Pill>203.0.113.10</Pill>（自动兼容代理传递的 <Pill>::ffff:203.0.113.10</Pill> 映射格式）。</li>
-                <li><strong>IPv4 CIDR 网段</strong>：仅允许掩码 <Pill>/8</Pill> 至 <Pill>/32</Pill>（例如 <Pill>203.0.113.0/24</Pill>）；明确拒绝 <Pill>0.0.0.0/0</Pill> 等超宽泛网段。</li>
-                <li><strong>IPv6 单 IP</strong>：例如 <Pill>2001:db8::1</Pill> 或 <Pill>2001:db8::1/128</Pill>（自动进行 IPv6 规范展开比对，压缩/全写形式等价）。</li>
+                <li><strong>IPv4 CIDR 网段</strong>：仅允许掩码 <Pill>/24</Pill> 至 <Pill>/32</Pill>（例如 <Pill>203.0.113.0/24</Pill>）；明确拒绝 <Pill>/0~/23</Pill> 等超宽泛网段与私网地址。</li>
+                <li><strong>IPv6 单 IP / CIDR</strong>：支持公网 IPv6 单 IP（例如 <Pill>2001:db8::1</Pill>）或 <Pill>/64</Pill> 至 <Pill>/128</Pill> 网段（例如 <Pill>2001:db8::/64</Pill>；IPv4 映射地址需 <Pill>/120~/128</Pill>），自动规范展开比对。</li>
               </ul>
             </div>
           </section>

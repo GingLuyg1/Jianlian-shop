@@ -73,9 +73,9 @@ function toFiniteNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function formatMoneyString(value: unknown, fallback = "0.00"): string {
+function formatPositiveMoneyString(value: unknown): string {
   const n = toFiniteNumber(value);
-  if (n === null) return fallback;
+  if (n === null || n <= 0) return "";
   return n.toFixed(2);
 }
 
@@ -123,6 +123,12 @@ function extractCards(raw: unknown): string[] {
   return [];
 }
 
+function formatMoneyString(value: unknown, fallback = "0.00"): string {
+  const n = toFiniteNumber(value);
+  if (n === null) return fallback;
+  return n.toFixed(2);
+}
+
 function mapGoodsRecord(entry: unknown): DidipifaProduct | null {
   const row = asRecord(entry);
   const id = row.id ?? row.goods_id ?? row.product_id;
@@ -130,7 +136,7 @@ function mapGoodsRecord(entry: unknown): DidipifaProduct | null {
   const title = String(row.title ?? row.name ?? row.goods_name ?? row.gd_name ?? "").trim();
   if (!title) return null;
 
-  const priceRaw = row.price ?? row.actual_price ?? row.unit_price ?? row.wholesale_price ?? 0;
+  const priceRaw = row.price ?? row.actual_price ?? row.unit_price ?? row.wholesale_price;
   const stockRaw = row.stock ?? row.in_stock ?? row.available_stock ?? row.carmi_count ?? 0;
   const salesRaw = row.sales ?? row.sales_volume ?? row.sold ?? 0;
   const sortRaw = row.category_name ?? row.group_name ?? row.category_id ?? row.group_id ?? null;
@@ -138,7 +144,7 @@ function mapGoodsRecord(entry: unknown): DidipifaProduct | null {
   return {
     id: typeof id === "number" || typeof id === "string" ? id : String(id),
     title,
-    price: formatMoneyString(priceRaw),
+    price: formatPositiveMoneyString(priceRaw),
     currency: String(row.currency ?? "CNY").trim().toUpperCase() || "CNY",
     stock: Math.max(0, Math.trunc(toFiniteNumber(stockRaw) ?? 0)),
     sales: Math.max(0, Math.trunc(toFiniteNumber(salesRaw) ?? 0)),

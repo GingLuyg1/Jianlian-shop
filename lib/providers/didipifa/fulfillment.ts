@@ -54,6 +54,12 @@ function parseNumericMoney(value: string | null): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+function parsePositiveMoney(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export async function fulfillDidipifaOrderWithSupabase(
   service: SupabaseClient,
   orderId: string,
@@ -66,12 +72,13 @@ export async function fulfillDidipifaOrderWithSupabase(
 
   const { data: order, error: orderError } = await service
     .from("orders")
-    .select("id,payment_status,status,customer_email")
+    .select("id,payment_status,status,refund_status,customer_email")
     .eq("id", orderId)
     .maybeSingle();
   if (orderError || !order) throw new Error("SUPPLIER_ORDER_READ_FAILED");
   if (
     order.payment_status !== "paid" ||
+    (order.refund_status && order.refund_status !== "none") ||
     ["cancelled", "expired", "refunded", "failed"].includes(String(order.status))
   ) {
     return summary;
@@ -79,7 +86,7 @@ export async function fulfillDidipifaOrderWithSupabase(
 
   const { data: items, error: itemError } = await service
     .from("order_items")
-    .select("id,order_id,quantity,delivery_type,delivery_status,product_snapshot")
+    .select("id,order_id,quantity,unit_price,line_total,delivery_type,delivery_status,product_snapshot")
     .eq("order_id", orderId);
   if (itemError) throw new Error("SUPPLIER_ITEMS_READ_FAILED");
 
@@ -190,30 +197,48 @@ export async function fulfillDidipifaOrderWithSupabase(
       if (claim.action === "QUERY" && claim.orderCode) {
         result = await client.getOrder(claim.orderCode);
       } else {
-        // Cost-drift circuit breaker: verify real-time upstream unit price against frozen supplier_max_unit_cost
+        // Cost-drift circuit breaker (Fail-Closed): ALWAYS verify live upstream unit price
+        // against frozen supplier_max_unit_cost and the order's actual unit sale price.
         const rawMaxCost = binding.supplier_max_unit_cost ?? binding.max_unit_cost;
-        const maxUnitCost = parseNumericMoney(
-          typeof rawMaxCost === "number" || typeof rawMaxCost === "string" ? String(rawMaxCost) : null
-        );
-        if (maxUnitCost !== null && maxUnitCost > 0) {
-          const detail = await client.getProduct(goodsId);
-          const realtimeUnitCost = parseNumericMoney(detail.price);
-          if (realtimeUnitCost === null || realtimeUnitCost > maxUnitCost + 0.0001) {
-            const costErrCode =
-              realtimeUnitCost === null ? "DIDIPIFA_REALTIME_PRICE_MISSING" : "DIDIPIFA_UNIT_COST_EXCEEDED";
-            await recordOutcome({
-              state: "FAILED",
-              retryable: false,
-              code: costErrCode,
-              orderCode: null,
-              deliveredContent: null,
-              supplierTotalPrice: null,
-              supplierUnitPrice: realtimeUnitCost,
-            });
-            summary.failed += 1;
-            summary.lastErrorCode = costErrCode;
-            continue;
-          }
+        const maxUnitCost = parsePositiveMoney(rawMaxCost);
+        const orderUnitSaleCny =
+          parsePositiveMoney((item as { unit_price?: unknown }).unit_price) ??
+          (quantity > 0 ? parsePositiveMoney(Number((item as { line_total?: unknown }).line_total) / quantity) : null);
+        const effectiveMaxCost =
+          maxUnitCost !== null && orderUnitSaleCny !== null
+            ? Math.min(maxUnitCost, orderUnitSaleCny)
+            : (maxUnitCost ?? orderUnitSaleCny);
+        if (effectiveMaxCost === null) {
+          await recordOutcome({
+            state: "FAILED",
+            retryable: false,
+            code: "DIDIPIFA_COST_CAP_UNAVAILABLE",
+            orderCode: null,
+            deliveredContent: null,
+            supplierTotalPrice: null,
+            supplierUnitPrice: null,
+          });
+          summary.failed += 1;
+          summary.lastErrorCode = "DIDIPIFA_COST_CAP_UNAVAILABLE";
+          continue;
+        }
+        const detail = await client.getProduct(goodsId);
+        const realtimeUnitCost = parsePositiveMoney(detail.price);
+        if (realtimeUnitCost === null || realtimeUnitCost > effectiveMaxCost + 0.0001) {
+          const costErrCode =
+            realtimeUnitCost === null ? "DIDIPIFA_REALTIME_PRICE_MISSING" : "DIDIPIFA_UNIT_COST_EXCEEDED";
+          await recordOutcome({
+            state: "FAILED",
+            retryable: false,
+            code: costErrCode,
+            orderCode: null,
+            deliveredContent: null,
+            supplierTotalPrice: null,
+            supplierUnitPrice: realtimeUnitCost,
+          });
+          summary.failed += 1;
+          summary.lastErrorCode = costErrCode;
+          continue;
         }
         // Didipifa POST /orders is strictly idempotent on request_id, so re-submitting
         // with the exact same request_id safely replays the existing order without double-charging.

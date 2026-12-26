@@ -52,7 +52,7 @@ export async function GET(request: Request) {
           name: String(row.name ?? row.title ?? "未命名接码商品"),
           price: row.price ?? row.amount ?? null,
           stock: row.stock ?? row.count ?? null,
-          currency: "CNY",
+          currency: "USD",
         };
       });
       return json({
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
       supplier: "5mail API 接码邮箱",
       balance: {
         balance: res.balance === null ? "0.00" : String(res.balance),
-        currency: "CNY",
+        currency: "USD",
       },
       configured: true,
       purchaseEnabled: isFivemailAutoPurchaseEnabled(),

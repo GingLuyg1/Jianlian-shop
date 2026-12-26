@@ -41,6 +41,15 @@ export function parseRetainedCheckoutOrder(value: unknown): {
   orderNo: string;
   customerEmail: string | null;
   skuId: string | null;
+  quantity: number | null;
+  couponCode: string | null;
+  appliedCoupon: {
+    code: string;
+    name: string;
+    appliedDiscount: number;
+    finalAmount: number;
+  } | null;
+  addonIds: string[];
 } | null;
 export function getRetainedOrderCustomerEmail(payload: unknown, expectedOrderNo: string): string | null;
 export function createCheckoutSubmissionGuard(): {

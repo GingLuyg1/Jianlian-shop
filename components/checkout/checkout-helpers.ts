@@ -69,6 +69,10 @@ export type PendingBalanceOrder = {
   requestId: string;
   customerEmail: string | null;
   skuId: string | null;
+  quantity?: number | null;
+  couponCode?: string | null;
+  appliedCoupon?: AppliedCoupon | null;
+  addonIds?: string[];
 };
 
 export function createCheckoutClientRequestId() {

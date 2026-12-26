@@ -59,6 +59,7 @@ type BitrefillOrderCandidate = {
   productId: string;
   skuId: string | null;
   quantity: number;
+  unitPriceCny: number;
   lineTotalCny: number;
   supplierProductId: string;
   supplierSku: string;
@@ -237,12 +238,13 @@ async function loadBitrefillCandidates(
 ): Promise<BitrefillOrderCandidate[]> {
   const { data: order, error: orderErr } = await service
     .from("orders")
-    .select("id,payment_status,status,currency,total_amount")
+    .select("id,payment_status,status,refund_status,currency,total_amount")
     .eq("id", orderId)
     .single();
   if (orderErr || !order) return [];
   if (
     order.payment_status !== "paid"
+    || (order.refund_status && order.refund_status !== "none")
     || ["cancelled", "expired", "refunded", "failed"].includes(String(order.status ?? ""))
   ) {
     return [];
@@ -250,7 +252,7 @@ async function loadBitrefillCandidates(
 
   const { data: items, error: itemsErr } = await service
     .from("order_items")
-    .select("id,order_id,product_id,sku_id,quantity,line_total,delivery_type,delivery_status,product_snapshot")
+    .select("id,order_id,product_id,sku_id,quantity,unit_price,line_total,delivery_type,delivery_status,product_snapshot")
     .eq("order_id", orderId)
     .order("id");
   if (itemsErr || !Array.isArray(items)) return [];
@@ -281,6 +283,7 @@ async function loadBitrefillCandidates(
       productId: String(item.product_id),
       skuId: item.sku_id ? String(item.sku_id) : null,
       quantity: Number(item.quantity ?? 1),
+      unitPriceCny: Number(item.unit_price ?? 0),
       lineTotalCny: Number(item.line_total ?? 0),
       supplierProductId,
       supplierSku,
@@ -852,6 +855,79 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
           // Best-effort delivery log
         }
         throw new Error(`BITREFILL_UNIT_COST_EXCEEDED:${unitUsdCost}>${candidate.maxUnitCostUsd}`);
+      }
+
+      const retailUnitCny =
+        candidate.unitPriceCny > 0
+          ? candidate.unitPriceCny
+          : candidate.quantity > 0
+            ? candidate.lineTotalCny / candidate.quantity
+            : 0;
+      const liveCostCny = Number((unitUsdCost * usdCnyRate).toFixed(4));
+      if (candidate.maxUnitCostUsd == null && retailUnitCny <= 0) {
+        try {
+          await service.rpc("write_delivery_log", {
+            p_order_id: candidate.orderId,
+            p_order_item_id: candidate.orderItemId,
+            p_inventory_id: null,
+            p_trigger_source: triggerSource,
+            p_event_type: "delivery_failed",
+            p_message: "Bitrefill 缺少成本上限且订单有效单价为 0，已中止自动采购转人工处理",
+            p_detail: {
+              supplier: "bitrefill",
+              reason: "BITREFILL_COST_CAP_UNAVAILABLE",
+              unit_usd_cost: unitUsdCost,
+              usd_cny_rate: usdCnyRate,
+              live_cost_cny: liveCostCny,
+              retail_unit_cny: retailUnitCny,
+            },
+          });
+        } catch {
+          // Best-effort delivery log
+        }
+        throw new Error("BITREFILL_COST_CAP_UNAVAILABLE");
+      }
+      if (retailUnitCny > 0 && liveCostCny > retailUnitCny + 0.01) {
+        void notifyBitrefillCostAnomaly({
+          reason: "自动采购触发零售价防亏红线拦截 (liveCostCny > retailUnitCny)",
+          usdCnyRate,
+          orderId: candidate.orderId,
+          anomalies: [
+            {
+              kind: "COST_CAP_EXCEEDED",
+              skuId: candidate.skuId ?? candidate.productId,
+              skuTitle: `${candidate.supplierProductId} / ${candidate.supplierSku}`,
+              supplierProductId: candidate.supplierProductId,
+              supplierSku: candidate.supplierSku,
+              currentMaxUnitCostUsd: candidate.maxUnitCostUsd,
+              liveUsdCost: unitUsdCost,
+              currentRetailCny: retailUnitCny,
+              liveCostCny: Number(liveCostCny.toFixed(2)),
+              detail: `折合成本 ¥${liveCostCny.toFixed(2)} 高于订单实付单价 ¥${retailUnitCny.toFixed(2)}`,
+            },
+          ],
+        });
+        try {
+          await service.rpc("write_delivery_log", {
+            p_order_id: candidate.orderId,
+            p_order_item_id: candidate.orderItemId,
+            p_inventory_id: null,
+            p_trigger_source: triggerSource,
+            p_event_type: "delivery_failed",
+            p_message: `Bitrefill 折合成本 ¥${liveCostCny.toFixed(2)} 高于实付单价 ¥${retailUnitCny.toFixed(2)}，已中止自动采购转人工处理`,
+            p_detail: {
+              supplier: "bitrefill",
+              reason: "BITREFILL_UNIT_COST_EXCEEDS_RETAIL",
+              unit_usd_cost: unitUsdCost,
+              usd_cny_rate: usdCnyRate,
+              live_cost_cny: liveCostCny,
+              retail_unit_cny: retailUnitCny,
+            },
+          });
+        } catch {
+          // Best-effort delivery log
+        }
+        throw new Error(`BITREFILL_UNIT_COST_EXCEEDS_RETAIL:${liveCostCny.toFixed(2)}>${retailUnitCny.toFixed(2)}`);
       }
 
       const dailyLimitUsd = parseBitrefillDailyLimitUsd(env);

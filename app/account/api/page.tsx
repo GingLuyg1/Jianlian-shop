@@ -755,7 +755,7 @@ export default function AccountApiPage() {
                   rows={3}
                   value={applyIps}
                   onChange={(e) => setApplyIps(e.target.value)}
-                  placeholder={"例如：203.0.113.10 或 203.0.113.0/24（每行一个；IPv4 支持 /8~/32，IPv6 支持单 IP 或 /128）"}
+                  placeholder={"例如：203.0.113.10 或 203.0.113.0/24（每行一个；IPv4 支持单 IP 或 /24~/32，IPv6 支持单 IP 或 /64~/128）"}
                   className="w-full rounded-xl border border-orange-200 bg-white p-3 font-mono text-xs text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/40"
                   required
                 />
@@ -1572,10 +1572,10 @@ export default function AccountApiPage() {
                     </p>
                   </div>
                 ) : whitelistState === "unconfigured" ? (
-                  <div className="rounded-2xl border border-amber-200 bg-amber-50/75 p-4 text-xs leading-6 text-amber-950">
-                    <div className="font-bold">当前状态：尚未配置固定出口 IP 白名单（暂放行合法凭证请求）</div>
+                  <div className="rounded-2xl border border-rose-200 bg-rose-50/80 p-4 text-xs leading-6 text-rose-900">
+                    <div className="font-bold">当前状态：尚未配置固定出口 IP 白名单（Fail-Closed 拦截中）</div>
                     <p className="mt-1">
-                      当前凭合法 <code className="font-mono">AppID + AppSecret</code> 可从任意出口 IP 调用 <code className="font-mono">/api/v1/*</code>。强烈建议上线生产前联系在线客服绑定固定出口 IP / CIDR，绑定后非白名单 IP 将被立即拦截。
+                      依据服务端安全策略，商户必须至少绑定 <strong>1 条有效公网 IP / CIDR</strong> 后方可调用 <code className="font-mono">/api/v1/*</code>，未配置时所有请求均将返回 HTTP <code className="font-mono">403</code>。请联系在线客服添加出口 IP。
                     </p>
                   </div>
                 ) : (
@@ -1621,7 +1621,7 @@ export default function AccountApiPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 text-xs">
                   <div className="space-y-0.5">
                     <div className="font-bold text-slate-800">如需新增、变更或停用服务器出口 IP？</div>
-                    <div className="text-slate-500">请携带商户 AppID 与目标公网 IP / CIDR 联系在线客服，支持 IPv4 单 IP、/8~/32 网段及 IPv6 单 IP。</div>
+                    <div className="text-slate-500">请携带商户 AppID 与目标公网 IP / CIDR 联系在线客服，支持 IPv4 单 IP / /24~/32 及 IPv6 单 IP / /64~/128。</div>
                   </div>
                   <div className="flex items-center gap-2">
                     <Button
@@ -1651,8 +1651,8 @@ export default function AccountApiPage() {
               <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2">
                 <h3 className="text-sm font-bold text-slate-900">密钥与白名单三态风控规范</h3>
                 <ul className="list-disc pl-5 text-xs text-slate-600 space-y-1.5 leading-relaxed">
-                  <li><strong>态 1（已配置有效 IP）</strong>：服务端严格校验来源公网 IP（支持 IPv4 单 IP / <code>/8~/32</code> 与 IPv6 单 IP / <code>/128</code>），非白名单直接返回 <code>403</code>。</li>
-                  <li><strong>态 2（尚未配置白名单）</strong>：放行合法 <code>AppID + AppSecret</code> 请求，但建议生产部署前务必完成 IP 加白以防密钥泄露被滥用。</li>
+                  <li><strong>态 1（已配置有效 IP）</strong>：服务端严格校验来源公网 IP（支持 IPv4 单 IP / <code>/24~/32</code> 与 IPv6 单 IP / <code>/64~/128</code>），非白名单直接返回 <code>403</code>。</li>
+                  <li><strong>态 2（尚未配置白名单 · Fail-Closed）</strong>：必须至少绑定 1 条有效公网 IP / CIDR；未配置时服务端拒绝调用并返回 <code>403</code>。</li>
                   <li><strong>态 3（白名单全部停用 · Fail-Closed）</strong>：若名下白名单记录被全部停用，系统将拒绝全部调用并返回 <code>403</code>，避免误放行。</li>
                   <li>严禁在前端网页、小程序、客户端安装包或公开 Git 仓库中硬编码 <code>AppSecret</code>。</li>
                 </ul>

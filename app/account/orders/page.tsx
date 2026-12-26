@@ -59,6 +59,7 @@ import { CountdownTimer, useExpiryReached } from "@/components/ui/CountdownTimer
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { GlassConfirmDialog } from "@/components/ui/GlassConfirmDialog";
 import { Input } from "@/components/ui/input";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
@@ -66,6 +67,7 @@ import { getOrderErrorMessage } from "@/lib/orders/order-queries";
 import { formatCustomerVisibleOrderNote } from "@/lib/orders/order-note-display.mjs";
 import { normalizeOrderItemDeliveryType } from "@/lib/orders/order-fulfillment-status";
 import {
+  canUserCancelOrder,
   getBep20PaymentAction,
   getBep20PaymentNotice,
   getUserOrderDisplayStatus,
@@ -257,6 +259,8 @@ function MyOrdersContent() {
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [selectedGuestOrder, setSelectedGuestOrder] = useState<GuestLookupOrder | null>(null);
   const [selectedGuestReceiptOrder, setSelectedGuestReceiptOrder] = useState<GuestLookupOrder | null>(null);
+  const [cancelTargetOrder, setCancelTargetOrder] = useState<OrderRecord | null>(null);
+  const [cancellingOrderNo, setCancellingOrderNo] = useState<string | null>(null);
 
   // Unified guest order lookup state (Email OTP tab + OrderNo+Token credential tab)
   const [guestQueryTab, setGuestQueryTab] = useState<"email" | "token">("email");
@@ -567,6 +571,36 @@ function MyOrdersContent() {
     };
     await Promise.all([refreshDetail(), loadOrders(true)]);
   }, [loadOrders, identity.epoch]);
+
+  const handleConfirmCancelOrder = useCallback(async () => {
+    if (!cancelTargetOrder || cancellingOrderNo) return;
+    const targetNo = cancelTargetOrder.order_no;
+    setCancellingOrderNo(targetNo);
+    try {
+      const response = await fetchWithTimeout(`/api/orders/${encodeURIComponent(targetNo)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ reason: "user_cancelled" }),
+      });
+      const payload = (await response.json().catch(() => null)) as { error?: string; ok?: boolean } | null;
+      if (!response.ok || payload?.ok === false) {
+        toast.error(payload?.error || "取消订单失败，请稍后重试或联系客服。");
+        return;
+      }
+      toast.success(`订单 ${targetNo} 已取消`);
+      setCancelTargetOrder(null);
+      await refreshSelectedOrder(targetNo);
+    } catch (cancelErr) {
+      toast.error(getOrderErrorMessage(cancelErr, "取消订单失败，请稍后重试。"));
+    } finally {
+      setCancellingOrderNo(null);
+    }
+  }, [cancelTargetOrder, cancellingOrderNo, refreshSelectedOrder]);
+
+  const isOrderCancellableByMember = (order: OrderRecord, action: ReturnType<typeof getBep20PaymentAction>) =>
+    canUserCancelOrder(order.status) &&
+    normalizePaymentStatus(order.payment_status) === "unpaid" &&
+    action?.kind !== "status";
 
   const [statusFilter, setStatusFilter] = useState<OrderFilterKey>("all");
 
@@ -1816,6 +1850,18 @@ function MyOrdersContent() {
                             <Link href={`/payment?order=${encodeURIComponent(order.order_no)}`}>继续支付</Link>
                           </Button>
                         ) : null}
+                        {isOrderCancellableByMember(order, paymentAction) ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={cancellingOrderNo === order.order_no}
+                            className="h-8 rounded-full border-rose-200 bg-rose-50/75 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 hover:text-rose-800"
+                            onClick={() => setCancelTargetOrder(order)}
+                          >
+                            {cancellingOrderNo === order.order_no ? "取消中..." : "取消订单"}
+                          </Button>
+                        ) : null}
                         <Button
                           type="button"
                           variant="outline"
@@ -1894,6 +1940,26 @@ function MyOrdersContent() {
         onClose={() => setSelectedOrder(null)}
         onCopyOrderNo={copyOrderNo}
         onOrderUpdated={refreshSelectedOrder}
+        onRequestCancel={(order) => setCancelTargetOrder(order)}
+        cancellingOrderNo={cancellingOrderNo}
+      />
+
+      <GlassConfirmDialog
+        open={Boolean(cancelTargetOrder)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !cancellingOrderNo) setCancelTargetOrder(null);
+        }}
+        title="确认取消待支付订单？"
+        description={
+          cancelTargetOrder
+            ? `取消后订单 ${cancelTargetOrder.order_no} 将立即关闭并释放锁定库存，如需购买请重新下单。`
+            : ""
+        }
+        confirmLabel={cancellingOrderNo ? "正在取消..." : "确认取消"}
+        cancelLabel="暂不取消"
+        variant="destructive"
+        loading={Boolean(cancellingOrderNo)}
+        onConfirm={handleConfirmCancelOrder}
       />
 
       <GuestOrderDetailModal
@@ -1979,31 +2045,7 @@ function OrderEmailQueryDialog({
       }
 
       if (!isSignedInMember) {
-        setLoading(true);
-        setError("");
-        try {
-          const response = await fetchWithTimeout("/api/order-query", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              mode: "email",
-              email: emailToQuery,
-            }),
-          });
-          const result = (await response.json().catch(() => null)) as { orders?: GuestLookupOrder[]; error?: string } | null;
-          if (!isCurrent()) return;
-          if (!response.ok) throw new Error(result?.error ?? "订单查询失败");
-          const list = Array.isArray(result?.orders) ? result!.orders : [];
-          setGuestOrders(list);
-          setCount(list.length);
-        } catch (queryError) {
-          if (!isCurrent()) return;
-          setError(getOrderErrorMessage(queryError, "订单查询失败，请稍后重试"));
-          setGuestOrders([]);
-          setCount(0);
-        } finally {
-          if (isCurrent()) { setLoading(false); queryRequest.current = null; }
-        }
+        setError("游客查单需要重新通过邮箱验证码验证。请返回上一页重新获取验证码查询。");
         return;
       }
 
@@ -2178,8 +2220,19 @@ function OrderEmailQueryDialog({
             <div className="flex h-full items-center justify-center rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
               <div className="text-center">
                 <div>{error}</div>
-                <Button variant="outline" size="sm" className="mt-4" onClick={() => void queryOrders(page, queryEmail)}>
-                  重试
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => {
+                    if (!isSignedInMember) {
+                      onClose();
+                      return;
+                    }
+                    void queryOrders(page, queryEmail);
+                  }}
+                >
+                  {!isSignedInMember ? "返回重新验证邮箱" : "重试"}
                 </Button>
               </div>
             </div>
@@ -2652,12 +2705,16 @@ function UserOrderDrawer({
   onClose,
   onCopyOrderNo,
   onOrderUpdated,
+  onRequestCancel,
+  cancellingOrderNo,
 }: {
   order: OrderRecord | null;
   stacked?: boolean;
   onClose: () => void;
   onCopyOrderNo: (orderNo: string) => void;
   onOrderUpdated: (orderNo: string) => Promise<void>;
+  onRequestCancel: (order: OrderRecord) => void;
+  cancellingOrderNo: string | null;
 }) {
   const [closingOrder, setClosingOrder] = useState<OrderRecord | null>(null);
   useEffect(() => {
@@ -2721,6 +2778,20 @@ function UserOrderDrawer({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            {canUserCancelOrder(order.status) &&
+            normalizePaymentStatus(order.payment_status) === "unpaid" &&
+            paymentAction?.kind !== "status" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={cancellingOrderNo === order.order_no}
+                onClick={() => onRequestCancel(order)}
+                className="h-8 rounded-xl border-rose-200 bg-rose-50/80 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 hover:text-rose-800"
+              >
+                {cancellingOrderNo === order.order_no ? "取消中..." : "取消订单"}
+              </Button>
+            ) : null}
             <WhiteLabelReceiptButton
               order={order}
               label="英文收据"

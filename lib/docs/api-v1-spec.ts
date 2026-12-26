@@ -361,7 +361,7 @@ export const API_HARD_PITFALL_RULES: ApiPitfallRule[] = [
     id: "whitelist-three-states",
     title: "5. 牢记 IP 白名单三态与 Fail-Closed 拦截原则",
     detail:
-      "态 A（已绑定有效 IP）：仅放行列表内 IPv4 单 IP / CIDR (/8~/32) 或 IPv6 单 IP (/128)；态 B（从未配置白名单）：暂放行合法双头请求，建议上线前尽快联系客服加白；态 C（历史白名单被全部停用）：服务端自动 fail-closed 拦截全部请求返回 403。",
+      "态 A（已绑定有效 IP）：仅放行列表内公网 IPv4 单 IP / CIDR (/24~/32) 或 IPv6 单 IP / CIDR (/64~/128)；态 B（从未配置白名单 · Fail-Closed）：服务端强制要求至少绑定 1 条有效公网 IP / CIDR，未配置时直接返回 403；态 C（历史白名单被全部停用 · Fail-Closed）：拒绝全部调用返回 403。",
   },
   {
     id: "security-redaction",

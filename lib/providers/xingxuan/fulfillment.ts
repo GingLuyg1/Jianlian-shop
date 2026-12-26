@@ -42,10 +42,10 @@ function parseClaim(value: unknown): SupplierClaim {
   };
 }
 
-function parseNumericMoney(value: unknown): number | null {
+function parsePositiveMoney(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? n : null;
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 function extractMuseInviteCode(note: unknown): string | null {
@@ -180,7 +180,7 @@ export async function fulfillXingxuanOrderWithSupabase(
 
   const { data: items, error: itemError } = await service
     .from("order_items")
-    .select("id,order_id,quantity,delivery_type,delivery_status,product_snapshot")
+    .select("id,order_id,quantity,unit_price,line_total,delivery_type,delivery_status,product_snapshot")
     .eq("order_id", orderId);
   if (itemError) throw new Error("SUPPLIER_ITEMS_READ_FAILED");
 
@@ -309,30 +309,66 @@ export async function fulfillXingxuanOrderWithSupabase(
         }
         rawResponse = await client.getOrder(claim.orderCode);
       } else {
-        // Cost-drift circuit breaker: verify real-time upstream unit price against frozen supplier_max_unit_cost
-        const maxUnitCost = parseNumericMoney(binding.supplier_max_unit_cost ?? binding.max_unit_cost);
-        if (maxUnitCost !== null && maxUnitCost > 0) {
-          const detail = await client.getProduct(String(rawProductId ?? skuId).trim());
-          const matchedVariant = Array.isArray(detail.skuVariants)
-            ? detail.skuVariants.find((v) => String(v.id ?? "") === String(skuId))
-            : null;
-          const realtimeUnitCost = parseNumericMoney(matchedVariant?.price ?? detail.price);
-          if (realtimeUnitCost === null || realtimeUnitCost > maxUnitCost + 0.0001) {
-            const costErrCode =
-              realtimeUnitCost === null ? "XINGXUAN_REALTIME_PRICE_MISSING" : "XINGXUAN_UNIT_COST_EXCEEDED";
-            await recordOutcome({
-              state: "FAILED",
-              retryable: false,
-              code: costErrCode,
-              orderCode: null,
-              deliveredContent: null,
-              supplierTotalPrice: null,
-              supplierUnitPrice: realtimeUnitCost,
-            });
-            summary.failed += 1;
-            summary.lastErrorCode = costErrCode;
-            continue;
-          }
+        // Cost-drift circuit breaker (Fail-Closed): ALWAYS verify live upstream SKU unit price
+        // (never fall back to parent detail.price) against frozen supplier_max_unit_cost and order sale price.
+        const maxUnitCost = parsePositiveMoney(binding.supplier_max_unit_cost ?? binding.max_unit_cost);
+        const orderUnitSaleCny =
+          parsePositiveMoney((item as { unit_price?: unknown }).unit_price) ??
+          (quantity > 0 ? parsePositiveMoney(Number((item as { line_total?: unknown }).line_total) / quantity) : null);
+        const effectiveMaxCost =
+          maxUnitCost !== null && orderUnitSaleCny !== null
+            ? Math.min(maxUnitCost, orderUnitSaleCny)
+            : (maxUnitCost ?? orderUnitSaleCny);
+        if (effectiveMaxCost === null) {
+          await recordOutcome({
+            state: "FAILED",
+            retryable: false,
+            code: "XINGXUAN_COST_CAP_UNAVAILABLE",
+            orderCode: null,
+            deliveredContent: null,
+            supplierTotalPrice: null,
+            supplierUnitPrice: null,
+          });
+          summary.failed += 1;
+          summary.lastErrorCode = "XINGXUAN_COST_CAP_UNAVAILABLE";
+          continue;
+        }
+        const detail = await client.getProduct(String(rawProductId ?? skuId).trim());
+        const matchedVariant = Array.isArray(detail.skuVariants)
+          ? detail.skuVariants.find(
+              (v) => String(v.id ?? "") === String(skuId) && v.isActive !== false
+            )
+          : null;
+        if (!matchedVariant) {
+          await recordOutcome({
+            state: "FAILED",
+            retryable: false,
+            code: "XINGXUAN_SKU_NOT_FOUND",
+            orderCode: null,
+            deliveredContent: null,
+            supplierTotalPrice: null,
+            supplierUnitPrice: null,
+          });
+          summary.failed += 1;
+          summary.lastErrorCode = "XINGXUAN_SKU_NOT_FOUND";
+          continue;
+        }
+        const realtimeUnitCost = parsePositiveMoney(matchedVariant.price);
+        if (realtimeUnitCost === null || realtimeUnitCost > effectiveMaxCost + 0.0001) {
+          const costErrCode =
+            realtimeUnitCost === null ? "XINGXUAN_REALTIME_PRICE_MISSING" : "XINGXUAN_UNIT_COST_EXCEEDED";
+          await recordOutcome({
+            state: "FAILED",
+            retryable: false,
+            code: costErrCode,
+            orderCode: null,
+            deliveredContent: null,
+            supplierTotalPrice: null,
+            supplierUnitPrice: realtimeUnitCost,
+          });
+          summary.failed += 1;
+          summary.lastErrorCode = costErrCode;
+          continue;
         }
         rawResponse = await client.createOrder({
           skuId,

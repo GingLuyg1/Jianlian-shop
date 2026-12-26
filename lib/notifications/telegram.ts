@@ -549,6 +549,8 @@ export async function sendTelegramDirectReply(params: {
     chatId: params.chatId,
     html: params.html,
     apiBaseUrl: config.apiBaseUrl,
+    relayUrl: config.relayUrl,
+    relaySecret: config.relaySecret,
     replyMarkup: params.replyMarkup,
     replyToMessageId: params.replyToMessageId,
     timeoutMs: 12000,

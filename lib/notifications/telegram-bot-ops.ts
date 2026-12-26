@@ -2,7 +2,8 @@ import "server-only";
 
 import { createBitrefillMcpReadonlyClient } from "@/lib/providers/bitrefill/mcp-readonly-client.mjs";
 import { createDidipifaClient } from "@/lib/providers/didipifa/client";
-import { getKuajingZyReadonlyRuntime } from "@/lib/providers/kuajingzy/production-server";
+import { fetchFivemailBalance, isFivemailConfigured } from "@/lib/providers/fivemail/client";
+import { fetchFivesimProfile, isFivesimConfigured } from "@/lib/providers/fivesim/client";
 import { createXingxuanClient } from "@/lib/providers/xingxuan/client";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { listAdminServerTickets } from "@/lib/tickets/server";
@@ -120,15 +121,16 @@ async function fetchOneSupplierBalance(
   return runSupplierBalanceCheck({
     name,
     fn,
-    // A 522 normally arrives after the generic 8s timer. Avoid overlapping balance requests.
-    timeoutMs: name === "跨境资源网" ? 26000 : SUPPLIER_TIMEOUT_MS,
-    maxAttempts: name === "跨境资源网" ? 1 : SUPPLIER_MAX_ATTEMPTS,
+    timeoutMs: SUPPLIER_TIMEOUT_MS,
+    maxAttempts: SUPPLIER_MAX_ATTEMPTS,
     retryDelayMs: SUPPLIER_RETRY_DELAY_MS,
   });
 }
 
 export async function collectSupplierBalancesData(): Promise<SupplierBalanceRow[]> {
   const didipifaThreshold = Number(process.env.DIDIPIFA_LOW_BALANCE_THRESHOLD_CNY) || 20;
+  const fivesimThresholdUsd = Number(process.env.FIVESIM_LOW_BALANCE_THRESHOLD_USD) || 2;
+  const fivemailThresholdUsd = Number(process.env.FIVEMAIL_LOW_BALANCE_THRESHOLD_USD) || 2;
 
   return Promise.all([
     fetchOneSupplierBalance("滴滴批发网", async () => {
@@ -138,10 +140,6 @@ export async function collectSupplierBalancesData(): Promise<SupplierBalanceRow[
     fetchOneSupplierBalance("星选AI", async () => {
       const bal = await createXingxuanClient().getBalance();
       return { amount: bal?.balance ?? null, currency: bal?.currency || "CNY", lowThreshold: 10 };
-    }),
-    fetchOneSupplierBalance("跨境资源网", async () => {
-      const bal = await getKuajingZyReadonlyRuntime(25000).readBalance();
-      return { amount: bal?.availableBalance ?? null, currency: "CNY", lowThreshold: 10 };
     }),
     fetchOneSupplierBalance("Bitrefill", async () => {
       const apiKey = process.env.BITREFILL_API_KEY;
@@ -157,6 +155,20 @@ export async function collectSupplierBalancesData(): Promise<SupplierBalanceRow[
         result.balances.find((entry: { paymentMethod: string; currency: string }) => entry.paymentMethod === "balance" && entry.currency === "USD") ??
         result.balances.find((entry: { paymentMethod: string }) => entry.paymentMethod === "balance");
       return { amount: wallet?.availableAmount ?? null, currency: wallet?.currency || "USD", lowThreshold: 20 };
+    }),
+    fetchOneSupplierBalance("5SIM 全球接码", async () => {
+      if (!isFivesimConfigured()) {
+        throw new Error("NOT_CONFIGURED");
+      }
+      const profile = await fetchFivesimProfile();
+      return { amount: profile.balance, currency: "USD", lowThreshold: fivesimThresholdUsd };
+    }),
+    fetchOneSupplierBalance("5mail API 接码", async () => {
+      if (!isFivemailConfigured()) {
+        throw new Error("NOT_CONFIGURED");
+      }
+      const res = await fetchFivemailBalance();
+      return { amount: res.balance ?? null, currency: "USD", lowThreshold: fivemailThresholdUsd };
     }),
   ]);
 }

@@ -1677,10 +1677,31 @@ export default function TempPhoneWorkspaceClient() {
                   </div>
                 </div>
 
-                <div className="shrink-0 border-t border-[#ebd8c7]/80 bg-white/95 px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3">
+                <div className="shrink-0 space-y-2 border-t border-[#ebd8c7]/80 bg-white/95 px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3">
+                  <button
+                    type="button"
+                    data-testid="temp-phone-mobile-checkout-submit"
+                    disabled={submitting || !selectedOffer || selectedOffer.stock <= 0 || !channelReady}
+                    onClick={() => void handleCheckout()}
+                    className="inline-flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#D96325] to-[#BC4715] text-sm font-black text-white shadow-md disabled:opacity-45"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        分配中…
+                      </>
+                    ) : selectedOffer ? (
+                      <>
+                        <Zap className="h-4 w-4" />
+                        确认支付并取号 · ¥{selectedOffer.sellPriceCny.toFixed(2)}
+                      </>
+                    ) : (
+                      "请选择通道"
+                    )}
+                  </button>
                   <label
                     className={cn(
-                      "mb-2 flex cursor-pointer items-start gap-2 rounded-xl px-2 py-1.5 text-[11px] leading-4 text-[#5c4a3c]",
+                      "mt-2 flex cursor-pointer items-start gap-2 rounded-xl px-2 py-1.5 text-[11px] leading-4 text-[#5c4a3c]",
                       agreementError && "border border-rose-300 bg-rose-50/70 text-rose-700"
                     )}
                   >
@@ -1704,27 +1725,6 @@ export default function TempPhoneWorkspaceClient() {
                       </Link>
                     </span>
                   </label>
-                  <button
-                    type="button"
-                    data-testid="temp-phone-mobile-checkout-submit"
-                    disabled={submitting || !selectedOffer || selectedOffer.stock <= 0 || !channelReady}
-                    onClick={() => void handleCheckout()}
-                    className="inline-flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#D96325] to-[#BC4715] text-sm font-black text-white shadow-md disabled:opacity-45"
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        分配中…
-                      </>
-                    ) : selectedOffer ? (
-                      <>
-                        <Zap className="h-4 w-4" />
-                        确认支付并取号 · ¥{selectedOffer.sellPriceCny.toFixed(2)}
-                      </>
-                    ) : (
-                      "请选择通道"
-                    )}
-                  </button>
                 </div>
               </DialogContent>
             </Dialog>
@@ -2375,78 +2375,80 @@ export default function TempPhoneWorkspaceClient() {
             </div>
 
             {/* 底部 7:3 行动按钮 */}
-            <label
-              data-testid="temp-phone-agreement-label"
-              className={cn(
-                "flex shrink-0 cursor-pointer items-start gap-2 rounded-xl px-2 py-1.5 text-[11px] leading-4 text-[#5c4a3c]",
-                agreementError && "border border-rose-300 bg-rose-50/70 text-rose-700"
-              )}
-            >
-              <input
-                type="checkbox"
-                data-testid="temp-phone-agreement-checkbox"
-                checked={agreementAccepted}
-                onChange={(e) => {
-                  setAgreementAccepted(e.target.checked);
-                  if (e.target.checked) setAgreementError(false);
-                }}
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#D96325]"
-              />
-              <span>
-                我已阅读并同意{" "}
-                <Link href="/terms" target="_blank" className="font-semibold text-[#c2410c] underline underline-offset-2">
-                  用户协议
-                </Link>{" "}
-                与{" "}
-                <Link href="/refund" target="_blank" className="font-semibold text-[#c2410c] underline underline-offset-2">
-                  退款政策
-                </Link>
-                {agreementError ? "（请先勾选确认）" : ""}
-              </span>
-            </label>
-            <div className="grid shrink-0 grid-cols-[7fr_3fr] gap-2 border-t border-[#ebd8c7]/70 pt-2.5">
-              <button
-                type="button"
-                disabled={submitting || !selectedOffer || selectedOffer.stock <= 0 || !channelReady}
-                onClick={() => void handleCheckout()}
-                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3 text-sm font-black text-white shadow-md shadow-orange-500/20 transition hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    分配中…
-                  </>
-                ) : selectedOffer ? (
-                  <>
-                    <Zap className="h-4 w-4" />
-                    立即取号 · ¥{selectedOffer.sellPriceCny.toFixed(2)}
-                  </>
-                ) : (
-                  "请选择通道"
-                )}
-              </button>
-              <button
-                type="button"
-                data-testid="global-sms-open-inbox-drawer"
-                onClick={() => setDrawerOpen(true)}
+            <div className="shrink-0 space-y-2 border-t border-[#ebd8c7]/70 pt-2.5">
+              <div className="grid shrink-0 grid-cols-[7fr_3fr] gap-2">
+                <button
+                  type="button"
+                  disabled={submitting || !selectedOffer || selectedOffer.stock <= 0 || !channelReady}
+                  onClick={() => void handleCheckout()}
+                  className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3 text-sm font-black text-white shadow-md shadow-orange-500/20 transition hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      分配中…
+                    </>
+                  ) : selectedOffer ? (
+                    <>
+                      <Zap className="h-4 w-4" />
+                      立即取号 · ¥{selectedOffer.sellPriceCny.toFixed(2)}
+                    </>
+                  ) : (
+                    "请选择通道"
+                  )}
+                </button>
+                <button
+                  type="button"
+                  data-testid="global-sms-open-inbox-drawer"
+                  onClick={() => setDrawerOpen(true)}
+                  className={cn(
+                    glass.button,
+                    "relative inline-flex h-11 items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-bold text-[#9a4b1f] transition hover:border-primary hover:bg-white/95 hover:text-primary"
+                  )}
+                >
+                  <Inbox className="h-4 w-4 text-primary" />
+                  接码箱
+                  {activations.length > 0 ? (
+                    <span
+                      className={cn(
+                        "absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[10px] font-black text-white ring-2 ring-white",
+                        pendingCount > 0 ? "bg-rose-500" : "bg-emerald-500"
+                      )}
+                    >
+                      {pendingCount > 0 ? pendingCount : activations.length}
+                    </span>
+                  ) : null}
+                </button>
+              </div>
+              <label
+                data-testid="temp-phone-agreement-label"
                 className={cn(
-                  glass.button,
-                  "relative inline-flex h-11 items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-bold text-[#9a4b1f] transition hover:border-primary hover:bg-white/95 hover:text-primary"
+                  "flex shrink-0 cursor-pointer items-start gap-2 rounded-xl px-2 py-1 text-[11px] leading-4 text-[#5c4a3c]",
+                  agreementError && "border border-rose-300 bg-rose-50/70 text-rose-700"
                 )}
               >
-                <Inbox className="h-4 w-4 text-primary" />
-                接码箱
-                {activations.length > 0 ? (
-                  <span
-                    className={cn(
-                      "absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[10px] font-black text-white ring-2 ring-white",
-                      pendingCount > 0 ? "bg-rose-500" : "bg-emerald-500"
-                    )}
-                  >
-                    {pendingCount > 0 ? pendingCount : activations.length}
-                  </span>
-                ) : null}
-              </button>
+                <input
+                  type="checkbox"
+                  data-testid="temp-phone-agreement-checkbox"
+                  checked={agreementAccepted}
+                  onChange={(e) => {
+                    setAgreementAccepted(e.target.checked);
+                    if (e.target.checked) setAgreementError(false);
+                  }}
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#D96325]"
+                />
+                <span>
+                  我已阅读并同意{" "}
+                  <Link href="/terms" target="_blank" className="font-semibold text-[#c2410c] underline underline-offset-2">
+                    用户协议
+                  </Link>{" "}
+                  与{" "}
+                  <Link href="/refund" target="_blank" className="font-semibold text-[#c2410c] underline underline-offset-2">
+                    退款政策
+                  </Link>
+                  {agreementError ? "（请先勾选确认）" : ""}
+                </span>
+              </label>
             </div>
           </section>
         </div>

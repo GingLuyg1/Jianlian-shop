@@ -89,21 +89,36 @@ export async function GET(request: NextRequest) {
 
     const skusByProductId = new Map<string, Array<Record<string, unknown>>>();
     if (multiSkuProductIds.length > 0) {
+      const SKU_PAGE_SIZE = 1000;
       const skuResponses = await Promise.all(
-        chunkIds(multiSkuProductIds, 200).map((idBatch) =>
-          auth.reader
-            .from("product_skus")
-            .select("product_id, status, price, stock")
-            .in("product_id", idBatch)
-            .in("status", ["active", "sold_out"])
-        )
+        chunkIds(multiSkuProductIds, 80).map(async (idBatch) => {
+          const rows: Array<Record<string, unknown>> = [];
+          let offset = 0;
+          while (true) {
+            const { data, error: skuError } = await auth.reader
+              .from("product_skus")
+              .select("id, product_id, status, price, stock")
+              .in("product_id", idBatch)
+              .in("status", ["active", "sold_out"])
+              .order("id", { ascending: true })
+              .range(offset, offset + SKU_PAGE_SIZE - 1);
+            if (skuError) {
+              return { data: null, error: skuError };
+            }
+            const page = (data ?? []) as Array<Record<string, unknown>>;
+            rows.push(...page);
+            if (page.length < SKU_PAGE_SIZE) break;
+            offset += SKU_PAGE_SIZE;
+          }
+          return { data: rows, error: null };
+        })
       );
 
       for (const skuRes of skuResponses) {
         if (skuRes.error) {
           return v1JsonError(500, "Failed to aggregate product SKU inventory");
         }
-        for (const skuRow of (skuRes.data ?? []) as Array<Record<string, unknown>>) {
+        for (const skuRow of skuRes.data ?? []) {
           const pid = String(skuRow.product_id ?? "").trim();
           if (!pid) continue;
           const bucket = skusByProductId.get(pid);
