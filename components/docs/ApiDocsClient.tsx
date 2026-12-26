@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 
 import { JianlianBrandLockup } from "@/components/brand/JianlianBrandLockup";
+import AcgSharedDocsSection from "@/components/docs/AcgSharedDocsSection";
 import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import glass from "@/components/docs/ApiDocsGlass.module.css";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
@@ -52,6 +53,7 @@ import {
   DELIVERY_TYPE_GUIDE,
   DUJIAO_NEXT_FIELD_MAPPINGS,
   DUJIAO_NEXT_SIGNING_SPEC,
+  LIVE_ACG_SHARED_ENDPOINTS,
   LIVE_V1_ENDPOINTS,
   OTP_PROXY_ENDPOINT,
   type ApiCodeLang,
@@ -80,6 +82,7 @@ const TOC_GROUPS: ReadonlyArray<{
     group: "已开放接口 · Live",
     tone: "live",
     items: [
+      { id: "acg-shared", label: "异次元 V3.1.2 直连 (10 接口)" },
       { id: "v1-endpoints", label: "REST API v1 (4 接口)" },
       { id: "delivery-guide", label: "三种交付状态机" },
       { id: "rate-limits", label: "限流、轮询与错误码" },
@@ -108,7 +111,7 @@ const LEGACY_HASH_ALIAS: Record<string, TocId> = {
   delivery: "delivery-guide",
   errors: "rate-limits",
   dujiao: "dujiao-guide",
-  acg: "custom-protocols",
+  acg: "acg-shared",
 };
 
 const CODE_LANG_OPTIONS: ReadonlyArray<{ id: ApiCodeLang; label: string }> = [
@@ -420,6 +423,7 @@ export default function ApiDocsClient() {
   const [dujiaoLocale, setDujiaoLocale] = useState<"zh" | "en">("zh");
   const [dujiaoSignLang, setDujiaoSignLang] = useState<"node" | "php">("node");
   const [copiedAiMd, setCopiedAiMd] = useState(false);
+  const [heroPreviewTab, setHeroPreviewTab] = useState<"acg" | "rest">("acg");
   const [roadmapExpanded, setRoadmapExpanded] = useState(false);
   const [pageLeaving, setPageLeaving] = useState(false);
   const leaveTimerRef = useRef<number | null>(null);
@@ -647,10 +651,20 @@ export default function ApiDocsClient() {
               </h1>
               <p className="max-w-xl text-sm leading-7 text-stone-600 sm:text-[15px]">
                 由代码单一事实来源自动驱动的真实生产接口契约。涵盖{" "}
-                <strong>4 个已上线通用 Bearer REST v1 接口</strong>（资产配额、商品目录、SKU 详情、订单与卡密/物流查询）与{" "}
-                <strong>1 个免鉴权邮箱接码短链</strong>，内置 OpenAPI 3.1 与 AI 一键接入上下文。
+                <strong>15 个已上线公网接口</strong>：{" "}
+                <strong>10 个原生异次元 V3.1.2 货源直连</strong>（<code>/shared/*</code>，免改源码秒发卡密）、
+                <strong>4 个通用 Bearer REST v1 查询接口</strong>与{" "}
+                <strong>1 个免鉴权邮箱接码短链</strong>，内置本地签名调试器、OpenAPI 3.1 与 AI 上下文。
               </p>
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <a
+                  href="#acg-shared"
+                  onClick={(event) => handleSelectSection(event, "acg-shared")}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  异次元 V3.1.2 一键接入
+                </a>
                 <a
                   href="#getting-started"
                   onClick={(event) => handleSelectSection(event, "getting-started")}
@@ -664,7 +678,7 @@ export default function ApiDocsClient() {
                   onClick={(event) => handleSelectSection(event, "v1-endpoints")}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200/90 bg-white/85 px-4 py-2.5 text-sm font-semibold text-stone-800 transition hover:border-orange-300 hover:bg-orange-50/70 hover:text-orange-800"
                 >
-                  查看已上线接口
+                  REST API v1
                 </a>
                 <a
                   href="#api-otp-proxy"
@@ -674,32 +688,46 @@ export default function ApiDocsClient() {
                   <Zap className="h-4 w-4" />
                   API 接码短链
                 </a>
-                <a
-                  href="#dujiao-guide"
-                  onClick={(event) => handleSelectSection(event, "dujiao-guide")}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/90 bg-amber-50/80 px-4 py-2.5 text-sm font-semibold text-amber-900 transition hover:bg-amber-100/80"
-                >
-                  <Code2 className="h-4 w-4" />
-                  独角兽对接指南
-                </a>
               </div>
             </div>
 
-            {/* 右侧深色响应预览（源自 api-v1-spec 单一事实来源） */}
+            {/* 右侧深色响应预览（双 Tab 切换：异次元 /shared 与 REST /api/v1） */}
             <div className={glass.codeFrame}>
               <div className={glass.codeHeader}>
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="rounded bg-sky-500/20 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-300">
-                    GET
-                  </span>
-                  <span className="truncate font-mono text-xs text-slate-300">
-                    {API_DOCS_BASE_URL}/api/v1/user/assets
-                  </span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setHeroPreviewTab("acg")}
+                    className={cn(
+                      "rounded-md px-2 py-0.5 font-mono text-[11px] font-bold transition cursor-pointer",
+                      heroPreviewTab === "acg"
+                        ? "bg-emerald-500/25 text-emerald-300"
+                        : "text-slate-400 hover:text-slate-200"
+                    )}
+                  >
+                    POST /shared/connect
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHeroPreviewTab("rest")}
+                    className={cn(
+                      "rounded-md px-2 py-0.5 font-mono text-[11px] font-bold transition cursor-pointer",
+                      heroPreviewTab === "rest"
+                        ? "bg-sky-500/25 text-sky-300"
+                        : "text-slate-400 hover:text-slate-200"
+                    )}
+                  >
+                    GET /api/v1/assets
+                  </button>
                 </div>
                 <span className="text-[11px] font-mono text-emerald-400 shrink-0">200 OK</span>
               </div>
               <pre className="overflow-x-auto p-4 font-mono text-xs leading-6 text-slate-200">
-                <code>{LIVE_V1_ENDPOINTS[0].responseExampleJson}</code>
+                <code>
+                  {heroPreviewTab === "acg"
+                    ? LIVE_ACG_SHARED_ENDPOINTS[0].responseExampleJson
+                    : LIVE_V1_ENDPOINTS[0].responseExampleJson}
+                </code>
               </pre>
             </div>
           </div>
@@ -773,37 +801,81 @@ export default function ApiDocsClient() {
             </div>
           </div>
 
+          {/* 3 条接入路径速选卡 */}
+          <div className="mt-5 grid gap-3 md:grid-cols-3">
+            <a
+              href="#acg-shared"
+              onClick={(event) => handleSelectSection(event, "acg-shared")}
+              className={cn(glass.insetCard, "group border-emerald-200/80 bg-emerald-50/40 p-4 transition hover:border-emerald-300 hover:bg-emerald-50/75")}
+            >
+              <div className="flex items-center justify-between">
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10.5px] font-bold text-emerald-800">推荐发卡站站长</span>
+                <ArrowRight className="h-3.5 w-3.5 text-emerald-600 transition group-hover:translate-x-0.5" />
+              </div>
+              <div className="mt-2 text-sm font-bold text-stone-950">异次元 V3.1.2 零代码直连</div>
+              <p className="mt-1 text-xs leading-5 text-stone-600">填网址、AppID、密钥 30 秒拉商品自动发货（10 个 /shared/* 接口）。</p>
+            </a>
+            <a
+              href="#v1-endpoints"
+              onClick={(event) => handleSelectSection(event, "v1-endpoints")}
+              className={cn(glass.insetCard, "group p-4 transition hover:border-orange-300 hover:bg-orange-50/50")}
+            >
+              <div className="flex items-center justify-between">
+                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10.5px] font-bold text-sky-800">推荐自研开发者</span>
+                <ArrowRight className="h-3.5 w-3.5 text-orange-600 transition group-hover:translate-x-0.5" />
+              </div>
+              <div className="mt-2 text-sm font-bold text-stone-950">REST API v1 通用查询</div>
+              <p className="mt-1 text-xs leading-5 text-stone-600">Bearer 双头鉴权，含余额、目录、SKU 详情与查单卡密/物流（4 个接口）。</p>
+            </a>
+            <a
+              href="#api-otp-proxy"
+              onClick={(event) => handleSelectSection(event, "api-otp-proxy")}
+              className={cn(glass.insetCard, "group p-4 transition hover:border-orange-300 hover:bg-orange-50/50")}
+            >
+              <div className="flex items-center justify-between">
+                <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10.5px] font-bold text-orange-800">推荐取码脚本</span>
+                <ArrowRight className="h-3.5 w-3.5 text-orange-600 transition group-hover:translate-x-0.5" />
+              </div>
+              <div className="mt-2 text-sm font-bold text-stone-950">邮箱接码免鉴权短链</div>
+              <p className="mt-1 text-xs leading-5 text-stone-600">GET /api/otp/&#123;token&#125; 支持 JSON 与纯文本秒回验证码（1 个接口）。</p>
+            </a>
+          </div>
+
           {/* 当前能力范围速览 */}
           <div className="mt-5 grid gap-4 md:grid-cols-2">
             <div className={cn(glass.insetCard, "p-4 space-y-2.5")}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-stone-900">
                   <StatusDot tone="live" />
-                  已开放接口（5 个公网在线接口）
+                  已开放接口（15 个公网在线接口）
                 </div>
                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 border border-emerald-200">
                   Production Live
                 </span>
               </div>
               <ul className="space-y-1.5 text-xs text-stone-600">
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span><Pill>POST /shared/* (10 接口)</Pill> 原生异次元 V3.1.2 货源直连、自动发货与查单</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                   <span><Pill>GET /api/v1/user/assets</Pill> 余额、白名单状态与限流配额</span>
                 </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                   <span><Pill>GET /api/v1/products</Pill> 去上游化商品目录（含分页与 SKU 聚合）</span>
                 </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                   <span><Pill>GET /api/v1/products/&#123;identifier&#125;</Pill> 单商品详情与全量 SKU</span>
                 </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                   <span><Pill>GET /api/v1/orders/&#123;orderNo&#125;</Pill> 订单状态、已交付卡密与实物物流</span>
                 </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-sky-600" />
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-600" />
                   <span><Pill>GET /api/otp/&#123;token&#125;</Pill> API 接码邮箱免鉴权短链轮询</span>
                 </li>
               </ul>
@@ -1119,6 +1191,9 @@ export default function ApiDocsClient() {
               </ul>
             </div>
           </section>
+
+          {/* 异次元发卡 V3.1.2 零代码货源直连（主推已上线） */}
+          <AcgSharedDocsSection />
 
           {/* 4. 已上线 REST API v1 全部 4 接口 */}
           <section id="v1-endpoints" className={cn(glass.surface, "scroll-mt-24 p-6 sm:p-8 space-y-6")}>
@@ -1725,7 +1800,7 @@ export default function ApiDocsClient() {
                   定制开通能力 · 未公网部署（直接调用返回 404）
                 </div>
                 <h2 className="text-xl font-bold text-stone-950">
-                  定制开通能力：自动下单 / Webhook / 独角兽 / 异次元
+                  定制开通能力：REST 自动下单 / Webhook / 独角兽原生网关
                 </h2>
                 <p className="text-xs leading-6 text-stone-600 max-w-2xl">
                   本区能力属于<strong>定向定制开通项目，未在公网默认部署</strong>。普通开发者与 AI 代码助手请勿调用下列路径；如需大额自动采购、Webhook 推送或发卡网原生上游网关，请按下方三步流程申请并联系客服 TG 评估开通。
@@ -1818,9 +1893,9 @@ export default function ApiDocsClient() {
                     </p>
                   </div>
                   <div className={cn(glass.insetCard, "p-4 space-y-1.5")}>
-                    <div className="font-bold text-stone-900">异次元（AcgFaka）与异步 Webhook 草案</div>
+                    <div className="font-bold text-stone-900">REST 自动下单与异步 Webhook 草案</div>
                     <p>
-                      规划兼容 AcgFaka 3.8.x 货源对接与增强异步表单（<Pill>operation</Pill> / <Pill>payload</Pill> / <Pill>sign</Pill>），以及常量时间验签的 <Pill>order.fulfilled</Pill> Webhook 推送。
+                      面向非异次元自研系统，规划提供 <Pill>POST /api/v1/orders/create</Pill> 与常量时间验签的 <Pill>order.fulfilled</Pill> Webhook 推送（异次元站长请直接使用上方已上线的 <Pill>/shared/commodity/trade</Pill>）。
                     </p>
                   </div>
                 </div>

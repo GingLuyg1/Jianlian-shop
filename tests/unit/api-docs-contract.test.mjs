@@ -317,6 +317,14 @@ test("[Docs Zero-Drift & OpenAPI] verifies zero production data leaks, valid JSO
   assert.doesNotMatch(pathsSlice, /\/api\/v1\/orders\/create/);
   assert.doesNotMatch(pathsSlice, /\/api\/v1\/upstream/);
 
+  // Every native ACG-Faka V3.1.2 /shared/* endpoint in LIVE_ACG_SHARED_ENDPOINTS maps to a real route.ts
+  const sharedPaths = Array.from(specSrc.matchAll(/path:\s*"(\/shared\/[^"]+)"/g), (m) => m[1]);
+  assert.equal(sharedPaths.length, 10, `Expected 10 /shared/* endpoints in api-v1-spec.ts, got ${sharedPaths.length}`);
+  for (const sharedPath of sharedPaths) {
+    const routeRel = path.join("app", sharedPath.replace(/\{([^}]+)\}/g, "[$1]"), "route.ts");
+    assert.equal(existsSync(path.join(ROOT, routeRel)), true, `Advertised /shared/* path missing route file: ${routeRel}`);
+  }
+
   // OTP contract accuracy
   assert.match(specSrc, /status:\s*"waiting"/);
   assert.match(specSrc, /WAITING/);

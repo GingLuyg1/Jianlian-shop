@@ -1361,9 +1361,23 @@ export default function AccountApiPage() {
                     <div className="text-[11px] text-slate-500">1. 选择对接协议</div>
                     <div className="mt-0.5 font-bold text-emerald-700">异次元(V3.1.2 重构后全新版)</div>
                   </div>
-                  <div className="rounded-xl border border-emerald-100 bg-white/85 px-3.5 py-2.5">
-                    <div className="text-[11px] text-slate-500">2. 货源网址（勿加 /api/v1）</div>
-                    <div className="mt-0.5 font-mono font-bold text-slate-900">https://www.jianlian.shop</div>
+                  <div className="rounded-xl border border-emerald-100 bg-white/85 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-slate-500">2. 货源网址（勿加 /api/v1）</div>
+                      <div className="mt-0.5 font-mono font-bold text-slate-900 truncate">https://www.jianlian.shop</div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2 text-[11px] shrink-0"
+                      onClick={() => {
+                        void navigator.clipboard.writeText("https://www.jianlian.shop");
+                        toast.success("已复制货源网址");
+                      }}
+                    >
+                      复制
+                    </Button>
                   </div>
                   <div className="rounded-xl border border-emerald-100 bg-white/85 px-3.5 py-2.5 flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -1395,201 +1409,70 @@ export default function AccountApiPage() {
                 </p>
               </section>
 
-              {/* 通用接入规范 */}
+              {/* 全站已上线接口精简速查表（15 个接口分 3 组；完整参数与调试器见 /api-docs） */}
               <section className={`${glass.surface} ${styles.panel} p-6 space-y-4`}>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                     <Terminal className="h-4 w-4 text-primary" />
-                    通用接入规范（真实生产契约）
+                    已上线接口速查表（15 个生产接口）
                   </h2>
-                  <span className="text-xs font-semibold rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-emerald-700">
-                    v1.0 · 已上线
+                  <Link
+                    href="/api-docs"
+                    onClick={(event) => navigateWithPanelMorph(event, "/api-docs")}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    查看完整示例与本地签名调试器
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="rounded-xl border border-emerald-100 bg-emerald-50/35 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-emerald-900">异次元 V3.1.2 货源直连（10 接口）</span>
+                      <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-800">POST</span>
+                    </div>
+                    <div className="space-y-1 text-[11.5px] font-mono text-slate-700">
+                      <div>/shared/authentication/connect <span className="font-sans text-slate-500">· 连通与余额</span></div>
+                      <div>/shared/commodity/items <span className="font-sans text-slate-500">· 商品树</span></div>
+                      <div>/shared/commodity/item <span className="font-sans text-slate-500">· 单商品详情</span></div>
+                      <div>/shared/commodity/inventoryState <span className="font-sans text-slate-500">· 库存预检</span></div>
+                      <div>/shared/commodity/inventory · stock · valuation</div>
+                      <div>/shared/commodity/trade <span className="font-sans text-slate-500">· 扣余额秒发</span></div>
+                      <div>/shared/commodity/query/&#123;tradeNo&#125; · queryByRequest</div>
+                    </div>
+                    <Link
+                      href="/api-docs#acg-shared"
+                      onClick={(event) => navigateWithPanelMorph(event, "/api-docs#acg-shared")}
+                      className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-emerald-700 hover:underline pt-0.5"
+                    >
+                      打开异次元签名调试器 →
+                    </Link>
+                  </div>
+
+                  <div className="rounded-xl border border-orange-100 bg-white/80 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-900">REST API v1 &amp; 接码短链（5 接口）</span>
+                      <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">GET</span>
+                    </div>
+                    <div className="space-y-1 text-[11.5px] font-mono text-slate-700">
+                      <div>/api/v1/user/assets <span className="font-sans text-slate-500">· 余额与配额</span></div>
+                      <div>/api/v1/products <span className="font-sans text-slate-500">· 分页商品目录</span></div>
+                      <div>/api/v1/products/&#123;identifier&#125; <span className="font-sans text-slate-500">· 详情与 SKU</span></div>
+                      <div>/api/v1/orders/&#123;orderNo&#125; <span className="font-sans text-slate-500">· 订单与卡密物流</span></div>
+                      <div>/api/otp/&#123;token&#125; <span className="font-sans text-slate-500">· 免鉴权接码短链</span></div>
+                    </div>
+                    <p className="text-[11px] text-slate-500 pt-0.5">
+                      双头鉴权：<code className="font-mono">Authorization: Bearer &lt;AppSecret&gt;</code> + <code className="font-mono">X-Merchant-Id</code> · 限流 60 次/分
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-[11.5px] leading-5 text-amber-950 flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span>
+                    <strong>定制能力说明：</strong>REST 自动下单（<code className="font-mono">/api/v1/orders/create</code>）、Webhook 回调及独角兽原生网关（<code className="font-mono">/api/v1/upstream/*</code>）属定向定制开通能力，如需接入请联系在线客服；异次元发卡站长请直接使用上方已上线的 <strong>V3.1.2 货源直连</strong>。
                   </span>
-                </div>
-                <div className="text-xs text-slate-600 space-y-2 leading-relaxed">
-                  <p>• <strong>双头鉴权</strong>：所有 <code>/api/v1/*</code> 请求必须同时携带 <code>Authorization: Bearer &lt;AppSecret&gt;</code> 与 <code>X-Merchant-Id: &lt;AppID&gt;</code>（不支持 Cookie 降级）。</p>
-                  <p>• <strong>通用封包</strong>：统一返回 UTF-8 JSON：<code>{`{ "code": 200, "message": "success", "timestamp": 1767225600000, "data": ... }`}</code>（<code>timestamp</code> 为 <strong>13 位毫秒级</strong> Unix 时间戳）。</p>
-                  <p>• <strong>限流与重试头</strong>：单商户 <strong>60 次 / 分钟</strong>，响应头附带 <code>X-RateLimit-Limit</code>、<code>X-RateLimit-Remaining</code>、<code>X-RateLimit-Reset</code>；触发 429 时额外附带 <code>Retry-After</code> 与 <code>retryAfter</code>。</p>
-                </div>
-              </section>
-
-              {/* 接口 1: GET /api/v1/user/assets */}
-              <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700 font-mono">GET</span>
-                    <code className="text-sm font-bold font-mono text-slate-900">/api/v1/user/assets</code>
-                  </div>
-                  <span className="text-xs text-slate-500 font-medium">1. 查询商户余额、白名单状态与限流配额（camelCase）</span>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
-                  <pre>{`{
-  "code": 200,
-  "message": "success",
-  "timestamp": 1767225600000,
-  "data": {
-    "userId": "00000000-0000-4000-8000-000000000001",
-    "email": "merchant@example.com",
-    "appId": "${appId || "MCH_EXAMPLE001"}",
-    "balance": 500.00,
-    "currency": "CNY",
-    "accountStatus": "active",
-    "ipWhitelistEnforced": true,
-    "rateLimit": {
-      "limitPerMinute": 60,
-      "remaining": 59
-    }
-  }
-}`}</pre>
-                </div>
-              </section>
-
-              {/* 接口 2: GET /api/v1/products */}
-              <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700 font-mono">GET</span>
-                    <code className="text-sm font-bold font-mono text-slate-900">/api/v1/products</code>
-                  </div>
-                  <span className="text-xs text-slate-500 font-medium">2. 查询在售商品列表（支持 page / limit / delivery_type / include_sold_out）</span>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
-                  <pre>{`{
-  "code": 200,
-  "message": "success",
-  "timestamp": 1767225600000,
-  "data": [
-    {
-      "id": "00000000-0000-4000-8000-000000000101",
-      "name": "Google Play 礼品卡（日本区）",
-      "slug": "google-play-japan",
-      "price": 23.96,
-      "original_price": null,
-      "currency": "CNY",
-      "stock": 149,
-      "status": "active",
-      "delivery_type": "automatic",
-      "has_skus": true,
-      "image_url": "https://www.jianlian.shop/assets/giftcard-example.png",
-      "description": "自动秒发兑换码"
-    }
-  ],
-  "pagination": {
-    "page": 1,
-    "limit": 500,
-    "total": 1,
-    "total_pages": 1,
-    "has_more": false
-  }
-}`}</pre>
-                </div>
-              </section>
-
-              {/* 接口 3: GET /api/v1/products/{identifier} */}
-              <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700 font-mono">GET</span>
-                    <code className="text-sm font-bold font-mono text-slate-900">/api/v1/products/&#123;identifier&#125;</code>
-                  </div>
-                  <span className="text-xs text-slate-500 font-medium">3. 按 UUID 或脱敏 slug 获取商品详情与全部子规格 skus[]</span>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
-                  <pre>{`{
-  "code": 200,
-  "message": "success",
-  "timestamp": 1767225600000,
-  "data": {
-    "id": "00000000-0000-4000-8000-000000000101",
-    "name": "Google Play 礼品卡（日本区）",
-    "slug": "google-play-japan",
-    "price": 23.96,
-    "original_price": null,
-    "currency": "CNY",
-    "stock": 99,
-    "status": "active",
-    "delivery_type": "automatic",
-    "has_skus": true,
-    "image_url": "https://www.jianlian.shop/assets/giftcard-example.png",
-    "description": "自动秒发兑换码",
-    "skus": [
-      {
-        "id": "00000000-0000-4000-8000-000000000201",
-        "sku_code": "JL-GC-GOOGLE-PLAY-JAPAN-500",
-        "sku_title": "500 JPY",
-        "price": 23.96,
-        "stock": 99,
-        "status": "active",
-        "sort_order": 1
-      }
-    ]
-  }
-}`}</pre>
-                </div>
-              </section>
-
-              {/* 接口 4: GET /api/v1/orders/{orderNo} */}
-              <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700 font-mono">GET</span>
-                    <code className="text-sm font-bold font-mono text-slate-900">/api/v1/orders/&#123;orderNo&#125;</code>
-                  </div>
-                  <span className="text-xs text-slate-500 font-medium">4. 查询订单状态、已交付卡密 cards[] / deliveries[] 及实物物流 logistics</span>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
-                  <pre>{`{
-  "code": 200,
-  "message": "success",
-  "timestamp": 1767225600000,
-  "data": {
-    "id": "00000000-0000-4000-8000-000000000301",
-    "order_no": "JL202601010000000001",
-    "status": "delivered",
-    "payment_status": "paid",
-    "fulfillment_status": "delivered",
-    "total_amount": 23.96,
-    "currency": "CNY",
-    "paid_at": "2026-01-01T00:00:30+00:00",
-    "created_at": "2026-01-01T00:00:00+00:00",
-    "updated_at": "2026-01-01T00:00:45+00:00",
-    "items": [
-      {
-        "id": "00000000-0000-4000-8000-000000000401",
-        "product_id": "00000000-0000-4000-8000-000000000101",
-        "sku_id": "00000000-0000-4000-8000-000000000201",
-        "product_name": "Google Play 礼品卡（日本区）",
-        "sku_title": "500 JPY",
-        "quantity": 1,
-        "unit_price": 23.96,
-        "line_total": 23.96,
-        "delivery_type": "automatic",
-        "delivery_status": "delivered"
-      }
-    ],
-    "cards": ["EXAMPLE-PIN-XXXX-YYYY"],
-    "deliveries": [
-      {
-        "id": "00000000-0000-4000-8000-000000000501",
-        "order_item_id": "00000000-0000-4000-8000-000000000401",
-        "delivery_status": "delivered",
-        "content": "EXAMPLE-PIN-XXXX-YYYY",
-        "delivery_note": null,
-        "delivered_at": "2026-01-01T00:00:40+00:00"
-      }
-    ],
-    "logistics": null
-  }
-}`}</pre>
-                </div>
-              </section>
-
-              {/* 预约定制说明 */}
-              <section className="rounded-2xl border border-amber-200/90 bg-amber-50/70 p-4 text-xs leading-6 text-amber-950 flex items-start gap-2.5">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                <div>
-                  <strong>范围声明：</strong>
-                  自动下单（<code className="font-mono">POST /api/v1/orders/create</code>）、Webhook 异步回调、独角兽（<code className="font-mono">/api/v1/upstream/*</code>）及异次元（AcgFaka）网关目前属于<strong>预约定制协议</strong>，暂未在公网开放（直接调用返回 <code className="font-mono">404</code>）。如需评估定制接入，请联系在线客服。
                 </div>
               </section>
             </div>

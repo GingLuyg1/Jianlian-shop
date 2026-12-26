@@ -53,13 +53,292 @@ export type ApiPitfallRule = {
   detail: string;
 };
 
+export type AcgSharedEndpointDoc = {
+  id: string;
+  method: "POST";
+  path: string;
+  title: string;
+  summary: string;
+  businessParams: Array<{ name: string; required: boolean; description: string }>;
+  responseExampleJson: string;
+};
+
+export const ACG_PREFLIGHT_CHECKLIST = [
+  {
+    step: "01",
+    title: "货源网址别加 /api/v1 后缀",
+    detail: "在异次元后台填写 https://www.jianlian.shop，协议选「异次元(V3.1.2 重构后全新版)」。",
+  },
+  {
+    step: "02",
+    title: "服务器公网 IP 必须加白名单",
+    detail: "所有 /shared/* 请求严格 Fail-Closed 校验来源 IP，未加白名单会返回 code=403。",
+  },
+  {
+    step: "03",
+    title: "仅开放自动发货商品（上限 50 件）",
+    detail: "自动排除人工代充、手机/邮箱接码与余额充值商品；单笔购买数量限制 1~50 件。",
+  },
+  {
+    step: "04",
+    title: "统一 HTTP 200 封包 & 失败自动退余额",
+    detail: "余额不足/库存不足均返回 HTTP 200 + 明文中文 msg；确定性发货失败自动全额退回余额，已发货与待确认单严禁自动退。",
+  },
+] as const;
+
+export const LIVE_ACG_SHARED_ENDPOINTS: readonly AcgSharedEndpointDoc[] = [
+  {
+    id: "acg-connect",
+    method: "POST",
+    path: "/shared/authentication/connect",
+    title: "连通校验与余额查询",
+    summary: "验证 app_id、app_key、MD5 签名与 IP 白名单，返回店铺名称与实时 CNY 余额。",
+    businessParams: [],
+    responseExampleJson: JSON.stringify(
+      {
+        code: 200,
+        msg: "success",
+        data: { shopName: "Jianlian", balance: 500, currency_code: "CNY" },
+      },
+      null,
+      2
+    ),
+  },
+  {
+    id: "acg-items",
+    method: "POST",
+    path: "/shared/commodity/items",
+    title: "拉取分类与自动发货商品树",
+    summary: "返回已完成脱敏的可分销分类与商品列表（多规格以 INI [category] 表达，单笔上限 50 件）。",
+    businessParams: [],
+    responseExampleJson: JSON.stringify(
+      {
+        code: 200,
+        msg: "success",
+        data: [
+          {
+            id: 1001,
+            name: "礼品卡 / 充值卡",
+            sort: 0,
+            status: 1,
+            children: [
+              {
+                id: 2001,
+                category_id: 1001,
+                name: "Google Play 礼品卡（日本区）",
+                code: "00000000-0000-4000-8000-000000000101",
+                price: "23.96",
+                user_price: "23.96",
+                factory_price: 0,
+                stock: 99,
+                minimum: 1,
+                maximum: 50,
+                config: "[category]\n500 JPY=23.96\n[category_factory]\n500 JPY=23.96",
+              },
+            ],
+          },
+        ],
+      },
+      null,
+      2
+    ),
+  },
+  {
+    id: "acg-item",
+    method: "POST",
+    path: "/shared/commodity/item",
+    title: "获取单个商品详情",
+    summary: "按商品 UUID/slug 返回单个商品详情，多规格商品 config 返回解析后的 JSON 对象。",
+    businessParams: [
+      { name: "code", required: true, description: "商品对接代码（兼容 sharedCode 参数名）" },
+    ],
+    responseExampleJson: JSON.stringify(
+      {
+        code: 200,
+        msg: "success",
+        data: {
+          id: 2001,
+          code: "00000000-0000-4000-8000-000000000101",
+          name: "Google Play 礼品卡（日本区）",
+          price: "23.96",
+          user_price: "23.96",
+          factory_price: 0,
+          stock: 99,
+          minimum: 1,
+          maximum: 50,
+          config: {
+            category: { "500 JPY": "23.96" },
+            category_factory: { "500 JPY": "23.96" },
+          },
+        },
+      },
+      null,
+      2
+    ),
+  },
+  {
+    id: "acg-inventory-state",
+    method: "POST",
+    path: "/shared/commodity/inventoryState",
+    title: "下单前库存预检",
+    summary: "校验指定商品、规格（race）与数量（1~50）当前是否可购买。",
+    businessParams: [
+      { name: "shared_code", required: true, description: "商品对接代码（兼容 code）" },
+      { name: "num", required: true, description: "购买数量（1~50）" },
+      { name: "race", required: false, description: "多规格商品必填种类名（对应 [category] 键名）" },
+    ],
+    responseExampleJson: JSON.stringify({ code: 200, msg: "success", data: [] }, null, 2),
+  },
+  {
+    id: "acg-inventory",
+    method: "POST",
+    path: "/shared/commodity/inventory",
+    title: "读取库存与 INI 规格价格",
+    summary: "返回实时可售库存数量、售价与 INI 格式规格配置。",
+    businessParams: [
+      { name: "sharedCode", required: true, description: "商品对接代码（兼容 shared_code / code）" },
+      { name: "race", required: false, description: "可选，按指定规格读取库存" },
+    ],
+    responseExampleJson: JSON.stringify(
+      {
+        code: 200,
+        msg: "success",
+        data: {
+          count: 99,
+          delivery_way: 0,
+          draft_status: 0,
+          price: "23.96",
+          user_price: "23.96",
+          config: "[category]\n500 JPY=23.96\n[category_factory]\n500 JPY=23.96",
+          factory_price: 0,
+          is_category: true,
+        },
+      },
+      null,
+      2
+    ),
+  },
+  {
+    id: "acg-stock",
+    method: "POST",
+    path: "/shared/commodity/stock",
+    title: "快捷库存读数",
+    summary: "轻量级接口，返回指定商品或规格的实时库存整数。",
+    businessParams: [
+      { name: "code", required: true, description: "商品对接代码（兼容 sharedCode）" },
+      { name: "race", required: false, description: "可选，指定规格名称" },
+    ],
+    responseExampleJson: JSON.stringify({ code: 200, msg: "success", data: { stock: 99 } }, null, 2),
+  },
+  {
+    id: "acg-valuation",
+    method: "POST",
+    path: "/shared/commodity/valuation",
+    title: "实时计价询价",
+    summary: "按站内实时售价与数量（1~50）返回应扣金额（CNY）。",
+    businessParams: [
+      { name: "code", required: true, description: "商品对接代码（兼容 shared_code）" },
+      { name: "num", required: true, description: "购买数量（1~50）" },
+      { name: "race", required: false, description: "多规格商品必填种类名" },
+    ],
+    responseExampleJson: JSON.stringify(
+      { code: 200, msg: "success", data: { price: 23.96, currency_code: "CNY" } },
+      null,
+      2
+    ),
+  },
+  {
+    id: "acg-trade",
+    method: "POST",
+    path: "/shared/commodity/trade",
+    title: "余额自动扣款下单发货",
+    summary: "按 request_no 幂等防重，CAS 原子锁库存并扣余额秒发卡密；确定性发货失败自动全额退回余额。",
+    businessParams: [
+      { name: "shared_code", required: true, description: "商品对接代码（兼容 code）" },
+      { name: "num", required: true, description: "购买数量（1~50）" },
+      { name: "request_no", required: false, description: "下游唯一请求号（强烈建议必传，防重扣）" },
+      { name: "race", required: false, description: "多规格商品必填种类名" },
+      { name: "contact", required: false, description: "可选买家联系备注" },
+    ],
+    responseExampleJson: JSON.stringify(
+      {
+        code: 200,
+        msg: "success",
+        data: {
+          tradeNo: "JL202601010000000001",
+          amount: 23.96,
+          secret: "EXAMPLE-PIN-XXXX-YYYY",
+          url: null,
+          stock: 98,
+          delivery_status: 1,
+          leave_message: "",
+        },
+      },
+      null,
+      2
+    ),
+  },
+  {
+    id: "acg-query",
+    method: "POST",
+    path: "/shared/commodity/query/{tradeNo}",
+    title: "按平台订单号查单",
+    summary: "严格校验商户归属，返回脱敏交付卡密与履约状态。",
+    businessParams: [],
+    responseExampleJson: JSON.stringify(
+      {
+        code: 200,
+        msg: "success",
+        data: {
+          secret: "EXAMPLE-PIN-XXXX-YYYY",
+          widget: null,
+          status: 1,
+          delivery_status: 1,
+          request_no: "REQ20260101001",
+          files: null,
+        },
+      },
+      null,
+      2
+    ),
+  },
+  {
+    id: "acg-query-by-request",
+    method: "POST",
+    path: "/shared/commodity/queryByRequest",
+    title: "按下游请求号查单",
+    summary: "网络超时未拿到下单响应时，按原 request_no 安全找回订单避免重复下单。",
+    businessParams: [
+      { name: "request_no", required: true, description: "下单时传入的下游唯一请求号" },
+    ],
+    responseExampleJson: JSON.stringify(
+      {
+        code: 200,
+        msg: "success",
+        data: {
+          found: true,
+          trade_no: "JL202601010000000001",
+          secret: "EXAMPLE-PIN-XXXX-YYYY",
+          widget: null,
+          status: 1,
+          delivery_status: 1,
+          request_no: "REQ20260101001",
+          files: null,
+        },
+      },
+      null,
+      2
+    ),
+  },
+];
+
 export const API_NOT_PUBLIC_ENDPOINTS = [
   {
     method: "POST",
     path: "/api/v1/orders/create",
-    name: "服务端余额自动扣费下单",
+    name: "REST v1 服务端余额自动扣费下单",
     status: "定制开通 · 暂未公网开放",
-    note: "当前公网未部署（直接调用返回 404）；需按「官网提交 API 申请 → 后台审核 → 联系客服 TG 开通」流程评估开通。未开通前请通过官网下单并用 GET /api/v1/orders/{orderNo} 自动拉取交付内容。",
+    note: "当前公网未部署（直接调用返回 404）；异次元站长请直接使用已上线的 /shared/commodity/trade。如需自研 REST 自动下单请按「官网提交 API 申请 → 后台审核 → 联系客服 TG」开通。",
   },
   {
     method: "POST",
@@ -69,18 +348,11 @@ export const API_NOT_PUBLIC_ENDPOINTS = [
     note: "HMAC-SHA256 签名上游网关属于定制开通能力，未在公网默认部署（直接调用返回 404）。如需接入请先在官网申请 API 商户，审核通过后联系客服 TG 开通专属通道。",
   },
   {
-    method: "POST",
-    path: "AcgFaka 货源 / 增强异步表单网关",
-    name: "异次元 (AcgFaka) 卡网直连协议",
-    status: "定制开通 · 暂未公网开放",
-    note: "暂未对普通商户公网开放，需审核通过后联系客服 TG 评估定制对接。",
-  },
-  {
     method: "WEBHOOK",
     path: "order.fulfilled / order.status_changed",
     name: "Webhook 异步回调推送",
     status: "定制开通 · 暂未公网开放",
-    note: "当前未公网开放推送，请按需轮询 GET /api/v1/orders/{orderNo} 获取履约状态。",
+    note: "当前未公网开放推送，请按需轮询 GET /api/v1/orders/{orderNo} 或 POST /shared/commodity/query/{tradeNo} 获取履约状态。",
   },
 ] as const;
 
@@ -1531,11 +1803,73 @@ export function buildOpenApi31Spec() {
           },
         },
       },
+      ...Object.fromEntries(
+        LIVE_ACG_SHARED_ENDPOINTS.map((ep) => [
+          ep.path,
+          {
+            post: {
+              tags: ["ACG-Faka Shared V3.1.2"],
+              operationId: ep.id.replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase()),
+              summary: ep.summary,
+              description:
+                "Native ACG-Faka V3.1.2 /shared/* protocol. Always returns HTTP 200 with envelope { code, msg, data }. Verify MD5 signature using app_key.",
+              requestBody: {
+                required: true,
+                content: {
+                  "application/x-www-form-urlencoded": {
+                    schema: {
+                      type: "object",
+                      required: ["app_id", "app_key", "sign"],
+                      properties: {
+                        app_id: { type: "string", description: "Merchant AppID" },
+                        app_key: { type: "string", description: "Merchant AppSecret" },
+                        sign: { type: "string", description: "Lowercase 32-char MD5 signature" },
+                        ...Object.fromEntries(
+                          ep.businessParams.map((bp) => [
+                            bp.name,
+                            { type: "string", description: bp.description },
+                          ])
+                        ),
+                      },
+                    },
+                  },
+                },
+              },
+              responses: {
+                "200": {
+                  description: "Protocol envelope ({ code: 200 | 0 | 401 | 403 | 429, msg, data })",
+                  content: {
+                    "application/json": {
+                      example: JSON.parse(ep.responseExampleJson),
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ])
+      ),
     },
   };
 }
 
 export function buildAiIntegrationMarkdown(): string {
+  const sharedSections = LIVE_ACG_SHARED_ENDPOINTS.map((ep) => {
+    const paramsLine = ep.businessParams.length
+      ? ep.businessParams
+          .map((p) => `- \`${p.name}\` (${p.required ? "required" : "optional"}): ${p.description}`)
+          .join("\n")
+      : "- (No extra business parameters; auth fields `app_id`, `app_key`, `sign` only)";
+    return [
+      `### ${ep.method} ${ep.path}`,
+      `- **Summary**: ${ep.summary}`,
+      paramsLine,
+      "```json",
+      ep.responseExampleJson,
+      "```",
+    ].join("\n");
+  }).join("\n\n");
+
   const endpointSections = [...LIVE_V1_ENDPOINTS, OTP_PROXY_ENDPOINT]
     .map((ep) => {
       const fieldsTable = ep.responseFields
@@ -1573,19 +1907,32 @@ export function buildAiIntegrationMarkdown(): string {
     `> Human Docs: \`${API_DOCS_BASE_URL}/api-docs\``,
     "",
     "## STRICT GUARDRAILS (DO NOT HALLUCINATE)",
-    "- **ONLY 5 endpoints are live in production today**:",
-    "  1. `GET /api/v1/user/assets`",
-    "  2. `GET /api/v1/products`",
-    "  3. `GET /api/v1/products/{identifier}`",
-    "  4. `GET /api/v1/orders/{orderNo}`",
-    "  5. `GET /api/otp/{token}` (public token shortlink, no merchant headers)",
+    "- **15 endpoints are live in production today**:",
+    "  - **ACG-Faka V3.1.2 Native Shared Protocol (10 POST endpoints under `/shared/*`)**:",
+    ...LIVE_ACG_SHARED_ENDPOINTS.map((ep, idx) => `    ${idx + 1}. \`POST ${ep.path}\` — ${ep.title}`),
+    "  - **Bearer REST API v1 (4 GET endpoints)**:",
+    "    11. `GET /api/v1/user/assets`",
+    "    12. `GET /api/v1/products`",
+    "    13. `GET /api/v1/products/{identifier}`",
+    "    14. `GET /api/v1/orders/{orderNo}`",
+    "  - **Public OTP Proxy (1 GET endpoint)**:",
+    "    15. `GET /api/otp/{token}` (public token shortlink, no merchant headers)",
     "- **DO NOT generate code calling any of the following — they are NOT publicly deployed and return HTTP 404**:",
-    "  - `POST /api/v1/orders/create` (custom/invitation-only, not live)",
-    "  - `/api/v1/upstream/*` (Dujiao-Next protocol, not live)",
-    "  - AcgFaka form gateway (not live)",
+    "  - `POST /api/v1/orders/create` (custom/invitation-only; use `POST /shared/commodity/trade` for ACG-Faka)",
+    "  - `/api/v1/upstream/*` (Dujiao-Next protocol, custom-enabled only)",
     "  - Webhooks / async callbacks (not live)",
     "- **Never hardcode credentials**. Read `JIANLIAN_APP_ID` and `JIANLIAN_APP_SECRET` from server environment variables only.",
-    "- **Never log** `Authorization`, `AppSecret`, `data.cards`, or `data.deliveries[].content` in plaintext.",
+    "- **Never log** `Authorization`, `AppSecret`, `app_key`, `data.cards`, `data.secret`, or `data.deliveries[].content` in plaintext.",
+    "",
+    "## Native ACG-Faka V3.1.2 Shared Supply Protocol (`/shared/*` — LIVE)",
+    `- Base URL: \`${API_DOCS_BASE_URL}\` (do NOT append \`/api/v1\`).`,
+    "- Content-Type: `application/x-www-form-urlencoded` (also accepts JSON).",
+    "- Protocol errors always return **HTTP 200** with `{ \"code\": 0 | 401 | 403 | 429, \"msg\": \"...\", \"data\": null }` so ACG-Faka Guzzle clients never misreport WAF errors.",
+    "- Signature (`sign`): remove `sign`, remove strictly empty strings `\"\"` (keep `\"0\"`), sort keys ASCII ascending, join `k=v` with `&`, append `&key=<app_key>`, compute lowercase 32-char UTF-8 MD5.",
+    "- Eligibility: automatic-delivery products only (excludes manual recharge, OTP services, balance recharge, and custom-form products), max quantity **50** per order.",
+    "- Safety: idempotent via `request_no`, CAS stock reservation, balance deduction via canonical payment RPC, deterministic delivery failure auto-refunds full amount to balance, delivered & uncertain supplier orders NEVER auto-refund.",
+    "",
+    sharedSections,
     "",
     "## 6 Hard Integration Rules",
     ...API_HARD_PITFALL_RULES.map((r) => `- **${r.title}**: ${r.detail}`),
@@ -1600,7 +1947,7 @@ export function buildAiIntegrationMarkdown(): string {
     "- Always inspect `Retry-After` before retrying 429; use a 10s request timeout.",
     "",
     "## Custom Capabilities & Activation Flow (定制开通能力与申请流程)",
-    "Custom capabilities (`POST /api/v1/orders/create`, `/api/v1/upstream/*`, AcgFaka gateway, Webhooks) are NOT publicly deployed and return HTTP 404 until enabled.",
+    "Custom capabilities (`POST /api/v1/orders/create`, `/api/v1/upstream/*`, Webhooks) are NOT publicly deployed and return HTTP 404 until enabled.",
     ...API_CUSTOM_ONBOARDING_STEPS.map(
       (s) => `${s.step}. **${s.titleZh} / ${s.titleEn}**: ${s.detailZh} (${s.detailEn})`
     ),
