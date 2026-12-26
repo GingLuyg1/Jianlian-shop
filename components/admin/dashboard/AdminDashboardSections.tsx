@@ -94,6 +94,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
     avgOrderValue,
     rangeGmv,
     rangeOrders,
+    distributionStats,
   } = dashboard;
 
   const prevLabel =
@@ -261,6 +262,24 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     href="/admin/users"
                     loading={heroLoading}
                     trend={[]}
+                  />
+                  <AdminMetricTrendCard
+                    label={`${periodLabel}分销利润`}
+                    value={formatMoney(distributionStats.profit)}
+                    subNote={`分销实付 ${formatMoney(distributionStats.amount)} · ${distributionStats.orderCount} 单`}
+                    subNoteTone={distributionStats.orderCount > 0 ? "emerald" : "muted"}
+                    delta={buildPeriodDelta(
+                      prevLabel,
+                      formatMoney(distributionStats.prev.profit),
+                      distributionStats.profit,
+                      distributionStats.prev.profit
+                    )}
+                    description={`已开通 API 代理 ${distributionStats.approvedAgentsCount} 家 · 点击管理`}
+                    comparison="API 分销代理毛利"
+                    accent="violet"
+                    href="/admin/agents"
+                    loading={heroLoading}
+                    trend={distributionStats.trend}
                   />
                 </div>
 

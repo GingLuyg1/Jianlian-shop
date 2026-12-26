@@ -574,20 +574,6 @@ export function CheckoutPurchasePanel({
                 </button>
               </div>
 
-              {checkoutFeeSummary ? (
-                <div
-                  data-testid="checkout-fee-breakdown"
-                  data-no-currency-convert="true"
-                  className="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-2.5 py-1 text-[11px] leading-4 text-amber-900"
-                >
-                  <span>
-                    商品 {amountLabel} + 通道费约 {checkoutFeeSummary.effectiveFeePercentLabel}
-                  </span>
-                  <span className="font-semibold tabular-nums text-[#9a3412]">
-                    预计实付 {submitAmountLabel}
-                  </span>
-                </div>
-              ) : null}
               <Button
                 type="button"
                 className="h-10 min-w-0 rounded-full px-3 text-sm font-semibold"

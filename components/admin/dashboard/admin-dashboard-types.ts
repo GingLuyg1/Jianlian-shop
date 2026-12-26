@@ -240,6 +240,21 @@ export type DashboardSeriesAgg = {
   channels?: Array<Record<string, unknown>>;
 };
 
+export type DashboardDistributionOrderPoint = {
+  id: string;
+  paidAt: string | null;
+  createdAt: string;
+  netAmount: number;
+  costAmount: number;
+  profitAmount: number;
+  hasConfiguredCost: boolean;
+};
+
+export type DashboardDistributionSummary = {
+  approvedAgentsCount: number;
+  orders: DashboardDistributionOrderPoint[];
+};
+
 export type DashboardData = {
   trendMetrics: TrendMetricCard[];
   statusMetrics: MetricCard[];
@@ -260,6 +275,7 @@ export type DashboardData = {
   systemStatuses: SystemStatus[];
   rawSeries: {
     agg?: DashboardSeriesAgg | null;
+    distribution?: DashboardDistributionSummary | null;
     totalUsersCount?: number | null;
     adminUsersCount?: number | null;
     totalReferralsCount?: number | null;

@@ -1028,9 +1028,108 @@ export function useAdminDashboard() {
     authoritativeFinance && authoritativeFinance.fromKey === fromKey && authoritativeFinance.toKey === toKey
       ? authoritativeFinance.feeConfig
       : null;
+  const distributionStats = useMemo(() => {
+    const dist = data?.rawSeries?.distribution ?? null;
+    const approvedAgentsCount = Math.max(0, Number(dist?.approvedAgentsCount ?? 0) || 0);
+    const orders = Array.isArray(dist?.orders) ? dist!.orders : [];
+
+    const rangeDays = Math.max(1, Math.round((dateFilter.to.getTime() - dateFilter.from.getTime()) / 86_400_000) + 1);
+    const prevTo = addDays(dateFilter.from, -1);
+    const prevFrom = addDays(dateFilter.from, -rangeDays);
+    const prevFromKey = formatBusinessDateKey(prevFrom);
+    const prevToKey = formatBusinessDateKey(prevTo);
+
+    let profit = 0;
+    let amount = 0;
+    let cost = 0;
+    let orderCount = 0;
+    let unconfiguredCostOrders = 0;
+    let prevProfit = 0;
+    let prevAmount = 0;
+    let prevOrderCount = 0;
+    const profitByDay = new Map<string, number>();
+
+    for (const order of orders) {
+      const key = dateKeyOf(order.paidAt ?? order.createdAt);
+      if (!key) continue;
+      const net = safeNumber(order.netAmount);
+      const cst = safeNumber(order.costAmount);
+      const prf = safeNumber(order.profitAmount);
+      profitByDay.set(key, (profitByDay.get(key) ?? 0) + prf);
+
+      if (key >= fromKey && key <= toKey) {
+        profit += prf;
+        amount += net;
+        cost += cst;
+        orderCount += 1;
+        if (!order.hasConfiguredCost) unconfiguredCostOrders += 1;
+      } else if (key >= prevFromKey && key <= prevToKey) {
+        prevProfit += prf;
+        prevAmount += net;
+        prevOrderCount += 1;
+      }
+    }
+
+    const trendSeries = trend.length >= 2 ? trend : (data?.trend7 ?? []);
+    const trendPoints = trendSeries.map((point) => Number((profitByDay.get(point.date) ?? 0).toFixed(2)));
+
+    return {
+      profit: Number(profit.toFixed(2)),
+      amount: Number(amount.toFixed(2)),
+      cost: Number(cost.toFixed(2)),
+      orderCount,
+      approvedAgentsCount,
+      unconfiguredCostOrders,
+      prev: {
+        profit: Number(prevProfit.toFixed(2)),
+        amount: Number(prevAmount.toFixed(2)),
+        orderCount: prevOrderCount,
+      },
+      trend: trendPoints,
+    };
+  }, [data?.rawSeries?.distribution, data?.trend7, dateFilter.from, dateFilter.to, dateKeyOf, fromKey, toKey, trend]);
+
   const rechartPoints = useMemo(() => {
     if (!data) return [];
     const sameDay = fromKey === toKey;
+
+    const distOrders = Array.isArray(data.rawSeries.distribution?.orders)
+      ? data.rawSeries.distribution!.orders
+      : [];
+    const distByDay = new Map<string, { orders: number; amount: number }>();
+    const distByHour = Array.from({ length: 24 }, () => ({ orders: 0, amount: 0 }));
+
+    const hourOfIso = (iso?: string | null) => {
+      if (!iso || !inDateFilterRange(iso)) return -1;
+      const dt = new Date(iso);
+      if (Number.isNaN(dt.getTime())) return -1;
+      const hourStr = new Intl.DateTimeFormat("en-US", {
+        timeZone: BUSINESS_TIME_ZONE,
+        hour: "2-digit",
+        hour12: false,
+      }).format(dt);
+      const h = Number(hourStr) % 24;
+      return Number.isFinite(h) ? h : -1;
+    };
+
+    for (const order of distOrders) {
+      const ts = order.paidAt ?? order.createdAt;
+      const dKey = dateKeyOf(ts);
+      const net = safeNumber(order.netAmount);
+      if (dKey) {
+        const cur = distByDay.get(dKey) ?? { orders: 0, amount: 0 };
+        cur.orders += 1;
+        cur.amount += net;
+        distByDay.set(dKey, cur);
+      }
+      if (sameDay) {
+        const h = hourOfIso(ts);
+        if (h >= 0) {
+          distByHour[h].orders += 1;
+          distByHour[h].amount += net;
+        }
+      }
+    }
 
     if (data.rawSeries.agg && (data.rawSeries.orders?.length ?? 0) === 0) {
       const agg = data.rawSeries.agg;
@@ -1060,8 +1159,8 @@ export function useAdminDashboard() {
               visitors: uv,
               newUsers: safeNumber(h?.new_users),
               conversionRate: uv > 0 ? Number(((buyers / uv) * 100).toFixed(1)) : 0,
-              distributionOrders: 0,
-              distributionAmount: 0,
+              distributionOrders: distByHour[hour].orders,
+              distributionAmount: Number(distByHour[hour].amount.toFixed(2)),
             };
           });
         }
@@ -1092,6 +1191,7 @@ export function useAdminDashboard() {
         const u = usersByDay.get(key);
         const uv = safeNumber(v?.uv);
         const buyers = safeNumber(o?.buyers_count);
+        const dStat = distByDay.get(key);
         points.push({
           date: key,
           label: key.slice(5),
@@ -1103,8 +1203,8 @@ export function useAdminDashboard() {
           visitors: uv,
           newUsers: safeNumber(u?.new_users),
           conversionRate: uv > 0 ? Number(((buyers / uv) * 100).toFixed(1)) : 0,
-          distributionOrders: 0,
-          distributionAmount: 0,
+          distributionOrders: dStat?.orders ?? 0,
+          distributionAmount: Number((dStat?.amount ?? 0).toFixed(2)),
         });
       }
       return points;
@@ -1122,8 +1222,8 @@ export function useAdminDashboard() {
         visitors: 0,
         newUsers: 0,
         conversionRate: 0,
-        distributionOrders: 0,
-        distributionAmount: 0,
+        distributionOrders: distByHour[hour].orders,
+        distributionAmount: distByHour[hour].amount,
         _uvSet: new Set<string>(),
         _buyerSet: new Set<string>(),
       }));
@@ -1199,6 +1299,7 @@ export function useAdminDashboard() {
     }>();
     for (let d = new Date(dateFilter.from); d <= dateFilter.to; d = addDays(d, 1)) {
       const key = formatBusinessDateKey(d);
+      const dStat = distByDay.get(key);
       dayBuckets.set(key, {
         date: key,
         label: key.slice(5),
@@ -1210,8 +1311,8 @@ export function useAdminDashboard() {
         visitors: 0,
         newUsers: 0,
         conversionRate: 0,
-        distributionOrders: 0,
-        distributionAmount: 0,
+        distributionOrders: dStat?.orders ?? 0,
+        distributionAmount: dStat?.amount ?? 0,
         _uvSet: new Set<string>(),
         _buyerSet: new Set<string>(),
       });
@@ -1321,6 +1422,7 @@ export function useAdminDashboard() {
     financeFeeConfig,
     financeLoading,
     refreshFinance,
+    distributionStats,
     rechartPoints,
   };
 }

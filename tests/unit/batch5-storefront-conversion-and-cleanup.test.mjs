@@ -23,9 +23,10 @@ test("Batch 5 Part 1: invalid /96 opacity fixed, glued bitrefill stripped, neste
   assert.match(chars, /scheduleAuxTimer/);
 });
 
-test("Batch 5 Part 2: checkout fee visible, auto coupon verify, recharge login CTA & rate retry, live chat zero-rerender drag", () => {
+test("Batch 5 Part 2: checkout button stays uncrowded with fee title tooltip, auto coupon verify, recharge login CTA & rate retry, live chat zero-rerender drag", () => {
   const purchasePanel = read("components/checkout/CheckoutPurchasePanel.tsx");
-  assert.match(purchasePanel, /data-testid="checkout-fee-breakdown"/);
+  assert.doesNotMatch(purchasePanel, /data-testid="checkout-fee-breakdown"/);
+  assert.match(purchasePanel, /checkoutFeeSummary/);
   assert.match(purchasePanel, /预计实付/);
 
   const checkoutState = read("hooks/checkout/useCheckoutState.ts");

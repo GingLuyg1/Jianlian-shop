@@ -47,6 +47,7 @@ import {
   sumRows,
   type ChannelStat,
   type DashboardData,
+  type DashboardDistributionSummary,
   type DashboardOrder,
   type DashboardRecharge,
   type DashboardRefundRequest,
@@ -111,6 +112,7 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
         }
         return payload as DashboardSeriesCheck & {
           agg?: DashboardSeriesAgg | null;
+          distribution?: DashboardDistributionSummary | null;
           totalUsersCount?: number | null;
           adminUsersCount?: number | null;
           totalReferralsCount?: number | null;
@@ -415,6 +417,7 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
       systemStatuses,
       rawSeries: {
         agg,
+        distribution: series?.distribution ?? null,
         totalUsersCount: totalUsers,
         adminUsersCount: adminUsers,
         totalReferralsCount: safeNumber(agg.total_referrals),
@@ -758,6 +761,7 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
     systemStatuses,
     rawSeries: {
       agg: null,
+      distribution: series?.distribution ?? null,
       totalUsersCount: typeof series?.totalUsersCount === "number" ? series.totalUsersCount : null,
       adminUsersCount: typeof series?.adminUsersCount === "number" ? series.adminUsersCount : null,
       totalReferralsCount: typeof series?.totalReferralsCount === "number" ? series.totalReferralsCount : null,

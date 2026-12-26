@@ -33,6 +33,12 @@ test("Batch 6: referrals & agents guard high-risk actions, dashboard removes fak
 
   const dashboard = read("components/admin/dashboard/AdminDashboardSections.tsx");
   assert.doesNotMatch(dashboard, /分销预留位/);
+  assert.match(dashboard, /distributionStats/);
+  assert.match(dashboard, /href="\/admin\/agents"/);
+
+  const dashboardHook = read("hooks/admin/useAdminDashboard.ts");
+  assert.doesNotMatch(dashboardHook, /distributionOrders:\s*0,/);
+  assert.doesNotMatch(dashboardHook, /distributionAmount:\s*0,/);
 
   const productsPage = read("app/admin/products/page.tsx");
   assert.doesNotMatch(productsPage, /products\.length < productPageSize/);

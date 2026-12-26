@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { loadDashboardDistributionSummary } from "@/lib/admin/agent-distribution-metrics";
 import { requireApiAdmin } from "@/lib/admin/api-auth";
 import { DASHBOARD_SERIES_CACHE_TTL_MS } from "@/lib/admin/dashboard-health";
 import { createKeyedTtlCache } from "@/lib/cache/server-memory-cache";
@@ -80,10 +81,18 @@ export async function GET(request: Request) {
     queryStartIso,
     async () => {
       // Primary path: in-DB SQL aggregation RPC eliminates up to 210k-row PostgREST pulls.
+      const distributionPromise = loadDashboardDistributionSummary(service, queryStartIso).catch(() => ({
+        approvedAgentsCount: 0,
+        orders: [],
+      }));
+
       if (typeof (service as { rpc?: unknown }).rpc === "function") {
-        const { data: aggData, error: aggError } = await service.rpc("admin_dashboard_series_agg", {
-          p_since: queryStartIso,
-        });
+        const [{ data: aggData, error: aggError }, distribution] = await Promise.all([
+          service.rpc("admin_dashboard_series_agg", {
+            p_since: queryStartIso,
+          }),
+          distributionPromise,
+        ]);
         if (!aggError && aggData && typeof aggData === "object" && !Array.isArray(aggData)) {
           const agg = aggData as Record<string, unknown>;
           const channelsData = Array.isArray(agg.channels) ? (agg.channels as Record<string, unknown>[]) : [];
@@ -99,6 +108,7 @@ export async function GET(request: Request) {
             deliveriesTruncated: false,
             queryStartIso: typeof agg.query_start_iso === "string" ? agg.query_start_iso : queryStartIso,
             agg,
+            distribution,
             totalUsersCount: Number(userTotals.total_users ?? 0) || 0,
             adminUsersCount: Number(userTotals.admin_users ?? 0) || 0,
             totalReferralsCount: Number(agg.total_referrals ?? 0) || 0,
@@ -141,6 +151,7 @@ export async function GET(request: Request) {
         totalUsersCountRes,
         adminUsersCountRes,
         totalReferralsCountRes,
+        distribution,
       ] = await Promise.all([
     selectAllPaginated<Record<string, unknown>>(
       (from, to) =>
@@ -268,6 +279,7 @@ export async function GET(request: Request) {
     service.from("profiles").select("id", { count: "exact", head: true }),
     service.from("profiles").select("id", { count: "exact", head: true }).eq("role", "admin"),
     service.from("referrals").select("id", { count: "exact", head: true }),
+    distributionPromise,
   ]);
 
   const truncated = Boolean(
@@ -286,6 +298,7 @@ export async function GET(request: Request) {
         checkedAt: new Date().toISOString(),
         deliveriesTruncated: deliveriesRes.truncated,
         queryStartIso,
+        distribution,
         totalUsersCount: totalUsersCountRes.error ? null : (totalUsersCountRes.count ?? null),
         adminUsersCount: adminUsersCountRes.error ? null : (adminUsersCountRes.count ?? null),
         totalReferralsCount: totalReferralsCountRes.error ? null : (totalReferralsCountRes.count ?? null),
