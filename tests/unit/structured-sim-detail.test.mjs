@@ -74,3 +74,89 @@ test("CheckoutProductDetailCard prioritizes StructuredSimProductDetails and remo
     "Generic sim-cards must not fall back to giffgaff-icon.svg"
   );
 });
+
+test("buildStructuredSimFaqs covers all 5 variants without hardcoded COD fees or ownership promises", () => {
+  const { parseStructuredSimDetail } = loadTsModule("lib/products/structured-sim-detail-parser.ts");
+  const {
+    buildStructuredSimFaqs,
+    resolvePhysicalShippingBadge,
+    resolvePhysicalShippingMode,
+  } = loadTsModule("lib/products/structured-sim-faq.ts");
+
+  assert.equal(resolvePhysicalShippingMode("西班牙 Lyca · 包邮", []), "free");
+  assert.equal(resolvePhysicalShippingBadge("西班牙 Lyca · 包邮", [], "人工发货"), "人工发货 · 包邮");
+  assert.equal(resolvePhysicalShippingMode("菲律宾 Globe 预付卡 · 到付", ["实体卡快递到付（不包邮）"]), "cod");
+  assert.equal(
+    resolvePhysicalShippingBadge("菲律宾 Globe 预付卡 · 到付", ["实体卡快递到付（不包邮）"], "实体卡"),
+    "实体卡 · 快递到付"
+  );
+  assert.equal(resolvePhysicalShippingMode("德国原生预付卡", ["24-48 小时人工发货"]), "standard");
+  assert.equal(resolvePhysicalShippingBadge("德国原生预付卡", [], "实体流量卡"), "实体流量卡 · 实体物流");
+  assert.equal(resolvePhysicalShippingMode("某测试卡 · 包邮", ["快递到付（不包邮）"]), "cod");
+  assert.equal(resolvePhysicalShippingMode("某测试卡 · 不包邮", []), "standard");
+
+  const globeRaw = [
+    "【卡种定位】菲律宾 +63 · Globe Telecom · 超低成本长期保号预付卡",
+    "【核心摘要】菲律宾 Globe 预付实体卡，无月租国内免费收短信。",
+    "【核心参数】",
+    "保号规则：建议每年充一次｜无月租，最低充值20比索起",
+    "实名政策：收短信暂免实名｜完整功能需凭护照在 App 登记",
+    "【核心亮点】",
+    "1. 低门槛保号｜最低 20 比索",
+    "【发货与售后】",
+    "· 快递到付（不包邮）",
+  ].join("\n");
+  const globeParsed = parseStructuredSimDetail(globeRaw);
+  assert.ok(globeParsed);
+
+  const scenarios = [
+    { variant: "prepaid_obsidian", isEsim: false, isCloud: false },
+    { variant: "data_ocean", isEsim: false, isCloud: false },
+    { variant: "esim_aurora", isEsim: true, isCloud: false },
+    { variant: "global_iot_carbon", isEsim: false, isCloud: false },
+    { variant: "global_iot_carbon", isEsim: true, isCloud: true },
+    { variant: "registration_ledger", isEsim: false, isCloud: false },
+  ];
+
+  for (const s of scenarios) {
+    const faqs = buildStructuredSimFaqs({
+      productName: "菲律宾 Globe 预付卡 · 到付",
+      variant: s.variant,
+      isEsim: s.isEsim,
+      isCloud: s.isCloud,
+      parsed: globeParsed,
+    });
+    assert.equal(faqs.length, 4, `Expected 4 FAQ items for ${s.variant} (cloud=${s.isCloud})`);
+    const allText = faqs.map((item) => `${item.q} ${item.a}`).join("\n");
+    assert.doesNotMatch(allText, /10\s*[–-]\s*15\s*元|18\s*[–-]\s*23\s*元/, "Must not hardcode courier fee estimates");
+    assert.doesNotMatch(
+      allText,
+      /全新未实名原装卡|不在他人名下|支持过户|不支持过户/,
+      "Must not make unauthorized ownership/transfer promises"
+    );
+  }
+
+  const globeFaqs = buildStructuredSimFaqs({
+    productName: "菲律宾 Globe 预付卡 · 到付",
+    variant: "prepaid_obsidian",
+    isEsim: false,
+    isCloud: false,
+    parsed: globeParsed,
+  });
+  const globeText = globeFaqs.map((item) => `${item.q} ${item.a}`).join("\n");
+  assert.match(globeText, /建议每年充一次/);
+  assert.match(globeText, /收短信暂免实名/);
+  assert.match(globeText, /游客档/);
+});
+
+test("StructuredSimProductDetails renders FAQ section across all 5 variants and removes hardcoded COD badges", () => {
+  const src = fs.readFileSync("components/products/details/StructuredSimProductDetails.tsx", "utf8");
+  const faqMatches = src.match(/<StructuredSimFaqSection\s+faqs=\{faqs\}\s*\/>/g) ?? [];
+  assert.equal(faqMatches.length, 5, `Expected StructuredSimFaqSection in all 5 variants, got ${faqMatches.length}`);
+  assert.match(src, /data-testid="structured-sim-faq"/);
+  assert.match(src, /常见问题解答/);
+  assert.match(src, /resolvePhysicalShippingBadge/);
+  assert.doesNotMatch(src, /<span>人工发货 · 快递到付<\/span>/);
+  assert.doesNotMatch(src, /<span>实体流量卡 · 快递到付<\/span>/);
+  assert.doesNotMatch(src, />\s*实体卡 · 快递到付\s*</);
+});
