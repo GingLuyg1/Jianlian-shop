@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import AdminProductSkuManager, { type ProductSkuManagerHandle } from "@/components/admin/products/AdminProductSkuManager";
 import { AdminProductAddonsBindingSection } from "@/components/admin/products/AdminProductAddonsBindingSection";
+import { SubcategoryOrderEditor } from "@/components/admin/categories/SubcategoryOrderEditor";
 import {
   isCategoryEnabled,
   type AdminCategory,
@@ -371,17 +372,11 @@ export function CategoryFormDialog({
               <Textarea rows={3} value={form.description} onChange={(event) => onUpdate({ ...form, description: event.target.value })} />
             </Field>
             {form.level === "2" && (
-              <Field label="子分类目录（一行一个子分类名称，前台点击该二级分类后展开下拉目录）" className="md:col-span-2">
-                <Textarea
-                  rows={5}
-                  value={form.subcategories.join("\n")}
-                  placeholder={"例如：\nFacebook脸书 新号\nFacebook脸书 混合账号\nFacebook脸书 老号"}
-                  onChange={(event) =>
-                    onUpdate({
-                      ...form,
-                      subcategories: event.target.value.split(/\r?\n/),
-                    })
-                  }
+              <Field label="子分类目录（前台点击该二级分类后按此顺序展开下拉目录）" error={errors.subcategories} className="md:col-span-2">
+                <SubcategoryOrderEditor
+                  value={form.subcategories}
+                  disabled={isSaving}
+                  onChange={(subcategories) => onUpdate({ ...form, subcategories })}
                 />
               </Field>
             )}

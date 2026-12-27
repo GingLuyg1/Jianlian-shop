@@ -4,6 +4,10 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { getServerAdminContext } from "@/lib/auth/require-admin";
+import {
+  buildCategoryDescriptionWithSubcategories,
+  sanitizeSubcategoryList,
+} from "@/lib/catalog/subcategory-order.mjs";
 import type { CategoryPayload, DeliveryType, ProductPayload, ProductStatus } from "@/lib/supabase/admin-catalog";
 
 export const PRODUCT_FIELDS =
@@ -220,7 +224,11 @@ export function normalizeProductUpdatePayload(body: Record<string, unknown>) {
   return { payload: databasePayload, errors: result.errors };
 }
 
-export function normalizeCategoryPayload(body: Record<string, unknown>, partial = false) {
+export function normalizeCategoryPayload(
+  body: Record<string, unknown>,
+  partial = false,
+  existingDescription?: string | null
+) {
   const payload: Partial<CategoryPayload> = {};
   const errors: Record<string, string> = {};
 
@@ -254,20 +262,16 @@ export function normalizeCategoryPayload(body: Record<string, unknown>, partial 
     payload.is_active = body.status === "active";
   }
   if ("metadata" in body && isPlainObject(body.metadata) && Array.isArray(body.metadata.subcategories)) {
-    const subNames = body.metadata.subcategories
-      .map((item: unknown) => {
-        if (typeof item === "string") return item.trim();
-        if (item && typeof item === "object" && "name" in item && typeof (item as { name?: unknown }).name === "string") {
-          return String((item as { name: string }).name).trim();
-        }
-        return "";
-      })
-      .filter(Boolean);
-    const stripped = (payload.description ?? cleanNullableText(body.description) ?? "")
-      .replace(/\s*\[SUBCATEGORIES:[^\]]*\]/g, "")
-      .trim();
-    const tag = subNames.length > 0 ? `[SUBCATEGORIES:${subNames.join("|")}]` : "";
-    payload.description = [stripped, tag].filter(Boolean).join(" ") || null;
+    const { names: subNames, errors: subErrors } = sanitizeSubcategoryList(body.metadata.subcategories);
+    if (subErrors.length > 0) {
+      errors.subcategories = subErrors[0];
+    } else {
+      const hasExplicitDescription = "description" in body;
+      const baseDescription = hasExplicitDescription
+        ? (payload.description ?? cleanNullableText(body.description))
+        : (existingDescription ?? null);
+      payload.description = buildCategoryDescriptionWithSubcategories(baseDescription, subNames);
+    }
   }
 
   if (payload.level === 1) payload.parent_id = null;

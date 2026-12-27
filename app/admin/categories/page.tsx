@@ -10,11 +10,15 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import { SubcategoryOrderEditor } from "@/components/admin/categories/SubcategoryOrderEditor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { invalidatePublicCategories } from "@/lib/catalog/public-category-snapshot";
+import {
+  sanitizeSubcategoryList,
+} from "@/lib/catalog/subcategory-order.mjs";
 import {
   createCategory,
   deleteCategory,
@@ -159,6 +163,7 @@ function AdminCategoriesPageInner() {
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [productsError, setProductsError] = useState("");
   const [reorderingProducts, setReorderingProducts] = useState(false);
+  const [reorderingSubcategories, setReorderingSubcategories] = useState(false);
   const [draggedProductId, setDraggedProductId] = useState<string | null>(null);
   const [dragOverProductId, setDragOverProductId] = useState<string | null>(null);
   const [categoryForm, setCategoryForm] = useState<CategoryForm | null>(null);
@@ -187,6 +192,18 @@ function AdminCategoriesPageInner() {
     [childCategories, selectedChildId]
   );
   const selectedCategory = selectedChild ?? selectedRoot;
+  const discoveredSubcategories = useMemo(() => {
+    if (!selectedCategory || selectedCategory.level !== 2 || loadingProducts) return [];
+    const raw: string[] = [];
+    for (const product of categoryProducts) {
+      if (product.category_id && product.category_id !== selectedCategory.id) continue;
+      const sub = product.metadata && typeof product.metadata.subcategory === "string"
+        ? product.metadata.subcategory.trim()
+        : "";
+      if (sub) raw.push(sub);
+    }
+    return sanitizeSubcategoryList(raw).names;
+  }, [categoryProducts, loadingProducts, selectedCategory]);
 
   const loadCategories = useCallback(async (opts?: { silent?: boolean }): Promise<AdminCategory[]> => {
     if (!opts?.silent) setLoadingCategories(true);
@@ -389,6 +406,10 @@ function AdminCategoriesPageInner() {
     if (!/^[a-z0-9-]+$/.test(form.slug.trim())) errors.slug = "分类标识只能包含小写字母、数字和短横线";
     if (!isIntegerText(form.sort_order)) errors.sort_order = "排序必须是有效整数";
     if (form.level === 2 && !form.parent_id) errors.parent_id = "请选择所属一级分类";
+    if (form.level === 2) {
+      const { errors: subErrors } = sanitizeSubcategoryList(form.subcategories);
+      if (subErrors.length > 0) errors.subcategories = subErrors[0];
+    }
     return errors;
   }
 
@@ -399,7 +420,11 @@ function AdminCategoriesPageInner() {
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
-    const cleanSubs = Array.from(new Set(categoryForm.subcategories.map((s) => s.trim()).filter(Boolean)));
+    const { names: cleanSubs, errors: subErrors } = sanitizeSubcategoryList(categoryForm.subcategories);
+    if (subErrors.length > 0) {
+      setFieldErrors({ ...errors, subcategories: subErrors[0] });
+      return;
+    }
     const nextMetadata: Record<string, unknown> = {
       ...(categoryForm.rawMetadata ?? {}),
       subcategories: cleanSubs.map((name, idx) => ({
@@ -527,6 +552,50 @@ function AdminCategoriesPageInner() {
     const target = siblings[index + direction];
     if (index < 0 || !target) return;
     void moveCategory(parentId, categoryId, target.id);
+  }
+
+  async function saveSubcategoryOrder(category: AdminCategory, nextSubsRaw: string[]) {
+    if (reorderingSubcategories || saving || category.level !== 2) return;
+    const { names: nextSubs, errors: subErrors } = sanitizeSubcategoryList(nextSubsRaw);
+    if (subErrors.length > 0) {
+      toast.error(subErrors[0]);
+      return;
+    }
+    const nextMetadata: Record<string, unknown> = {
+      ...(category.metadata ?? {}),
+      subcategories: nextSubs.map((name, idx) => ({
+        name,
+        slug: name,
+        sort_order: (idx + 1) * 10,
+      })),
+    };
+    const optimistic: AdminCategory = {
+      ...category,
+      metadata: nextMetadata as AdminCategory["metadata"],
+    };
+    setCategories((current) => current.map((item) => (item.id === category.id ? optimistic : item)));
+    setReorderingSubcategories(true);
+    try {
+      const saved = await updateCategory(category.id, {
+        parent_id: category.parent_id ?? null,
+        level: category.level === 2 ? 2 : 1,
+        name: category.name,
+        slug: category.slug,
+        icon: category.icon ?? null,
+        description: category.description ?? null,
+        sort_order: category.sort_order ?? 0,
+        is_active: isCategoryEnabled(category),
+        metadata: nextMetadata,
+      });
+      setCategories((current) => current.map((item) => (item.id === saved.id ? saved : item)));
+      void invalidatePublicCategories().catch(() => undefined);
+      toast.success("子分类目录排序已保存，前台同步生效");
+    } catch (saveError) {
+      setCategories((current) => current.map((item) => (item.id === category.id ? category : item)));
+      toast.error(getErrorText(saveError, "子分类目录排序保存失败，已恢复原顺序"));
+    } finally {
+      setReorderingSubcategories(false);
+    }
   }
 
   return (
@@ -703,14 +772,32 @@ function AdminCategoriesPageInner() {
                     <p className="mt-1 text-sm text-slate-700">{selectedCategory.description}</p>
                   </div>
                 ) : null}
-                {extractSubcategoriesFromCategory(selectedCategory).length > 0 ? (
-                  <div className="rounded-lg border border-slate-200 p-3">
-                    <div className="text-xs font-medium text-slate-500">三级子标签（metadata.subcategories）</div>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {extractSubcategoriesFromCategory(selectedCategory).map((sub) => (
-                        <span key={sub} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700">{sub}</span>
-                      ))}
+                {selectedCategory.level === 2 ? (
+                  <div className="rounded-lg border border-slate-200/90 bg-white p-3.5">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-slate-900">二级分类下子目录排序</span>
+                        <Badge variant="outline" className="border-slate-200 bg-white text-[11px] font-medium text-slate-600">
+                          {extractSubcategoriesFromCategory(selectedCategory).length} 个
+                        </Badge>
+                        {reorderingSubcategories ? (
+                          <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                            保存中…
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
+                    <SubcategoryOrderEditor
+                      key={selectedCategory.id}
+                      compact
+                      deferBulkCommit
+                      value={extractSubcategoriesFromCategory(selectedCategory)}
+                      discovered={discoveredSubcategories}
+                      disabled={reorderingSubcategories || saving}
+                      autoSaveHint="拖拽或点 ↑↓ 调整顺序，修改后自动保存至前台下拉目录。"
+                      onChange={(nextSubs) => void saveSubcategoryOrder(selectedCategory, nextSubs)}
+                    />
                   </div>
                 ) : null}
                 <div className="rounded-lg border border-slate-200/90 bg-white">
@@ -869,6 +956,7 @@ function AdminCategoriesPageInner() {
 
       <CategoryDialog
         categories={rootCategories}
+        discoveredSubcategories={categoryForm?.id && categoryForm.id === selectedCategory?.id ? discoveredSubcategories : []}
         form={categoryForm}
         errors={fieldErrors}
         saving={saving}
@@ -1143,6 +1231,7 @@ function CategoryCard({
 
 function CategoryDialog({
   categories,
+  discoveredSubcategories = [],
   errors,
   form,
   onClose,
@@ -1151,6 +1240,7 @@ function CategoryDialog({
   saving,
 }: {
   categories: AdminCategory[];
+  discoveredSubcategories?: string[];
   errors: FieldErrors;
   form: CategoryForm | null;
   onClose: () => void;
@@ -1223,17 +1313,12 @@ function CategoryDialog({
             </select>
           </Field>
           {form.level === 2 ? (
-            <Field label="子分类目录（一行一个子分类名称，前台点击该二级分类后展开下拉目录）" className="sm:col-span-2">
-              <Textarea
-                rows={5}
-                value={form.subcategories.join("\n")}
-                placeholder={"例如：\nFacebook脸书 新号\nFacebook脸书 混合账号\nFacebook脸书 老号"}
-                onChange={(event) =>
-                  onUpdate({
-                    ...form,
-                    subcategories: event.target.value.split(/\r?\n/),
-                  })
-                }
+            <Field label="子分类目录（前台点击该二级分类后按此顺序展开下拉目录）" error={errors.subcategories} className="sm:col-span-2">
+              <SubcategoryOrderEditor
+                value={form.subcategories}
+                discovered={discoveredSubcategories}
+                disabled={saving}
+                onChange={(subcategories) => onUpdate({ ...form, subcategories })}
               />
             </Field>
           ) : null}

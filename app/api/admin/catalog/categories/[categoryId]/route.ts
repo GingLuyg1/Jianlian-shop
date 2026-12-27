@@ -29,7 +29,11 @@ export async function PATCH(request: Request, props: RouteContext) {
   if (beforeError || !before) return jsonResponse({ error: "分类不存在或已被删除" }, 404);
 
   const body = parseBody(await request.json().catch(() => ({})));
-  const { payload, errors } = normalizeCategoryPayload(body, true);
+  const beforeDescription =
+    typeof (before as { description?: unknown }).description === "string"
+      ? ((before as { description: string }).description)
+      : null;
+  const { payload, errors } = normalizeCategoryPayload(body, true, beforeDescription);
   if (Object.keys(errors).length > 0) {
     return jsonResponse({ error: "分类信息填写不完整", errors }, 400);
   }
