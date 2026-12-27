@@ -1,21 +1,31 @@
 const EXTERNAL_LINK_LINE_RE =
-  /^\s*(?:兑换链接|取码链接|提取链接|查码链接|官方链接|领码链接|redeem\s*url|activation\s*url|claim\s*link|_href)\s*[:：]\s*(?:https?:\/\/|\/\/|\S*bitrefill\S*)/i;
+  /^\s*(?:兑换链接|取码链接|提取链接|查码链接|官方链接|领码链接|redeem\s*url|activation\s*url|claim\s*link|_href)\s*[:：]\s*(?:https?:\/\/|\/\/|\S*(?:bitrefill|5sim|fivesim|5mail|fivemail|mailsapi|dajuai|kuajingzy|kuajing\.one|didipifa|xingxuan|simcardhome|hanfolk)\S*)/i;
 const HREF_KEY_PAIR_RE = /(?:"?_href"?\s*[:=]\s*"?[^"\s,}]+"?|(?<![a-z0-9])_href\b[^\s,}]*)/gi;
 const ANY_HTTP_URL_RE = /https?:\/\/\S+/gi;
-const PROTOCOL_RELATIVE_URL_RE = /(?:^|[\s(:：])\/\/[a-z0-9.-]+\.[a-z]{2,}\S*/gi;
+// Exclude real `http://` / `https://` prefixes by refusing `[a-z0-9]:` right before `//`.
+const PROTOCOL_RELATIVE_URL_RE = /(?:^|[\s(：]|(?<![a-z0-9]):)\/\/[a-z0-9.-]+\.[a-z]{2,}\S*/gi;
 const WWW_URL_RE = /\bwww\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?/gi;
 const SAFE_OWN_OTP_URL_RE = /(?<![a-z0-9./?&=])https:\/\/(?:www\.)?jianlian\.shop\/api\/otp\/[a-zA-Z0-9_]+(?:-[a-zA-Z0-9_]+)*(?![a-z0-9?&=/:._@#])/gi;
-const UPSTREAM_BRAND_RE =
-  /(?<![a-z0-9])(?:bitrefill(?:\.com)?|5sim(?:\.net)?|fivesim|5mail(?:\.io)?|fivemail|daju(?:ai\.us)?|kuajingzy|kuajing\.one|didipifa(?:\.net)?|xingxuan(?:\.si)?|simcardhome(?:\.com)?|hanfolk(?:\.xyz)?)(?![a-z0-9])/gi;
+const UPSTREAM_URL_RE =
+  /https?:\/\/(?:[a-z0-9-]+\.)*(?:bitrefill\.com|5sim\.net|hanfolk\.xyz|kuajing\.one|5mail\.io|mailsapi\.com|didipifa\.net|xingxuan\.si|simcardhome\.com|dajuai\.us|fivemail\.[a-z0-9.-]+|kuajingzy\.[a-z0-9.-]+)\S*/gi;
+const UPSTREAM_BARE_DOMAIN_RE =
+  /\b(?:www\.)?(?:[a-z0-9-]+\.)*(?:bitrefill\.com|5sim\.net|hanfolk\.xyz|kuajing\.one|5mail\.io|mailsapi\.com|didipifa\.net|xingxuan\.si|simcardhome\.com|dajuai\.us|fivemail\.[a-z0-9.-]+|kuajingzy\.[a-z0-9.-]+)(?:\/\S*)?/gi;
+const UPSTREAM_BRAND_PATTERN =
+  "(?<![a-z0-9])(?:bitrefill(?:\\.com)?|5sim(?:\\.net)?|fivesim|5mail(?:\\.io)?|fivemail|mailsapi(?:\\.com)?|daju(?:ai\\.us)?|kuajingzy|kuajing\\.one|didipifa(?:\\.net)?|xingxuan(?:\\.si)?|simcardhome(?:\\.com)?|hanfolk(?:\\.xyz)?|bfr|snpay|liuhaoyi)(?![a-z0-9])|星选(?:\\s*AI)?|[滴嘀]{2}批发|跨境之源|跨境资源|大橘|SIM\\s*卡之家|德云付|六号易";
+const UPSTREAM_BRAND_RE = new RegExp(UPSTREAM_BRAND_PATTERN, "gi");
+const UPSTREAM_BRAND_TEST_RE = new RegExp(UPSTREAM_BRAND_PATTERN, "i");
 const GLUED_BITREFILL_RE = /[a-z0-9.-]*bitrefill[a-z0-9.-]*(?:\/\S*)?/gi;
+const GLUED_BITREFILL_TEST_RE = /[a-z0-9.-]*bitrefill[a-z0-9.-]*(?:\/\S*)?/i;
 
 /**
  * White-label customer delivery text sanitizer.
  *
  * Preserves pure card codes, PINs, multi-card blank-line boundaries, GSMA eSIM LPA blocks
  * (`LPA:1$<SM-DP+>$<ActivationCode>`, `SM-DP+ 地址:`, `激活码:`, `ICCID:`, `有效期至:`),
- * AND our own white-label OTP retrieval links (`https://www.jianlian.shop/api/otp/<token>`),
- * while stripping all other external `http(s)://` / `www.` links, `_href` fields, and upstream brand names.
+ * our own white-label OTP retrieval links (`https://www.jianlian.shop/api/otp/<token>`),
+ * AND functional product delivery API/redemption URLs (e.g. TG `getcode` links),
+ * while stripping upstream supplier domains/URLs, `_href` fields, explicit upstream redeem
+ * lines, protocol-relative URLs, and URLs appearing on upstream-branded lines.
  */
 export function sanitizeCustomerDeliveryText(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
@@ -34,11 +44,23 @@ export function sanitizeCustomerDeliveryText(value: string | null | undefined): 
       continue;
     }
 
+    const hasUpstreamBrand =
+      UPSTREAM_BRAND_TEST_RE.test(withPlaceholders) ||
+      GLUED_BITREFILL_TEST_RE.test(withPlaceholders);
+
     let cleaned = withPlaceholders
       .replace(HREF_KEY_PAIR_RE, "")
-      .replace(ANY_HTTP_URL_RE, "")
+      .replace(UPSTREAM_URL_RE, "")
+      .replace(UPSTREAM_BARE_DOMAIN_RE, "");
+
+    if (hasUpstreamBrand) {
+      cleaned = cleaned
+        .replace(ANY_HTTP_URL_RE, "")
+        .replace(WWW_URL_RE, "");
+    }
+
+    cleaned = cleaned
       .replace(PROTOCOL_RELATIVE_URL_RE, "")
-      .replace(WWW_URL_RE, "")
       .replace(GLUED_BITREFILL_RE, "")
       .replace(UPSTREAM_BRAND_RE, "")
       .replace(/[ \t]{2,}/g, " ")

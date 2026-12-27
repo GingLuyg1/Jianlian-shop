@@ -1410,12 +1410,12 @@ export default function AccountApiPage() {
                 </p>
               </section>
 
-              {/* 全站已上线接口精简速查表（15 个接口分 3 组；完整参数与调试器见 /api-docs） */}
+              {/* 全站已上线接口精简速查表（29 个生产接口；完整参数与调试器见 /api-docs） */}
               <section className={`${glass.surface} ${styles.panel} p-6 space-y-4`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                     <Terminal className="h-4 w-4 text-primary" />
-                    已上线接口速查表（15 个生产接口）
+                    已上线接口速查表（29 个生产接口）
                   </h2>
                   <Link
                     href="/api-docs"
