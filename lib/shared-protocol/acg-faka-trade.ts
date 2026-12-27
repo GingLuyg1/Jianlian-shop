@@ -7,6 +7,10 @@ import { autoRefundOrderToBalance } from "@/lib/orders/auto-refund-to-balance";
 import { classifyBalancePaymentFailure } from "@/lib/orders/balance-payment-failure.mjs";
 import { payOrderWithBalance } from "@/lib/orders/balance-payment-service";
 import { sanitizeCustomerDeliveryText } from "@/lib/orders/sanitize-customer-delivery";
+import {
+  applyTgCodeProxiesToDeliveries,
+  ensureTgCodeProxiesForOrder,
+} from "@/lib/tg-code/proxy-service";
 import { freezeBitrefillOrderBinding } from "@/lib/providers/bitrefill/live-fulfillment";
 import { authorizeBitrefillStorefrontOrder } from "@/lib/providers/bitrefill/production-server";
 import { verifySupplierOrderFulfillmentReadiness } from "@/lib/providers/core/supplier-order-preflight";
@@ -56,12 +60,19 @@ async function loadSanitizedSecretsForOrder(
     .select("delivery_id,content")
     .in("delivery_id", deliveryIds);
 
-  const byId = new Map<string, string>();
+  const rawEntries: Array<{ deliveryId: string; content: string | null }> = [];
   for (const row of (secrets ?? []) as Array<{ delivery_id?: unknown; content?: unknown }>) {
     const did = String(row.delivery_id ?? "").trim();
     const raw = typeof row.content === "string" ? row.content : null;
-    const cleaned = sanitizeB2bDeliveryContent(sanitizeCustomerDeliveryText(raw));
-    if (did && cleaned) byId.set(did, cleaned);
+    if (did) rawEntries.push({ deliveryId: did, content: raw });
+  }
+  const proxiedMap = await applyTgCodeProxiesToDeliveries(service, rawEntries);
+
+  const byId = new Map<string, string>();
+  for (const entry of rawEntries) {
+    const proxied = proxiedMap.get(entry.deliveryId) ?? entry.content;
+    const cleaned = sanitizeB2bDeliveryContent(sanitizeCustomerDeliveryText(proxied));
+    if (cleaned) byId.set(entry.deliveryId, cleaned);
   }
 
   const contents = deliveryIds
@@ -290,7 +301,8 @@ async function buildExistingOrderTradeResponse(
   }
 
   if (paymentStatus === "paid" || paymentStatus === "partially_refunded") {
-    const { deliveredCount, secretText } = await loadSanitizedSecretsForOrder(service, orderId);
+    await ensureTgCodeProxiesForOrder(service, orderId).catch(() => undefined);
+  const { deliveredCount, secretText } = await loadSanitizedSecretsForOrder(service, orderId);
     const refreshed = productCode ? await resolveAcgProductByCode(service, productCode) : null;
     const isDelivered = deliveredCount > 0 || status === "delivered" || status === "completed";
     return {
@@ -629,6 +641,7 @@ export async function executeAcgSharedTrade(
     };
   }
 
+  await ensureTgCodeProxiesForOrder(service, orderId).catch(() => undefined);
   const { deliveredCount, secretText } = await loadSanitizedSecretsForOrder(service, orderId);
   const isDeliveredOrder =
     deliveredCount > 0 || finalStatus === "delivered" || finalStatus === "completed";

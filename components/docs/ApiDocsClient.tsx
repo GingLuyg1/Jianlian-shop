@@ -1802,7 +1802,7 @@ export default function ApiDocsClient() {
                   已上线生产 · Batch 10–11 新增（14 接口 + 异步 Webhook）
                 </div>
                 <h2 className="text-xl font-bold text-stone-950">
-                  全渠道分销与接码开放 API 已上线（共 29 个生产接口）
+                  全渠道分销与接码开放 API 已上线（共 30 个生产接口）
                 </h2>
                 <p className="text-xs leading-6 text-stone-600 max-w-2xl">
                   已审核通过并配置公网 IP 白名单的 API 商户，现可直接使用订单列表、REST 下单、独角兽原生网关、全球手机接码（并发上限 50）、邮箱接码与自助 Webhook 推送（老商户请在 <code className="font-mono">/account/api</code> 重置一次密钥以同步激活独角兽 HMAC-SHA256 签名密钥）。

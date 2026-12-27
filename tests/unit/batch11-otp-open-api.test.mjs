@@ -56,8 +56,8 @@ test("Batch 11.3: API docs sync to 29 live endpoints with zero upstream supplier
   assert.match(spec, /\/api\/v1\/temp-phone\/orders\/\{id\}\/cancel/);
   assert.match(spec, /\/api\/v1\/email-otp\/catalog/);
   assert.match(spec, /\/api\/v1\/email-otp\/orders/);
-  assert.match(spec, /LIVE PRODUCTION ENDPOINTS \(29 Endpoints\)/);
+  assert.match(spec, /LIVE PRODUCTION ENDPOINTS \(30 Endpoints\)/);
   assert.doesNotMatch(spec, /5sim|fivesim|5mail|fivemail|mailsapi/i);
-  assert.match(read("components/docs/ApiDocsClient.tsx"), /共 29 个生产接口/);
+  assert.match(read("components/docs/ApiDocsClient.tsx"), /共 30 个生产接口/);
   assert.match(read("app/account/api/page.tsx"), /并发 50/);
 });

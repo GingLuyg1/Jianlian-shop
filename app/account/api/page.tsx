@@ -1410,12 +1410,12 @@ export default function AccountApiPage() {
                 </p>
               </section>
 
-              {/* 全站已上线接口精简速查表（29 个生产接口；完整参数与调试器见 /api-docs） */}
+              {/* 全站已上线接口精简速查表（30 个生产接口；完整参数与调试器见 /api-docs） */}
               <section className={`${glass.surface} ${styles.panel} p-6 space-y-4`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                     <Terminal className="h-4 w-4 text-primary" />
-                    已上线接口速查表（29 个生产接口）
+                    已上线接口速查表（30 个生产接口）
                   </h2>
                   <Link
                     href="/api-docs"
@@ -1453,7 +1453,7 @@ export default function AccountApiPage() {
 
                   <div className="rounded-xl border border-orange-100 bg-white/80 p-3.5 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900">REST v1 · 独角兽 · 接码开放 API（19 接口）</span>
+                      <span className="text-xs font-bold text-slate-900">REST v1 · 独角兽 · 接码开放 API（20 接口）</span>
                       <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">GET / POST</span>
                     </div>
                     <div className="space-y-1 text-[11.5px] font-mono text-slate-700">
@@ -1464,7 +1464,7 @@ export default function AccountApiPage() {
                       <div>/api/v1/upstream/* <span className="font-sans text-slate-500">· 独角兽 Dujiao-Next 1.0 (5 接口)</span></div>
                       <div>/api/v1/temp-phone/* <span className="font-sans text-slate-500">· 全球手机接码 (5 接口 · 并发 50)</span></div>
                       <div>/api/v1/email-otp/* <span className="font-sans text-slate-500">· 邮箱接码 (2 接口)</span></div>
-                      <div>/api/otp/&#123;token&#125; <span className="font-sans text-slate-500">· 免鉴权接码短链</span></div>
+                      <div>/api/otp/&#123;token&#125; · /api/tg-code/&#123;token&#125; <span className="font-sans text-slate-500">· 白标接码短链</span></div>
                     </div>
                     <p className="text-[11px] text-slate-500 pt-0.5">
                       双头鉴权：<code className="font-mono">Authorization: Bearer &lt;AppSecret&gt;</code> + <code className="font-mono">X-Merchant-Id</code> · 同步读 600 次/分 · 下单 60 次/分 · 封面自动转 PNG

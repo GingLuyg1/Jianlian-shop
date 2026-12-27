@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { sanitizeCustomerDeliveryText } from "@/lib/orders/sanitize-customer-delivery";
+import { applyTgCodeProxiesToDeliveries } from "@/lib/tg-code/proxy-service";
 import { executeAcgSharedTrade } from "@/lib/shared-protocol/acg-faka-trade";
 import { dispatchAgentWebhookForOrder } from "@/lib/v1/agent-webhook-service";
 import {
@@ -156,6 +157,7 @@ export async function loadSanitizedSecretMap(
   }
 
   const uniqueIds = Array.from(new Set(deliveredIds));
+  const rawEntries: Array<{ deliveryId: string; content: string | null }> = [];
   for (let i = 0; i < uniqueIds.length; i += 200) {
     const slice = uniqueIds.slice(i, i + 200);
     const { data: secrets, error } = await service
@@ -166,10 +168,15 @@ export async function loadSanitizedSecretMap(
     for (const s of (secrets ?? []) as Array<{ delivery_id?: unknown; content?: unknown }>) {
       const did = String(s.delivery_id ?? "").trim();
       const rawContent = typeof s.content === "string" ? s.content : null;
-      const sanitized = sanitizeB2bDeliveryContent(sanitizeCustomerDeliveryText(rawContent));
-      if (did && sanitized) {
-        secretByDeliveryId.set(did, sanitized);
-      }
+      if (did) rawEntries.push({ deliveryId: did, content: rawContent });
+    }
+  }
+  const proxiedMap = await applyTgCodeProxiesToDeliveries(service, rawEntries);
+  for (const entry of rawEntries) {
+    const proxied = proxiedMap.get(entry.deliveryId) ?? entry.content;
+    const sanitized = sanitizeB2bDeliveryContent(sanitizeCustomerDeliveryText(proxied));
+    if (sanitized) {
+      secretByDeliveryId.set(entry.deliveryId, sanitized);
     }
   }
 

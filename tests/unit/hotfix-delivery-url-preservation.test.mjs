@@ -70,6 +70,6 @@ test("[HOTFIX-URL-2] strips upstream supplier domains, bare domains, protocol-re
 
 test("[HOTFIX-API-COUNT] /account/api heading displays 29 live endpoints", () => {
   const src = fs.readFileSync(path.join(REPO_ROOT, "app/account/api/page.tsx"), "utf8");
-  assert.match(src, /已上线接口速查表（29 个生产接口）/);
+  assert.match(src, /已上线接口速查表（30 个生产接口）/);
   assert.doesNotMatch(src, /15 个生产接口/);
 });

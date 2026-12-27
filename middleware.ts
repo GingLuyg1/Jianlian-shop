@@ -38,7 +38,8 @@ function isMaintenanceBypassPath(pathname: string) {
     pathname.startsWith("/admin") ||
     pathname.startsWith("/auth/") ||
     pathname.startsWith("/api/") ||
-    pathname.startsWith("/shared/")
+    pathname.startsWith("/shared/") ||
+    pathname.startsWith("/tg-code/")
   );
 }
 
@@ -157,6 +158,17 @@ export async function middleware(request: NextRequest) {
 
   if (hostDecision.action === "not_found") {
     return new NextResponse(null, { status: 404 });
+  }
+
+  // Unified white-label TG code link: browser renders polished UI at /tg-code/<token>,
+  // while scripts passing ?format=json|text are transparently rewritten to /api/tg-code/<token>.
+  if (normalizedPathname.startsWith("/tg-code/")) {
+    const fmt = request.nextUrl.searchParams.get("format")?.trim().toLowerCase();
+    if (fmt === "json" || fmt === "text") {
+      const rewriteUrl = request.nextUrl.clone();
+      rewriteUrl.pathname = `/api${normalizedPathname}`;
+      return NextResponse.rewrite(rewriteUrl);
+    }
   }
 
   if (hostDecision.action === "redirect_admin_root") {

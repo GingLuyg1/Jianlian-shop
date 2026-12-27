@@ -6,6 +6,7 @@ import { sendEmail } from "@/lib/email/provider";
 import { hasEsimLpaDelivery } from "@/lib/orders/esim-delivery";
 import { generateOrderQueryToken, hashOrderQueryToken } from "@/lib/orders/order-query-service";
 import { sanitizeCustomerDeliveryText } from "@/lib/orders/sanitize-customer-delivery";
+import { applyTgCodeProxiesToDeliveries } from "@/lib/tg-code/proxy-service";
 
 const SITE_BASE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.jianlian.shop").replace(/\/+$/, "");
 const TOKEN_TTL_DAYS = 30;
@@ -436,6 +437,14 @@ export async function sendOrderDeliveryEmail(
       hour12: false,
     });
 
+    const proxiedEmailSecrets = await applyTgCodeProxiesToDeliveries(
+      service,
+      deliveredRows.slice(0, 6).map((d) => {
+        const id = d.id ? String(d.id) : "";
+        return { deliveryId: id, content: id ? secretByDeliveryId.get(id) ?? null : null };
+      })
+    );
+
     const includeFullContent = Boolean(options?.includeFullContent);
     const content = buildOrderDeliveryEmailContent({
       orderNo: String(order.order_no),
@@ -449,7 +458,8 @@ export async function sendOrderDeliveryEmail(
         lineTotal: Number(item.line_total ?? 0),
       })),
       deliveryPreviews: deliveredRows.slice(0, 6).map((d) => {
-        const rawSecret = d.id ? secretByDeliveryId.get(String(d.id)) ?? null : null;
+        const did = d.id ? String(d.id) : "";
+        const rawSecret = did ? proxiedEmailSecrets.get(did) ?? secretByDeliveryId.get(did) ?? null : null;
         const sanitizedSecret = sanitizeCustomerDeliveryText(rawSecret);
         const sanitizedNote = d.delivery_note ? sanitizeCustomerDeliveryText(String(d.delivery_note)) : null;
         return {

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fulfillSupplierOrderWithSupabase } from "@/lib/providers/core/supplier-router";
 import { refreshSupplierStockForOrder } from "@/lib/providers/core/post-order-stock-refresh";
 import { sendOrderDeliveryEmail } from "@/lib/email/order-delivery-email";
+import { ensureTgCodeProxiesForOrder } from "@/lib/tg-code/proxy-service";
 import { checkAndNotifyTelegramLowStockForOrder } from "@/lib/notifications/telegram";
 import { enforceAutoDeliveryCircuitBreaker } from "@/lib/security/auto-delivery-circuit-breaker";
 import { runLocalStockPriorityDelivery } from "./local-stock-priority.mjs";
@@ -256,6 +257,7 @@ export async function deliverDigitalOrder(
 
   const totalDelivered = Number(result.delivered_count ?? 0) + supplier.fulfilled;
   if (totalDelivered > 0) {
+    await ensureTgCodeProxiesForOrder(supabase, orderId).catch(() => undefined);
     void sendOrderDeliveryEmail(supabase, orderId).catch(() => undefined);
     void refreshSupplierStockForOrder(supabase, orderId)
       .then((refreshedStocks) =>

@@ -176,6 +176,6 @@ test("Batch 10.4: all new REST, Upstream, Webhook, and Retry routes exist with s
   assert.match(spec, /LIVE_BATCH10_ENDPOINTS/);
   assert.match(spec, /\/api\/v1\/orders\/create/);
   assert.match(spec, /\/api\/v1\/upstream\/ping/);
-  assert.match(spec, /LIVE PRODUCTION ENDPOINTS \(29 Endpoints\)/);
+  assert.match(spec, /LIVE PRODUCTION ENDPOINTS \(30 Endpoints\)/);
   assert.match(read("app/account/api/page.tsx"), /AgentWebhookConfigPanel/);
 });

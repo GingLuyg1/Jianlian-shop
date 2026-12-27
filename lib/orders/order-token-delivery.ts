@@ -2,6 +2,7 @@ import "server-only";
 
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { sanitizeCustomerDeliveryText } from "@/lib/orders/sanitize-customer-delivery";
+import { applyTgCodeProxiesToDeliveries } from "@/lib/tg-code/proxy-service";
 import type { PublicOrderDeliveryItem } from "./order-query-service";
 
 /**
@@ -59,10 +60,20 @@ export async function loadVerifiedTokenDeliveries(
     }
   }
 
+  const proxiedMap = await applyTgCodeProxiesToDeliveries(
+    service,
+    deliveryRows.map((d) => {
+      const id = String(d.id ?? "");
+      return { deliveryId: id, content: secretByDeliveryId.get(id) ?? null };
+    })
+  );
+
   return deliveryRows
     .map((d) => {
       const id = String(d.id ?? "");
-      const content = sanitizeCustomerDeliveryText(secretByDeliveryId.get(id) ?? null);
+      const content = sanitizeCustomerDeliveryText(
+        proxiedMap.get(id) ?? secretByDeliveryId.get(id) ?? null
+      );
       return {
         id,
         orderItemId: d.order_item_id ? String(d.order_item_id) : null,

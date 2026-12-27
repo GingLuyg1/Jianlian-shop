@@ -7,6 +7,7 @@ import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { loadVerifiedGuestDelivery } from "@/lib/orders/guest-verified-delivery";
 import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { sanitizeCustomerDeliveryText } from "@/lib/orders/sanitize-customer-delivery";
+import { applyTgCodeProxiesToDeliveries } from "@/lib/tg-code/proxy-service";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
@@ -282,19 +283,41 @@ export async function GET(request: Request, context: RouteContext) {
       return json({ status: "pending", deliveries: [], message: "正在处理" });
     }
 
+    const proxyService = getSupabaseServiceRoleClient();
+    const proxiedContentMap =
+      proxyService && rows.length > 0
+        ? await applyTgCodeProxiesToDeliveries(
+            proxyService,
+            rows
+              .filter((r) => Boolean(r.delivery_id))
+              .map((r) => ({ deliveryId: String(r.delivery_id), content: r.content ?? null }))
+          )
+        : new Map<string, string | null>();
+
     return json({
       status: rows.some((row) => row.delivery_status === "delivered") ? "delivered" : "pending",
-      deliveries: rows.map((row, index) => ({
-        id: row.delivery_id ?? `${orderNo}:${index}`,
-        product_name: row.product_name ?? "—",
-        delivery_status: row.delivery_status ?? "pending",
-        delivery_type: row.delivery_type ?? "—",
-        delivered_at: row.delivered_at,
-        viewed_at: row.viewed_at,
-        masked_content: sanitizeCustomerDeliveryText(row.masked_content) ?? "—",
-        content: sanitizeCustomerDeliveryText(row.content),
-        delivery_note: sanitizeCustomerDeliveryText(row.delivery_note),
-      })),
+      deliveries: rows.map((row, index) => {
+        const deliveryId = row.delivery_id ? String(row.delivery_id) : "";
+        const proxiedContent = deliveryId && proxiedContentMap.has(deliveryId)
+          ? proxiedContentMap.get(deliveryId) ?? row.content
+          : row.content;
+        const safeContent = sanitizeCustomerDeliveryText(proxiedContent);
+        const safeMasked =
+          proxiedContent !== row.content && safeContent
+            ? safeContent
+            : sanitizeCustomerDeliveryText(row.masked_content) ?? "—";
+        return {
+          id: row.delivery_id ?? `${orderNo}:${index}`,
+          product_name: row.product_name ?? "—",
+          delivery_status: row.delivery_status ?? "pending",
+          delivery_type: row.delivery_type ?? "—",
+          delivered_at: row.delivered_at,
+          viewed_at: row.viewed_at,
+          masked_content: safeMasked,
+          content: safeContent,
+          delivery_note: sanitizeCustomerDeliveryText(row.delivery_note),
+        };
+      }),
     });
   } catch (error) {
     logDeliveryDatabaseError(requestId, error);
