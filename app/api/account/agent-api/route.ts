@@ -8,6 +8,7 @@ import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/user
 import { checkRateLimit, readBoundedJsonBody } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { syncAgentHmacSecret } from "@/lib/v1/agent-credentials-store";
 
 export const dynamic = "force-dynamic";
 
@@ -232,12 +233,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "商户密钥重置失败，请稍后重试" }, { status: 500 });
     }
 
+    const hmacSync = await syncAgentHmacSecret(service, {
+      applicationId: String(approvedApp.id),
+      userId,
+      appId: String(approvedApp.app_id ?? ""),
+      rawSecret: fresh.raw,
+    });
+
     return NextResponse.json(
       {
         ok: true,
         appId: String(approvedApp.app_id ?? ""),
         issuedSecret: fresh.raw,
         appSecretPrefix: fresh.prefix,
+        hmacSynced: hmacSync.ok,
       },
       { headers: { "Cache-Control": "no-store" } }
     );

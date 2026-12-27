@@ -204,13 +204,14 @@ test("[P0/P1 Auth & v1 Routes] enforces unified 429 headers, eliminates AppID or
   assert.match(productDetailRoute, /v1RateLimitError/);
 
   const orderRoute = read("app/api/v1/orders/[orderNo]/route.ts");
-  assert.match(orderRoute, /BLOCKED_ORDER_STATUSES = new Set\(\["cancelled", "expired", "failed", "refunded"\]\)/);
-  assert.match(orderRoute, /paymentStatusLower === "paid" \|\| paymentStatusLower === "partially_refunded"/);
-  assert.match(orderRoute, /!isBlockedOrderStatus/);
+  const distOrderSvc = read("lib/v1/distribution-order-service.ts");
+  assert.match(distOrderSvc, /BLOCKED_ORDER_STATUSES = new Set\(\["cancelled", "expired", "failed", "refunded"\]\)/);
+  assert.match(distOrderSvc, /paymentStatusLower === "paid" \|\| paymentStatusLower === "partially_refunded"/);
+  assert.match(distOrderSvc, /!isBlockedOrderStatus/);
   assert.match(orderRoute, /normalizedOrderNo\.toUpperCase\(\)/);
-  assert.match(orderRoute, /sanitizeB2bDeliveryContent/);
-  assert.match(orderRoute, /\?\? "标准商品"/);
-  assert.match(orderRoute, /\?\? "标准规格"/);
+  assert.match(distOrderSvc, /sanitizeB2bDeliveryContent/);
+  assert.match(distOrderSvc, /\?\? "标准商品"/);
+  assert.match(distOrderSvc, /\?\? "标准规格"/);
   assert.match(orderRoute, /v1RateLimitError/);
 
   const assetsRoute = read("app/api/v1/user/assets/route.ts");
@@ -362,16 +363,16 @@ test("[Dujiao-Next Guide & Custom Boundaries] verifies live vs custom separation
   const docsClient = read("components/docs/ApiDocsClient.tsx");
   const llmsRoute = read("app/api-docs/llms.txt/route.ts");
 
-  // 1. Strict boundary: MUST NOT implement POST /api/v1/orders/create or /api/v1/upstream/* routes
+  // 1. Batch 10: POST /api/v1/orders/create and /api/v1/upstream/* are now live with strict auth & fail-closed guards
   assert.equal(
     existsSync(path.join(ROOT, "app/api/v1/orders/create/route.ts")),
-    false,
-    "POST /api/v1/orders/create must NOT be implemented"
+    true,
+    "POST /api/v1/orders/create should be live in Batch 10"
   );
   assert.equal(
-    existsSync(path.join(ROOT, "app/api/v1/upstream")),
-    false,
-    "/api/v1/upstream/* routes must NOT be implemented"
+    existsSync(path.join(ROOT, "app/api/v1/upstream/ping/route.ts")),
+    true,
+    "/api/v1/upstream/* routes should be live in Batch 10"
   );
 
   // 2. Clear separation between live public endpoints and custom-activated capabilities

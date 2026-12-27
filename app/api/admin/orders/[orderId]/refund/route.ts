@@ -14,6 +14,7 @@ import {
 } from "@/lib/payments/providers/snpay";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { dispatchAgentWebhookForOrder } from "@/lib/v1/agent-webhook-service";
 
 export const dynamic = "force-dynamic";
 
@@ -1573,6 +1574,22 @@ export async function POST(request: Request, context: RouteContext) {
       },
       getSupabaseServiceRoleClient()
     ).catch(() => undefined);
+
+    const webhookService = getSupabaseServiceRoleClient();
+    const webhookUserId =
+      orderCapRow && typeof (orderCapRow as { user_id?: unknown }).user_id === "string"
+        ? String((orderCapRow as { user_id: string }).user_id)
+        : "";
+    if (webhookService && webhookUserId) {
+      void dispatchAgentWebhookForOrder(webhookService, {
+        userId: webhookUserId,
+        orderId,
+        orderNo: typeof resultObj.order_no === "string" ? resultObj.order_no : String((orderCapRow as { order_no?: unknown }).order_no ?? orderId),
+        eventType: "order.refunded",
+        refundAmount: Number(resultObj.refund_amount ?? parsedAmount ?? 0) || undefined,
+        reason,
+      }).catch(() => undefined);
+    }
 
     const audit = await writeAdminAuditLog({
       request,

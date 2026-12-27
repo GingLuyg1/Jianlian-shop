@@ -54,6 +54,7 @@ import {
   DUJIAO_NEXT_FIELD_MAPPINGS,
   DUJIAO_NEXT_SIGNING_SPEC,
   LIVE_ACG_SHARED_ENDPOINTS,
+  LIVE_BATCH10_ENDPOINTS,
   LIVE_V1_ENDPOINTS,
   OTP_PROXY_ENDPOINT,
   type ApiCodeLang,
@@ -1795,16 +1796,29 @@ export default function ApiDocsClient() {
           <section id="custom-protocols" className={cn(glass.roadmapCard, "scroll-mt-24 p-6 sm:p-8 space-y-5")}>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-100/80 px-3 py-0.5 text-[11px] font-bold text-amber-900">
-                  <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
-                  定制开通能力 · 未公网部署（直接调用返回 404）
+                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-0.5 text-[11px] font-bold text-emerald-800">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                  已上线生产 · Batch 10 新增（7 接口 + 异步 Webhook）
                 </div>
                 <h2 className="text-xl font-bold text-stone-950">
-                  定制开通能力：REST 自动下单 / Webhook / 独角兽原生网关
+                  定制开通能力已全面上线：批量订单列表 / REST 自动下单 / Webhook / 独角兽原生网关
                 </h2>
                 <p className="text-xs leading-6 text-stone-600 max-w-2xl">
-                  本区能力属于<strong>定向定制开通项目，未在公网默认部署</strong>。普通开发者与 AI 代码助手请勿调用下列路径；如需大额自动采购、Webhook 推送或发卡网原生上游网关，请按下方三步流程申请并联系客服 TG 评估开通。
+                  已审核通过并配置公网 IP 白名单的 API 商户，现可直接使用以下全部 7 个生产接口与自助 Webhook 推送（老商户请在 <code className="font-mono">/account/api</code> 重置一次密钥以同步激活独角兽 HMAC-SHA256 签名密钥）。
                 </p>
+                <div className="pt-2 grid gap-2 sm:grid-cols-2">
+                  {LIVE_BATCH10_ENDPOINTS.map((ep) => (
+                    <div key={ep.id} className="rounded-xl border border-stone-200/80 bg-white/90 p-2.5 text-[11.5px]">
+                      <div className="flex items-center gap-1.5 font-mono font-semibold text-stone-900">
+                        <span className={ep.method === "POST" ? "rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-800" : "rounded bg-sky-100 px-1.5 py-0.5 text-[10px] text-sky-800"}>
+                          {ep.method}
+                        </span>
+                        <span className="truncate">{ep.path}</span>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-4 text-stone-600">{ep.summary}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <Link

@@ -19,6 +19,7 @@ import { enforceAdminWriteGuard } from "@/lib/security/rate-limit";
 import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 import { chunkArray, POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { clearAgentHmacSecret, syncAgentHmacSecret } from "@/lib/v1/agent-credentials-store";
 
 export const dynamic = "force-dynamic";
 
@@ -468,7 +469,17 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "申请状态已发生变化，请刷新后重试" }, { status: 409 });
       }
 
+      if (existing.user_id) {
+        await syncAgentHmacSecret(service, {
+          applicationId: id,
+          userId: String(existing.user_id),
+          appId,
+          rawSecret: secret.raw,
+        });
+      }
+
       const rollbackApproval = async (reason: string) => {
+        await clearAgentHmacSecret(service, id);
         const { error: rollbackErr } = await service
           .from("agent_applications")
           .update({
@@ -730,6 +741,7 @@ export async function POST(request: Request) {
       if (existing.app_id) {
         await service.from("agent_ip_whitelists").delete().eq("app_id", String(existing.app_id));
       }
+      await clearAgentHmacSecret(service, id);
 
       await writeAdminAuditLog({
         request,

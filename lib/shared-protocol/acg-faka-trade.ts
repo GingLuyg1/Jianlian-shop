@@ -322,6 +322,9 @@ export async function executeAcgSharedTrade(
     num: number;
     contact: string;
     requestNo: string;
+    channelPrefix?: "acg_shared" | "v1_rest" | "dujiao_upstream";
+    onDelivered?: (evt: { orderId: string; orderNo: string }) => void;
+    onRefunded?: (evt: { orderId: string; orderNo: string; amount: number; reason: string }) => void;
   }
 ): Promise<AcgTradeExecutionResult> {
   const num = Math.trunc(Number(input.num));
@@ -339,9 +342,10 @@ export async function executeAcgSharedTrade(
     return { ok: false, msg: "请求号（request_no）格式不正确", code: 0 };
   }
 
+  const channelPrefix = input.channelPrefix ?? "acg_shared";
   const clientRequestId = cleanRequestNo
-    ? `acg_shared:${input.appId}:${cleanRequestNo}`.slice(0, 120)
-    : `acg_shared:${input.appId}:${Date.now()}:${randomInt(100000, 999999)}`;
+    ? `${channelPrefix}:${input.appId}:${cleanRequestNo}`.slice(0, 120)
+    : `${channelPrefix}:${input.appId}:${Date.now()}:${randomInt(100000, 999999)}`;
 
   // 1. Idempotency fast-path: never double-charge an existing request_no
   if (cleanRequestNo) {
@@ -641,6 +645,14 @@ export async function executeAcgSharedTrade(
     const afterSel = afterProduct ? resolveSelectedSku(afterProduct, input.race) : null;
     const remainingStock = afterSel && afterSel.ok ? afterSel.stock : Math.max(0, selected.stock - num);
 
+    if (input.onDelivered) {
+      try {
+        input.onDelivered({ orderId, orderNo });
+      } catch {
+        // Non-blocking notification hook
+      }
+    }
+
     return {
       ok: true,
       data: {
@@ -692,6 +704,18 @@ export async function executeAcgSharedTrade(
     }
     if (selected.skuId) {
       await syncSharedSkuCodeInventory(service, [selected.skuId]).catch(() => undefined);
+    }
+    if (input.onRefunded) {
+      try {
+        input.onRefunded({
+          orderId,
+          orderNo,
+          amount: totalAmount,
+          reason: `自动发货失败已全额退回余额（${deliveryError || "未能获取交付内容"}）`,
+        });
+      } catch {
+        // Non-blocking notification hook
+      }
     }
     return {
       ok: false,

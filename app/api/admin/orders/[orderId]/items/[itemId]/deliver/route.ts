@@ -7,6 +7,7 @@ import { sendOrderDeliveryEmail } from "@/lib/email/order-delivery-email";
 import { normalizeOrderItemDeliveryType } from "@/lib/orders/order-fulfillment-status";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { dispatchAgentWebhookForOrder } from "@/lib/v1/agent-webhook-service";
 
 export const dynamic = "force-dynamic";
 
@@ -206,6 +207,24 @@ export async function POST(request: Request, context: RouteContext) {
     });
 
     invalidateDashboardSummaryCache();
+
+    // Non-blocking merchant webhook notification on manual delivery
+    void serviceClient
+      .from("orders")
+      .select("user_id,order_no")
+      .eq("id", orderId)
+      .maybeSingle()
+      .then(({ data: ord }) => {
+        if (ord?.user_id && ord?.order_no) {
+          return dispatchAgentWebhookForOrder(serviceClient, {
+            userId: String(ord.user_id),
+            orderId,
+            orderNo: String(ord.order_no),
+            eventType: "order.delivered",
+          });
+        }
+        return undefined;
+      }, () => undefined);
 
     return json({
       delivery: deliveryRecord,

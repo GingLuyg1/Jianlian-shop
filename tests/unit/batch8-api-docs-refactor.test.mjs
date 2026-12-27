@@ -63,7 +63,7 @@ test("Batch 8: api-v1-spec, /api-docs, and /account/api remove stale AcgFaka-una
   const spec = read("lib/docs/api-v1-spec.ts");
   assert.match(spec, /export const LIVE_ACG_SHARED_ENDPOINTS/);
   assert.match(spec, /export const ACG_PREFLIGHT_CHECKLIST/);
-  assert.match(spec, /15 endpoints are live in production today/);
+  assert.match(spec, /LIVE PRODUCTION ENDPOINTS \(22 Endpoints\)/);
   assert.doesNotMatch(spec, /AcgFaka 货源 \/ 增强异步表单网关/);
   assert.doesNotMatch(spec, /AcgFaka form gateway \(not live\)/);
   assert.doesNotMatch(spec, /暂未对普通商户公网开放/);

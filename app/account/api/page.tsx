@@ -33,6 +33,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AgentWebhookConfigPanel } from "@/components/account/AgentWebhookConfigPanel";
 
 import { useAccountEmail } from "@/components/account/AccountEmailContext";
 import glass from "@/components/account/AccountGlass.module.css";
@@ -1452,14 +1453,15 @@ export default function AccountApiPage() {
 
                   <div className="rounded-xl border border-orange-100 bg-white/80 p-3.5 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900">REST API v1 &amp; 接码短链（5 接口）</span>
-                      <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">GET</span>
+                      <span className="text-xs font-bold text-slate-900">REST API v1 &amp; 独角兽原生（12 接口）</span>
+                      <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">GET / POST</span>
                     </div>
                     <div className="space-y-1 text-[11.5px] font-mono text-slate-700">
                       <div>/api/v1/user/assets <span className="font-sans text-slate-500">· 余额与配额</span></div>
-                      <div>/api/v1/products <span className="font-sans text-slate-500">· 分页商品目录</span></div>
-                      <div>/api/v1/products/&#123;identifier&#125; <span className="font-sans text-slate-500">· 详情与 SKU</span></div>
-                      <div>/api/v1/orders/&#123;orderNo&#125; <span className="font-sans text-slate-500">· 订单与卡密物流</span></div>
+                      <div>/api/v1/products · /products/&#123;identifier&#125; <span className="font-sans text-slate-500">· 商品目录</span></div>
+                      <div>/api/v1/orders · /orders/&#123;orderNo&#125; <span className="font-sans text-slate-500">· 列表与单笔查单</span></div>
+                      <div>/api/v1/orders/create <span className="font-sans text-slate-500">· 自动扣余额下单</span></div>
+                      <div>/api/v1/upstream/* <span className="font-sans text-slate-500">· 独角兽 Dujiao-Next 1.0 (5 接口)</span></div>
                       <div>/api/otp/&#123;token&#125; <span className="font-sans text-slate-500">· 免鉴权接码短链</span></div>
                     </div>
                     <p className="text-[11px] text-slate-500 pt-0.5">
@@ -1468,12 +1470,7 @@ export default function AccountApiPage() {
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-[11.5px] leading-5 text-amber-950 flex items-start gap-2">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                  <span>
-                    <strong>定制能力说明：</strong>REST 自动下单（<code className="font-mono">/api/v1/orders/create</code>）、Webhook 回调及独角兽原生网关（<code className="font-mono">/api/v1/upstream/*</code>）属定向定制开通能力，如需接入请联系在线客服；异次元发卡站长请直接使用上方已上线的 <strong>V3.1.2 货源直连</strong>。
-                  </span>
-                </div>
+                {appId ? <AgentWebhookConfigPanel appId={appId} /> : null}
               </section>
             </div>
           )}
