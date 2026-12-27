@@ -5,7 +5,7 @@ const ANY_HTTP_URL_RE = /https?:\/\/\S+/gi;
 // Exclude real `http://` / `https://` prefixes by refusing `[a-z0-9]:` right before `//`.
 const PROTOCOL_RELATIVE_URL_RE = /(?:^|[\s(：]|(?<![a-z0-9]):)\/\/[a-z0-9.-]+\.[a-z]{2,}\S*/gi;
 const WWW_URL_RE = /\bwww\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?/gi;
-const SAFE_OWN_OTP_URL_RE = /(?<![a-z0-9./?&=])https:\/\/(?:www\.)?jianlian\.shop\/api\/otp\/[a-zA-Z0-9_]+(?:-[a-zA-Z0-9_]+)*(?![a-z0-9?&=/:._@#])/gi;
+const SAFE_OWN_OTP_URL_RE = /(?<![a-z0-9./?&=])https:\/\/(?:(?:www\.)?jianlian\.shop\/(?:api\/otp\/[a-zA-Z0-9_]+(?:-[a-zA-Z0-9_]+)*|tg-code\/[a-f0-9]{24,64})|(?:www\.)?(?:点击这里\.store|xn--89q526e9kvbyb\.store)\/tg-code\/[a-f0-9]{24,64})(?![a-z0-9?&=/:._@#])/gi;
 const UPSTREAM_URL_RE =
   /https?:\/\/(?:[a-z0-9-]+\.)*(?:bitrefill\.com|5sim\.net|hanfolk\.xyz|kuajing\.one|5mail\.io|mailsapi\.com|didipifa\.net|xingxuan\.si|simcardhome\.com|dajuai\.us|fivemail\.[a-z0-9.-]+|kuajingzy\.[a-z0-9.-]+)\S*/gi;
 const UPSTREAM_BARE_DOMAIN_RE =

@@ -6,9 +6,26 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { encryptAgentSecret } from "@/lib/v1/agent-secret-crypto.mjs";
 import { extractAllowlistedTgCodeUrls } from "@/lib/tg-code/upstream-parser.mjs";
 
-export const TG_CODE_PUBLIC_ORIGIN = "https://www.jianlian.shop";
+export const DEFAULT_TG_CODE_PUBLIC_ORIGIN = "https://xn--89q526e9kvbyb.store";
 
-export function buildTgCodePublicUrl(token: string, origin = TG_CODE_PUBLIC_ORIGIN): string {
+export function resolveTgCodePublicOrigin(env: Record<string, string | undefined> = process.env): string {
+  const raw = typeof env?.TG_CODE_PUBLIC_ORIGIN === "string" ? env.TG_CODE_PUBLIC_ORIGIN.trim() : "";
+  if (raw) {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === "https:" && parsed.hostname) {
+        return raw.replace(/\/+$/, "");
+      }
+    } catch {
+      // Fall back to default origin if env value is invalid.
+    }
+  }
+  return DEFAULT_TG_CODE_PUBLIC_ORIGIN;
+}
+
+export const TG_CODE_PUBLIC_ORIGIN = resolveTgCodePublicOrigin();
+
+export function buildTgCodePublicUrl(token: string, origin = resolveTgCodePublicOrigin()): string {
   return `${origin.replace(/\/+$/, "")}/tg-code/${encodeURIComponent(token)}`;
 }
 
@@ -155,10 +172,12 @@ export async function ensureTgCodeProxiesForOrder(
 
 /**
  * Replaces allowlisted upstream TG API URLs in customer-facing delivery content
- * with white-label `https://www.jianlian.shop/tg-code/{token}` links ONLY when an
- * active proxy record exists for that `(deliveryId, url_sha256)`.
+ * with white-label `https://xn--89q526e9kvbyb.store/tg-code/{token}` links (ASCII
+ * Punycode of `点击这里.store`, configurable via `TG_CODE_PUBLIC_ORIGIN`) ONLY when
+ * an active proxy record exists for that `(deliveryId, url_sha256)`.
  *
- * Legacy orders without proxy rows remain untouched.
+ * Legacy `https://www.jianlian.shop/tg-code/{token}` links remain compatible, and
+ * legacy orders without proxy rows remain untouched.
  */
 export async function applyTgCodeProxiesToDeliveries(
   service: SupabaseClient,

@@ -8,6 +8,10 @@ import {
   isAllowlistedTgCodeUrl,
   parseTgUpstreamResponse,
 } from "../../lib/tg-code/upstream-parser.mjs";
+import {
+  isTgCodeDedicatedHost,
+  isTgCodeDedicatedHostAllowedPath,
+} from "../../lib/tg-code/whitelabel-host.mjs";
 
 const REPO_ROOT = process.cwd();
 
@@ -168,4 +172,44 @@ test("Batch 12B.4: API route, middleware rewrite, write/read wiring, and admin i
   assert.doesNotMatch(clientSrc, /tg10086|tgsms\.vip|linlinflow|didipifa|5sim|5mail/i);
   const liveChatSrc = read("components/support/GlobalStorefrontLiveChat.tsx");
   assert.match(liveChatSrc, /"\/tg-code"/);
+});
+
+test("Batch 12B.5: dedicated white-label domain 点击这里.store / xn--89q526e9kvbyb.store isolation & origin config", () => {
+  // Default origin & env override contract
+  const proxySvc = read("lib/tg-code/proxy-service.ts");
+  assert.match(proxySvc, /DEFAULT_TG_CODE_PUBLIC_ORIGIN = "https:\/\/xn--89q526e9kvbyb\.store"/);
+  assert.match(proxySvc, /resolveTgCodePublicOrigin/);
+  assert.match(proxySvc, /TG_CODE_PUBLIC_ORIGIN/);
+
+  // Delivery sanitizer preserves new Chinese & Punycode TG code links
+  const sanitizerSrc = read("lib/orders/sanitize-customer-delivery.ts");
+  assert.match(sanitizerSrc, /点击这里\\\.store\|xn--89q526e9kvbyb\\\.store/);
+
+  // Dedicated host guard: accepts both Chinese and Punycode, strictly rejects main/admin/foreign hosts
+  assert.equal(isTgCodeDedicatedHost("点击这里.store"), true);
+  assert.equal(isTgCodeDedicatedHost("www.点击这里.store"), true);
+  assert.equal(isTgCodeDedicatedHost("xn--89q526e9kvbyb.store"), true);
+  assert.equal(isTgCodeDedicatedHost("XN--89Q526E9KVBYB.STORE:443"), true);
+  assert.equal(isTgCodeDedicatedHost("www.jianlian.shop"), false);
+  assert.equal(isTgCodeDedicatedHost("admin.jianlian.shop"), false);
+  assert.equal(isTgCodeDedicatedHost("evil.com"), false);
+  assert.equal(isTgCodeDedicatedHost("xn--89q526e9kvbyb.store, evil.com"), false);
+
+  // Path allowlist: strictly /tg-code/*, /api/tg-code/*, /_next/* only
+  assert.equal(isTgCodeDedicatedHostAllowedPath("/tg-code/00000000000000000000000000000000"), true);
+  assert.equal(isTgCodeDedicatedHostAllowedPath("/api/tg-code/00000000000000000000000000000000"), true);
+  assert.equal(isTgCodeDedicatedHostAllowedPath("/_next/static/chunks/app.js"), true);
+  assert.equal(isTgCodeDedicatedHostAllowedPath("/"), false);
+  assert.equal(isTgCodeDedicatedHostAllowedPath("/orders"), false);
+  assert.equal(isTgCodeDedicatedHostAllowedPath("/support"), false);
+  assert.equal(isTgCodeDedicatedHostAllowedPath("/admin"), false);
+  assert.equal(isTgCodeDedicatedHostAllowedPath("/api/v1/products"), false);
+  assert.equal(isTgCodeDedicatedHostAllowedPath("/shared/commodity/items"), false);
+
+  // Middleware invokes host isolation after evaluateAdminHostDecision and before /tg-code/ rewrite
+  const mw = read("middleware.ts");
+  const adminIdx = mw.indexOf("evaluateAdminHostDecision");
+  const tgHostIdx = mw.indexOf("isTgCodeDedicatedHost(");
+  const rewriteIdx = mw.indexOf('normalizedPathname.startsWith("/tg-code/")');
+  assert.ok(adminIdx > 0 && tgHostIdx > adminIdx && rewriteIdx > tgHostIdx);
 });

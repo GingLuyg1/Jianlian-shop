@@ -13,6 +13,11 @@ import {
 } from "@/lib/auth/admin-security-policy.mjs";
 import { getSafeInternalRedirect } from "@/lib/auth/redirect";
 import { resolveLegacyProductPathRedirect } from "@/lib/products/public-slug.mjs";
+import {
+  DEFAULT_TG_CODE_WHITELABEL_HOSTS,
+  isTgCodeDedicatedHost,
+  isTgCodeDedicatedHostAllowedPath,
+} from "@/lib/tg-code/whitelabel-host.mjs";
 
 function isBlockedProbePath(pathname: string) {
   const lower = pathname.toLowerCase();
@@ -58,6 +63,7 @@ function getTrustedPublicHosts() {
       "jianlian.shop",
       "localhost",
       "127.0.0.1",
+      ...DEFAULT_TG_CODE_WHITELABEL_HOSTS,
       ...parseAdminHosts(process.env.ADMIN_HOST),
       ...(process.env.NEXT_PUBLIC_SITE_URL
         ? [(() => { try { return new URL(process.env.NEXT_PUBLIC_SITE_URL).host; } catch { return ""; } })()]
@@ -158,6 +164,14 @@ export async function middleware(request: NextRequest) {
 
   if (hostDecision.action === "not_found") {
     return new NextResponse(null, { status: 404 });
+  }
+
+  // Dedicated white-label TG code domains (e.g. 点击这里.store / xn--89q526e9kvbyb.store)
+  // strictly serve ONLY /tg-code/*, /api/tg-code/*, and /_next/* runtime assets.
+  if (isTgCodeDedicatedHost(request.headers.get("host"), process.env)) {
+    if (!isTgCodeDedicatedHostAllowedPath(normalizedPathname)) {
+      return new NextResponse(null, { status: 404 });
+    }
   }
 
   // Unified white-label TG code link: browser renders polished UI at /tg-code/<token>,
