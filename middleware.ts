@@ -167,6 +167,13 @@ export async function middleware(request: NextRequest) {
     if (fmt === "json" || fmt === "text") {
       const rewriteUrl = request.nextUrl.clone();
       rewriteUrl.pathname = `/api${normalizedPathname}`;
+      if (
+        rewriteUrl.hostname === "localhost" ||
+        rewriteUrl.hostname === "127.0.0.1" ||
+        rewriteUrl.hostname === "[::1]"
+      ) {
+        rewriteUrl.protocol = "http:";
+      }
       return NextResponse.rewrite(rewriteUrl);
     }
   }

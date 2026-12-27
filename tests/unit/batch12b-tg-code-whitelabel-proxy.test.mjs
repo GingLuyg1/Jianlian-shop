@@ -128,6 +128,9 @@ test("Batch 12B.4: API route, middleware rewrite, write/read wiring, and admin i
   const middlewareSrc = read("middleware.ts");
   assert.match(middlewareSrc, /pathname\.startsWith\("\/tg-code\/"\)/);
   assert.match(middlewareSrc, /rewriteUrl\.pathname = `\/api\$\{normalizedPathname\}`/);
+  assert.match(middlewareSrc, /rewriteUrl\.hostname === "localhost"/);
+  assert.match(middlewareSrc, /rewriteUrl\.hostname === "127\.0\.0\.1"/);
+  assert.match(middlewareSrc, /rewriteUrl\.protocol = "http:"/);
 
   const deliverySvc = read("lib/delivery/delivery-service.ts");
   const ensureIdx = deliverySvc.indexOf("await ensureTgCodeProxiesForOrder(supabase, orderId)");
@@ -157,5 +160,7 @@ test("Batch 12B.4: API route, middleware rewrite, write/read wiring, and admin i
   assert.match(clientSrc, /立即刷新取码/);
   assert.match(clientSrc, /自动每 5 秒轮询/);
   assert.match(clientSrc, /3 步快速登录指引/);
+  assert.match(clientSrc, /fetch\(`\/tg-code\/\$\{encodeURIComponent\(token\)\}\?format=json`/);
+  assert.doesNotMatch(clientSrc, /fetch\(`\/api\/tg-code\//);
   assert.doesNotMatch(clientSrc, /tg10086|tgsms\.vip|linlinflow|didipifa|5sim|5mail/i);
 });

@@ -132,7 +132,7 @@ export function TgCodeClient({ token }: { token: string }) {
     inFlightRef.current = true;
     setLoading(true);
     try {
-      const res = await fetch(`/api/tg-code/${encodeURIComponent(token)}`, {
+      const res = await fetch(`/tg-code/${encodeURIComponent(token)}?format=json`, {
         cache: "no-store",
       });
       const data = (await res.json().catch(() => null)) as TgCodeResponse | null;
