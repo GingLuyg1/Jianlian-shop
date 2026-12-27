@@ -55,6 +55,7 @@ import {
   DUJIAO_NEXT_SIGNING_SPEC,
   LIVE_ACG_SHARED_ENDPOINTS,
   LIVE_BATCH10_ENDPOINTS,
+  LIVE_BATCH11_OTP_ENDPOINTS,
   LIVE_V1_ENDPOINTS,
   OTP_PROXY_ENDPOINT,
   type ApiCodeLang,
@@ -1798,16 +1799,16 @@ export default function ApiDocsClient() {
               <div className="space-y-1.5">
                 <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-0.5 text-[11px] font-bold text-emerald-800">
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
-                  已上线生产 · Batch 10 新增（7 接口 + 异步 Webhook）
+                  已上线生产 · Batch 10–11 新增（14 接口 + 异步 Webhook）
                 </div>
                 <h2 className="text-xl font-bold text-stone-950">
-                  定制开通能力已全面上线：批量订单列表 / REST 自动下单 / Webhook / 独角兽原生网关
+                  全渠道分销与接码开放 API 已上线（共 29 个生产接口）
                 </h2>
                 <p className="text-xs leading-6 text-stone-600 max-w-2xl">
-                  已审核通过并配置公网 IP 白名单的 API 商户，现可直接使用以下全部 7 个生产接口与自助 Webhook 推送（老商户请在 <code className="font-mono">/account/api</code> 重置一次密钥以同步激活独角兽 HMAC-SHA256 签名密钥）。
+                  已审核通过并配置公网 IP 白名单的 API 商户，现可直接使用订单列表、REST 下单、独角兽原生网关、全球手机接码（并发上限 50）、邮箱接码与自助 Webhook 推送（老商户请在 <code className="font-mono">/account/api</code> 重置一次密钥以同步激活独角兽 HMAC-SHA256 签名密钥）。
                 </p>
                 <div className="pt-2 grid gap-2 sm:grid-cols-2">
-                  {LIVE_BATCH10_ENDPOINTS.map((ep) => (
+                  {[...LIVE_BATCH10_ENDPOINTS, ...LIVE_BATCH11_OTP_ENDPOINTS].map((ep) => (
                     <div key={ep.id} className="rounded-xl border border-stone-200/80 bg-white/90 p-2.5 text-[11.5px]">
                       <div className="flex items-center gap-1.5 font-mono font-semibold text-stone-900">
                         <span className={ep.method === "POST" ? "rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-800" : "rounded bg-sky-100 px-1.5 py-0.5 text-[10px] text-sky-800"}>

@@ -1453,7 +1453,7 @@ export default function AccountApiPage() {
 
                   <div className="rounded-xl border border-orange-100 bg-white/80 p-3.5 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900">REST API v1 &amp; 独角兽原生（12 接口）</span>
+                      <span className="text-xs font-bold text-slate-900">REST v1 · 独角兽 · 接码开放 API（19 接口）</span>
                       <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">GET / POST</span>
                     </div>
                     <div className="space-y-1 text-[11.5px] font-mono text-slate-700">
@@ -1462,6 +1462,8 @@ export default function AccountApiPage() {
                       <div>/api/v1/orders · /orders/&#123;orderNo&#125; <span className="font-sans text-slate-500">· 列表与单笔查单</span></div>
                       <div>/api/v1/orders/create <span className="font-sans text-slate-500">· 自动扣余额下单</span></div>
                       <div>/api/v1/upstream/* <span className="font-sans text-slate-500">· 独角兽 Dujiao-Next 1.0 (5 接口)</span></div>
+                      <div>/api/v1/temp-phone/* <span className="font-sans text-slate-500">· 全球手机接码 (5 接口 · 并发 50)</span></div>
+                      <div>/api/v1/email-otp/* <span className="font-sans text-slate-500">· 邮箱接码 (2 接口)</span></div>
                       <div>/api/otp/&#123;token&#125; <span className="font-sans text-slate-500">· 免鉴权接码短链</span></div>
                     </div>
                     <p className="text-[11px] text-slate-500 pt-0.5">

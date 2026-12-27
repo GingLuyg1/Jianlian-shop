@@ -1501,6 +1501,100 @@ export const LIVE_BATCH10_ENDPOINTS = [
   },
 ] as const;
 
+export const LIVE_BATCH11_OTP_ENDPOINTS = [
+  {
+    id: "v1-temp-phone-catalog",
+    method: "GET" as const,
+    path: "/api/v1/temp-phone/catalog",
+    tag: "Global Phone OTP API",
+    summary: "获取全球手机接码实时报价、库存与接码成功率（白标脱敏，并发上限 50）",
+    auth: "merchant_bearer" as const,
+    example: {
+      code: 200,
+      message: "success",
+      data: { available: true, product: "telegram", max_active_concurrent: 50, total_offers: 1, offers: [] },
+    },
+  },
+  {
+    id: "v1-temp-phone-orders-list",
+    method: "GET" as const,
+    path: "/api/v1/temp-phone/orders",
+    tag: "Global Phone OTP API",
+    summary: "分页查询当前商户的全球手机接码订单列表（支持按状态筛选）",
+    auth: "merchant_bearer" as const,
+    example: {
+      code: 200,
+      message: "success",
+      data: { page: 1, page_size: 20, total: 0, has_more: false, items: [] },
+    },
+  },
+  {
+    id: "v1-temp-phone-orders-create",
+    method: "POST" as const,
+    path: "/api/v1/temp-phone/orders",
+    tag: "Global Phone OTP API",
+    summary: "余额实时买号（单商户并发上限 50 个、幂等防重扣、无号自动全额退余额）",
+    auth: "merchant_bearer" as const,
+    example: {
+      code: 200,
+      message: "success",
+      data: { order_no: "JL202612270010", request_no: "TP-001", status: "processing", payment_status: "paid", total_amount: 2.5, currency: "CNY" },
+    },
+  },
+  {
+    id: "v1-temp-phone-orders-poll",
+    method: "GET" as const,
+    path: "/api/v1/temp-phone/orders/{id}",
+    tag: "Global Phone OTP API",
+    summary: "轮询同步单笔全球手机接码最新短信与验证码（带 2.5s 缓存与超时自动退款）",
+    auth: "merchant_bearer" as const,
+    example: {
+      code: 200,
+      message: "success",
+      data: { activation: { status: "received", latest_code: "123456" }, auto_refunded: false },
+    },
+  },
+  {
+    id: "v1-temp-phone-orders-cancel",
+    method: "POST" as const,
+    path: "/api/v1/temp-phone/orders/{id}/cancel",
+    tag: "Global Phone OTP API",
+    summary: "取消尚未收到短信的号码并原子全额退回站内余额（已收短信或已完结严格拒绝）",
+    auth: "merchant_bearer" as const,
+    example: {
+      code: 200,
+      message: "success",
+      data: { refunded: true, refund_amount: 2.5 },
+    },
+  },
+  {
+    id: "v1-email-otp-catalog",
+    method: "GET" as const,
+    path: "/api/v1/email-otp/catalog",
+    tag: "Email OTP API",
+    summary: "获取邮箱接码服务实时库存与 CNY 售价目录（白标脱敏）",
+    auth: "merchant_bearer" as const,
+    example: {
+      code: 200,
+      message: "success",
+      data: { available: true, total: 1, items: [] },
+    },
+  },
+  {
+    id: "v1-email-otp-orders-create",
+    method: "POST" as const,
+    path: "/api/v1/email-otp/orders",
+    tag: "Email OTP API",
+    summary: "余额采购邮箱接码（严格整数 1~50 件、幂等防重扣、失败自动全额退余额）",
+    auth: "merchant_bearer" as const,
+    example: {
+      code: 200,
+      message: "success",
+      data: { order_no: "JL202612270020", request_no: "EM-001", status: "delivered", payment_status: "paid", total_amount: 1.5, currency: "CNY", lines: [] },
+    },
+  },
+] as const;
+
 export function buildOpenApi31Spec() {
   const rateLimitHeaders = {
     "X-RateLimit-Limit": {
@@ -2033,6 +2127,34 @@ export function buildOpenApi31Spec() {
           },
         ])
       ),
+      ...Object.fromEntries(
+        ["/api/v1/temp-phone/catalog", "/api/v1/temp-phone/orders", "/api/v1/temp-phone/orders/{id}", "/api/v1/temp-phone/orders/{id}/cancel", "/api/v1/email-otp/catalog", "/api/v1/email-otp/orders"].map((routePath) => {
+          const ops = LIVE_BATCH11_OTP_ENDPOINTS.filter((ep) => ep.path === routePath);
+          return [
+            routePath,
+            Object.fromEntries(
+              ops.map((ep) => [
+                ep.method.toLowerCase(),
+                {
+                  tags: [ep.tag],
+                  operationId: ep.id.replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase()),
+                  summary: ep.summary,
+                  responses: {
+                    "200": {
+                      description: "Success",
+                      content: {
+                        "application/json": {
+                          example: ep.example,
+                        },
+                      },
+                    },
+                  },
+                },
+              ])
+            ),
+          ];
+        })
+      ),
     },
   };
 }
@@ -2090,7 +2212,7 @@ export function buildAiIntegrationMarkdown(): string {
     `> OpenAPI 3.1 JSON: \`${API_DOCS_BASE_URL}/api-docs/openapi.json\``,
     `> Human Docs: \`${API_DOCS_BASE_URL}/api-docs\``,
     "",
-    "## LIVE PRODUCTION ENDPOINTS (22 Endpoints)",
+    "## LIVE PRODUCTION ENDPOINTS (29 Endpoints)",
     "- **ACG-Faka V3.1.2 Native Shared Protocol (10 POST endpoints under `/shared/*`)**:",
     ...LIVE_ACG_SHARED_ENDPOINTS.map((ep, idx) => `  ${idx + 1}. \`POST ${ep.path}\` — ${ep.title}`),
     "- **Bearer REST API v1 (6 endpoints)**:",
@@ -2106,8 +2228,17 @@ export function buildAiIntegrationMarkdown(): string {
     "  19. `GET /api/v1/upstream/products/{id}`",
     "  20. `POST /api/v1/upstream/orders`",
     "  21. `GET /api/v1/upstream/orders/{id}`",
+    "- **Global Phone OTP Open API (5 Bearer endpoints, max 50 concurrent active per merchant)**:",
+    "  22. `GET /api/v1/temp-phone/catalog`",
+    "  23. `GET /api/v1/temp-phone/orders`",
+    "  24. `POST /api/v1/temp-phone/orders`",
+    "  25. `GET /api/v1/temp-phone/orders/{id}`",
+    "  26. `POST /api/v1/temp-phone/orders/{id}/cancel`",
+    "- **Email OTP Open API (2 Bearer endpoints)**:",
+    "  27. `GET /api/v1/email-otp/catalog`",
+    "  28. `POST /api/v1/email-otp/orders`",
     "- **Public OTP Proxy (1 GET endpoint)**:",
-    "  22. `GET /api/otp/{token}` (public token shortlink, no merchant headers)",
+    "  29. `GET /api/otp/{token}` (public token shortlink, no merchant headers)",
     "- **Async Webhooks (Self-service at `/account/api`)**:",
     "  - Events: `order.delivered`, `order.refunded`, `webhook.test`.",
     "  - Signature header: `X-Jianlian-Signature: sha256=<HMAC_SHA256(webhook_secret, \"${X-Jianlian-Timestamp}.${rawBody}\")>`.",
