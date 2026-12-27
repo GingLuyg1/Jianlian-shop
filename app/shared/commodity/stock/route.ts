@@ -32,8 +32,14 @@ export async function POST(request: NextRequest) {
       return acgJsonError("商品不存在或当前已停售");
     }
 
-    const selected = race ? resolveSelectedSku(product, race) : null;
-    const stock = selected && selected.ok ? selected.stock : product.stock;
+    let stock = product.stock;
+    if (race) {
+      const selected = resolveSelectedSku(product, race);
+      if (!selected.ok) {
+        return acgJsonError(selected.msg);
+      }
+      stock = selected.stock;
+    }
     return acgJsonSuccess({ stock });
   } catch (err) {
     console.error("[AcgShared] stock error:", err instanceof Error ? err.message : String(err));

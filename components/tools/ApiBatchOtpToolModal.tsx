@@ -13,18 +13,30 @@ import {
 } from "@/lib/providers/fivemail/otp-expiry-ui.mjs";
 import { cn } from "@/lib/utils";
 
+type BatchRowErrorKind = "format" | "network" | "api";
+
 type BatchRow = {
   id: number;
   email: string;
   token: string;
   proxyUrl: string;
   status: "idle" | "waiting" | "done" | "expired" | "error";
+  errorKind?: BatchRowErrorKind | null;
+  networkFailures?: number;
   expiredReason?: FivemailOtpExpiredReason | null;
   code: string;
   subject?: string;
   confirmUrl?: string;
   message: string;
 };
+
+const MAX_NETWORK_FAILURES = 3;
+
+function getBatchRowErrorMeta(kind?: BatchRowErrorKind | null): { badge: string; tone: "amber" | "rose" } {
+  if (kind === "format") return { badge: "格式有误", tone: "amber" };
+  if (kind === "network") return { badge: "网络异常", tone: "rose" };
+  return { badge: "提取失败", tone: "rose" };
+}
 
 function parseProxyLines(raw: string): BatchRow[] {
   const lines = raw
@@ -34,10 +46,23 @@ function parseProxyLines(raw: string): BatchRow[] {
 
   const parsed: BatchRow[] = [];
   lines.forEach((line, idx) => {
-    const tokenMatch = line.match(/\/api\/otp\/([a-f0-9]{24,64})/i);
-    if (!tokenMatch?.[1]) return;
-    const token = tokenMatch[1];
     const emailMatch = line.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+    const tokenMatch = line.match(/\/api\/otp\/([a-f0-9]{24,64})/i);
+    if (!tokenMatch?.[1]) {
+      parsed.push({
+        id: idx,
+        email: emailMatch?.[0] ?? line.slice(0, 36),
+        token: "",
+        proxyUrl: "",
+        status: "error",
+        errorKind: "format",
+        networkFailures: 0,
+        code: "",
+        message: "未识别到有效的 /api/otp/<token> 链接，请检查该行格式",
+      });
+      return;
+    }
+    const token = tokenMatch[1];
     const email = emailMatch?.[0] ?? `邮箱 #${idx + 1}`;
     parsed.push({
       id: idx,
@@ -45,6 +70,8 @@ function parseProxyLines(raw: string): BatchRow[] {
       token,
       proxyUrl: `/api/otp/${encodeURIComponent(token)}`,
       status: "idle",
+      errorKind: null,
+      networkFailures: 0,
       code: "",
       message: "等待开始",
     });
@@ -91,13 +118,30 @@ export default function ApiBatchOtpToolModal({
   }, []);
 
   async function fetchOneRow(row: BatchRow): Promise<{ row: BatchRow; rateLimited?: boolean; retryAfterMs?: number }> {
+    if (!row.proxyUrl) {
+      return {
+        row: {
+          ...row,
+          status: "error",
+          errorKind: "format",
+          message: "未识别到有效的 /api/otp/<token> 链接，请检查该行格式",
+        },
+      };
+    }
     try {
       const res = await fetch(row.proxyUrl, { cache: "no-store" });
       if (res.status === 429) {
         const retryHeader = Number(res.headers.get("retry-after") ?? "");
         const retryAfterMs = Number.isFinite(retryHeader) && retryHeader > 0 ? Math.min(retryHeader * 1000, 30_000) : 8000;
         return {
-          row: { ...row, status: "waiting", expiredReason: null, message: "请求较频繁，已自动放慢轮询速度..." },
+          row: {
+            ...row,
+            status: "waiting",
+            errorKind: null,
+            networkFailures: 0,
+            expiredReason: null,
+            message: "请求较频繁，已自动放慢轮询速度...",
+          },
           rateLimited: true,
           retryAfterMs,
         };
@@ -115,12 +159,31 @@ export default function ApiBatchOtpToolModal({
       const confirmUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
       if (data?.status === "done" && data.code) {
         return {
-          row: { ...row, status: "done", expiredReason: null, code: String(data.code), subject, confirmUrl, message: "已出码" },
+          row: {
+            ...row,
+            status: "done",
+            errorKind: null,
+            networkFailures: 0,
+            expiredReason: null,
+            code: String(data.code),
+            subject,
+            confirmUrl,
+            message: "已出码",
+          },
         };
       }
       if (data?.status === "waiting") {
         return {
-          row: { ...row, status: "waiting", expiredReason: null, subject, confirmUrl, message: data.message || "等待邮件到达..." },
+          row: {
+            ...row,
+            status: "waiting",
+            errorKind: null,
+            networkFailures: 0,
+            expiredReason: null,
+            subject,
+            confirmUrl,
+            message: data.message || "等待邮件到达...",
+          },
         };
       }
       if (data?.status === "expired" || res.status === 410) {
@@ -130,6 +193,8 @@ export default function ApiBatchOtpToolModal({
           row: {
             ...row,
             status: "expired",
+            errorKind: null,
+            networkFailures: 0,
             expiredReason,
             code: "",
             message: meta.message,
@@ -137,10 +202,38 @@ export default function ApiBatchOtpToolModal({
         };
       }
       return {
-        row: { ...row, status: "error", expiredReason: null, message: data?.message || data?.error || "获取失败" },
+        row: {
+          ...row,
+          status: "error",
+          errorKind: "api",
+          networkFailures: 0,
+          expiredReason: null,
+          message: data?.message || data?.error || `获取失败（HTTP ${res.status}）`,
+        },
       };
     } catch {
-      return { row: { ...row, status: "waiting", message: "网络波动，自动重试..." } };
+      const nextFailures = (row.networkFailures ?? 0) + 1;
+      if (nextFailures >= MAX_NETWORK_FAILURES) {
+        return {
+          row: {
+            ...row,
+            status: "error",
+            errorKind: "network",
+            networkFailures: nextFailures,
+            expiredReason: null,
+            message: `连续 ${MAX_NETWORK_FAILURES} 次网络请求失败，已停止自动轮询，可点击「单刷」手动重试`,
+          },
+        };
+      }
+      return {
+        row: {
+          ...row,
+          status: "waiting",
+          errorKind: null,
+          networkFailures: nextFailures,
+          message: `网络波动，正在自动重试 (${nextFailures}/${MAX_NETWORK_FAILURES})...`,
+        },
+      };
     }
   }
 
@@ -161,8 +254,14 @@ export default function ApiBatchOtpToolModal({
     const pending = currentRows.filter((r) => r.status !== "done" && r.status !== "expired" && r.status !== "error");
     if (pending.length === 0) {
       stopPolling();
-      if (currentRows.some((r) => r.status === "done")) {
+      const doneCount = currentRows.filter((r) => r.status === "done").length;
+      const issueCount = currentRows.filter((r) => r.status === "error" || r.status === "expired").length;
+      if (doneCount > 0 && issueCount > 0) {
+        toast.warning(`已完成：成功 ${doneCount} 条，异常/过期 ${issueCount} 条`);
+      } else if (doneCount > 0) {
         toast.success("全部可用验证码已提取完成！");
+      } else if (issueCount > 0) {
+        toast.error(`轮询结束：${issueCount} 条记录异常或已过期，请查看下方表格标注`);
       }
       return;
     }
@@ -202,6 +301,15 @@ export default function ApiBatchOtpToolModal({
       }, nextDelayMs);
     } else if (!stillPending) {
       stopPolling();
+      const doneCount = nextRows.filter((r) => r.status === "done").length;
+      const issueCount = nextRows.filter((r) => r.status === "error" || r.status === "expired").length;
+      if (doneCount > 0 && issueCount > 0) {
+        toast.warning(`已完成：成功 ${doneCount} 条，异常/过期 ${issueCount} 条`);
+      } else if (doneCount > 0) {
+        toast.success("全部可用验证码已提取完成！");
+      } else if (issueCount > 0) {
+        toast.error(`轮询结束：${issueCount} 条记录异常或已过期，请查看下方表格标注`);
+      }
     }
   }
 
@@ -212,19 +320,36 @@ export default function ApiBatchOtpToolModal({
       return;
     }
     stopPolling();
+    const validCount = parsed.filter((r) => r.status !== "error").length;
+    const formatErrorCount = parsed.length - validCount;
+    setRows(parsed);
+    if (validCount === 0) {
+      toast.error("所有粘贴行均未包含有效的 /api/otp/<token> 链接，请按表格提示修正");
+      return;
+    }
+    if (formatErrorCount > 0) {
+      toast.warning(`已跳过 ${formatErrorCount} 行格式有误的记录，详见下方表格标注`);
+    }
     const myRunId = runIdRef.current + 1;
     runIdRef.current = myRunId;
     pollingActiveRef.current = true;
-    setRows(parsed);
     setPolling(true);
     void runBatchRound(parsed, true, myRunId);
   }
 
   async function handleRefreshSingle(target: BatchRow) {
-    const res = await fetchOneRow(target);
+    if (!target.proxyUrl) {
+      toast.error("该行格式有误，请修正后再重试");
+      return;
+    }
+    const res = await fetchOneRow({ ...target, networkFailures: 0 });
     const updated = res.row;
     setRows((prev) => prev.map((r) => (r.id === target.id ? updated : r)));
-    if (updated.status === "done") toast.success(`已提取 ${updated.email}：${updated.code}`);
+    if (updated.status === "done") {
+      toast.success(`已提取 ${updated.email}：${updated.code}`);
+    } else if (updated.status === "error") {
+      toast.error(`${updated.email}：${updated.message}`);
+    }
   }
 
   const doneRows = rows.filter((r) => r.status === "done" && r.code);
@@ -339,6 +464,7 @@ export default function ApiBatchOtpToolModal({
               <tbody className="divide-y divide-orange-100/60">
                 {rows.map((r, i) => {
                   const expiredMeta = r.status === "expired" ? getOtpExpiredReasonMeta(r.expiredReason) : null;
+                  const errorMeta = r.status === "error" ? getBatchRowErrorMeta(r.errorKind) : null;
                   return (
                     <tr key={r.id} className="hover:bg-orange-50/35">
                       <td className="px-2.5 py-2 text-center font-mono text-slate-400">{i + 1}</td>
@@ -391,8 +517,26 @@ export default function ApiBatchOtpToolModal({
                             </span>
                             <p className="text-[10.5px] leading-4 text-slate-500">{expiredMeta.message}</p>
                           </div>
+                        ) : errorMeta ? (
+                          <div
+                            data-testid="batch-otp-error-row"
+                            data-error-kind={r.errorKind ?? "api"}
+                            className="space-y-0.5"
+                          >
+                            <span
+                              className={cn(
+                                "inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                                errorMeta.tone === "amber"
+                                  ? "bg-amber-50 text-amber-800"
+                                  : "bg-rose-50 text-rose-700"
+                              )}
+                            >
+                              {errorMeta.badge}
+                            </span>
+                            <p className="text-[10.5px] leading-4 text-slate-600">{r.message}</p>
+                          </div>
                         ) : (
-                          <span className={cn(r.status === "error" && "text-red-600")}>{r.message}</span>
+                          <span>{r.message}</span>
                         )}
                       </td>
                       <td className="px-2.5 py-2 text-right">
@@ -410,6 +554,10 @@ export default function ApiBatchOtpToolModal({
                         ) : expiredMeta ? (
                           <span className="inline-flex rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-medium text-slate-400">
                             已停用
+                          </span>
+                        ) : r.status === "error" && r.errorKind === "format" ? (
+                          <span className="inline-flex rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-medium text-amber-700">
+                            需修正
                           </span>
                         ) : (
                           <button

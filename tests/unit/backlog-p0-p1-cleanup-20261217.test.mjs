@@ -46,9 +46,11 @@ test("P0-2: gift-card-preview route is retired and next.config.js covers :path* 
   assert.equal(existsSync(path.join(ROOT, "app/order-success/gift-card-preview/page.tsx")), false);
 
   const nextCfg = read("next.config.js");
-  for (const route of ["/checkout/:path*", "/payment/:path*", "/order-success/:path*", "/preview/:path*"]) {
+  for (const route of ["/checkout/:path*", "/payment/:path*", "/order-success/:path*"]) {
     assert.ok(nextCfg.includes(`"${route}"`), `Expected next.config.js headers to include ${route}`);
   }
+  assert.equal(nextCfg.includes('"/preview"'), false, "Expected retired /preview header rule to be removed");
+  assert.equal(nextCfg.includes('"/preview/:path*"'), false, "Expected retired /preview/:path* header rule to be removed");
 });
 
 test("P0-3: Steam fallback icon points to existing digital-steam.svg", () => {

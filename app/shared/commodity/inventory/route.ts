@@ -9,6 +9,7 @@ import {
 import {
   buildAcgInventoryPayload,
   resolveAcgProductByCode,
+  resolveSelectedSku,
 } from "@/lib/shared-protocol/acg-faka-catalog";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,13 @@ export async function POST(request: NextRequest) {
     const product = await resolveAcgProductByCode(auth.service, sharedCode);
     if (!product) {
       return acgJsonError("商品不存在或当前已停售");
+    }
+
+    if (race) {
+      const selected = resolveSelectedSku(product, race);
+      if (!selected.ok) {
+        return acgJsonError(selected.msg);
+      }
     }
 
     return acgJsonSuccess(buildAcgInventoryPayload(product, race));

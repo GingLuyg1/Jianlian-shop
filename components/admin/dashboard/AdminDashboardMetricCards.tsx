@@ -26,7 +26,7 @@ type MetricCardBaseProps = {
   label: string;
   value: string;
   subNote?: string | null;
-  subNoteTone?: "muted" | "danger" | "emerald";
+  subNoteTone?: "muted" | "danger" | "emerald" | "warning";
   description: string;
   comparison?: string | null;
   delta?: MetricDelta | null;
@@ -106,9 +106,11 @@ export function AdminMetricTrendCard({
               "mt-0.5 truncate text-[11px] font-medium leading-4 tabular-nums",
               subNoteTone === "danger"
                 ? "text-rose-600"
-                : subNoteTone === "emerald"
-                  ? "text-emerald-700"
-                  : "text-slate-500"
+                : subNoteTone === "warning"
+                  ? "text-amber-700"
+                  : subNoteTone === "emerald"
+                    ? "text-emerald-700"
+                    : "text-slate-500"
             )}
           >
             {subNote}

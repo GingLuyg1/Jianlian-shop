@@ -48,16 +48,14 @@ test("supplier operations UI uses active admin APIs without Daju or fulfillment 
   assert.match(bindingSheet, /<DidipifaSkuBindingFields/);
   assert.match(bindingSheet, /<BitrefillSkuBindingFields/);
   assert.equal(existsSync(join(process.cwd(), "components/admin/suppliers/KuajingZySkuBindingFields.tsx")), false);
-  assert.equal(existsSync(join(process.cwd(), "app/api/admin/suppliers/daju/route.ts")), true);
+  assert.equal(existsSync(join(process.cwd(), "app/api/admin/suppliers/daju/route.ts")), false);
   assert.equal(existsSync(join(process.cwd(), "app/api/admin/suppliers/daju/bindings/[productId]/route.ts")), false);
   for (const kjRoute of [
     "app/api/admin/suppliers/kuajingzy/route.ts",
     "app/api/admin/suppliers/kuajingzy/bindings/[productId]/route.ts",
     "app/api/admin/suppliers/kuajingzy/stock/[productId]/route.ts",
   ]) {
-    const src = readFileSync(join(process.cwd(), kjRoute), "utf8");
-    assert.match(src, /KUAJINGZY_RETIRED/);
-    assert.match(src, /status:\s*410/);
+    assert.equal(existsSync(join(process.cwd(), kjRoute)), false, `Expected retired route to be removed: ${kjRoute}`);
   }
 
   assert.match(products, /metadata_base/);

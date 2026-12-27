@@ -13,7 +13,7 @@ import {
 export const ACG_MAX_ORDER_QUANTITY = 50;
 export const ACG_SHOP_NAME = "Jianlian";
 const MAX_CATALOG_PRODUCTS = 500;
-const ALLOWED_AUTO_SUPPLIERS = new Set(["kuajingzy", "xingxuan", "didipifa"]);
+const ALLOWED_AUTO_SUPPLIERS = new Set(["xingxuan", "didipifa"]);
 
 export type AcgResolvedSkuOption = {
   skuId: string;
@@ -560,9 +560,16 @@ export function buildAcgItemDetail(product: AcgResolvedProduct): Record<string, 
   return buildCommodityPayload(product, { configAsObject: true });
 }
 
+function formatAvailableRacesSummary(options: AcgResolvedSkuOption[]): string {
+  if (options.length === 0) return "";
+  const preview = options.slice(0, 5).map((opt) => opt.raceName).join("、");
+  return options.length > 5 ? `${preview} 等共 ${options.length} 个规格` : preview;
+}
+
 export function buildAcgInventoryPayload(product: AcgResolvedProduct, race?: string): Record<string, unknown> {
-  const selected = resolveSelectedSku(product, race);
-  const count = selected.ok ? selected.stock : product.stock;
+  const cleanRace = String(race ?? "").trim();
+  const selected = cleanRace ? resolveSelectedSku(product, cleanRace) : null;
+  const count = selected && selected.ok ? selected.stock : product.stock;
   return {
     count,
     delivery_way: 0,
@@ -607,13 +614,25 @@ export function resolveSelectedSku(
   }
 
   const cleanRace = String(race ?? "").trim();
+  const availableSummary = formatAvailableRacesSummary(product.skuOptions);
   if (!cleanRace) {
-    return { ok: false, msg: "请选择具体商品规格（race）" };
+    return {
+      ok: false,
+      msg: availableSummary
+        ? `请选择具体商品规格（race），可选规格：${availableSummary}`
+        : "请选择具体商品规格（race）",
+    };
   }
 
   const exact = product.skuOptions.find((s) => s.raceName === cleanRace || s.skuId === cleanRace);
   if (!exact) {
-    return { ok: false, msg: "所选商品规格不存在或已下架" };
+    const safeRace = cleanRace.slice(0, 60);
+    return {
+      ok: false,
+      msg: availableSummary
+        ? `所选商品规格「${safeRace}」不存在或已下架，可选规格：${availableSummary}`
+        : `所选商品规格「${safeRace}」不存在或已下架`,
+    };
   }
 
   return {

@@ -35,7 +35,6 @@ const EXACT_PATH_LABELS: Record<string, string> = {
   "/products/digital-accounts": "数字/社媒账号频道",
   "/products/gift-cards": "礼品卡频道",
   "/products/sim-cards": "国际 SIM 卡频道",
-  "/products/sms-code": "短信接码频道",
   "/products/:id": "商品详情页",
   "/products/category/:slug": "商品分类页",
   "/checkout": "订单结算页",

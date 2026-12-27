@@ -36,12 +36,17 @@ test("P0 sensitive admin write routes enforce super_admin and write rate limits"
     "app/api/admin/payment-channels/route.ts",
     "app/api/admin/settings/route.ts",
     "app/api/admin/recharges/[rechargeId]/actions/route.ts",
-    "app/api/admin/suppliers/kuajingzy/bindings/[productId]/route.ts",
-    "app/api/admin/suppliers/kuajingzy/stock/[productId]/route.ts",
   ]) {
     const src = read(rel);
     assert.match(src, /getServerSuperAdminContext/, `${rel} must require super_admin`);
     assert.match(src, /checkRateLimit/, `${rel} must enforce rate limit`);
+  }
+
+  for (const removed of [
+    "app/api/admin/suppliers/kuajingzy/bindings/[productId]/route.ts",
+    "app/api/admin/suppliers/kuajingzy/stock/[productId]/route.ts",
+  ]) {
+    assert.equal(fs.existsSync(path.join(process.cwd(), removed)), false, `${removed} should stay removed`);
   }
 
   const refundDetail = read("app/api/admin/refunds/[refundId]/route.ts");

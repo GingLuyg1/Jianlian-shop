@@ -129,8 +129,6 @@ const nextConfig = {
         "/register",
         "/forgot-password",
         "/reset-password",
-        "/preview",
-        "/preview/:path*",
         "/maintenance",
         "/r/:path*",
       ].map((source) => ({

@@ -57,12 +57,7 @@ test("KuajingZY is fully retired from supplier UI, binding sheet, unified audit 
     "app/api/admin/suppliers/kuajingzy/bindings/[productId]/route.ts",
     "app/api/admin/suppliers/kuajingzy/stock/[productId]/route.ts",
   ]) {
-    const src = read(apiPath);
-    assert.match(src, /getServerSuperAdminContext/);
-    assert.match(src, /Cache-Control.*no-store/);
-    assert.match(src, /status:\s*410/);
-    assert.match(src, /KUAJINGZY_RETIRED/);
-    assert.doesNotMatch(src, /getKuajingZyReadonlyRuntime|syncKuajingZyAvailabilitySnapshot|kuajing\.one/);
+    assert.equal(fs.existsSync(path.join(root, apiPath)), false, `Expected retired route to be deleted: ${apiPath}`);
   }
 });
 

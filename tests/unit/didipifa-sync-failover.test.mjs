@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -181,13 +181,12 @@ test("Didipifa and Xingxuan SKUs pass activation readiness and operational diagn
   assert.deepEqual(xxReadiness.reasons, []);
 });
 
-test("Local inventory switch and KuajingZY rebind clear Didipifa primary/failover keys to prevent cron hijack", () => {
+test("Local inventory switch clears Didipifa primary/failover keys and retired KuajingZY binding route stays removed", () => {
   const metaSrc = readFileSync(join(process.cwd(), "app/api/admin/products/[id]/skus/metadata/route.ts"), "utf8");
-  const kjSrc = readFileSync(join(process.cwd(), "app/api/admin/suppliers/kuajingzy/bindings/[productId]/route.ts"), "utf8");
   const syncSrc = readFileSync(join(process.cwd(), "scripts/ops/sync-didipifa-stock-snapshots.mjs"), "utf8");
   assert.match(metaSrc, /"primary_supplier"/);
   assert.match(metaSrc, /"failover_policy"/);
-  assert.match(kjSrc, /"primary_supplier"/);
+  assert.equal(existsSync(join(process.cwd(), "app/api/admin/suppliers/kuajingzy/bindings/[productId]/route.ts")), false);
   assert.match(syncSrc, /meta\.fulfillment_source !== "supplier"/);
   assert.match(syncSrc, /supplier_min_margin_bps: 0/);
 });

@@ -57,6 +57,6 @@ test("Batch 6.1: dashboard loader, hook, and sections connect live distributionS
   const sections = read("components/admin/dashboard/AdminDashboardSections.tsx");
   assert.match(sections, /`\$\{periodLabel\}分销利润`/);
   assert.match(sections, /已开通 API 代理 \$\{distributionStats\.approvedAgentsCount\} 家/);
-  assert.match(sections, /href="\/admin\/agents"/);
+  assert.match(sections, /distributionStats\.unconfiguredCostOrders > 0 \? "\/admin\/finance" : "\/admin\/agents"/);
   assert.doesNotMatch(sections, /分销预留位|暂未接通/);
 });

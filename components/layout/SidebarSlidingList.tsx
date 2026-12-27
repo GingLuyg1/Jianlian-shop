@@ -45,7 +45,7 @@ export default function SidebarSlidingList({ activeKey, layoutKey, children }: {
     const readyHref = () => {
       const pending = getCatalogRoutePending();
       const destination = pending?.target.split(/[?#]/)[0] ?? activeKey;
-      if (/^\/products\/(sim-cards|gift-cards|digital-accounts|ai-membership|sms-code)$/.test(destination)) {
+      if (/^\/products\/(sim-cards|gift-cards|digital-accounts|ai-membership)$/.test(destination)) {
         const main = list.closest("aside")?.parentElement?.querySelector("main");
         const rail = main?.querySelector<HTMLElement>('[data-testid="storefront-secondary-categories"]');
         // Navigation confirms the verified secondary rail, independently of

@@ -43,15 +43,12 @@ test("snapshot failure marks evidence stale and never fabricates availability",(
   assert.equal(metadata.supplier_stock_sync_status,"error");
 });
 
-test("server sync and admin route cannot mutate sellable stock/status or call purchase",()=>{
+test("server sync cannot mutate sellable stock/status or call purchase, and retired admin route is removed",()=>{
   const sync=fs.readFileSync("lib/providers/kuajingzy/stock-sync.ts","utf8");
-  const route=fs.readFileSync("app/api/admin/suppliers/kuajingzy/stock/[productId]/route.ts","utf8");
   assert.doesNotMatch(sync,/\.update\(\{[^}]*\bstock\s*:/s);
   assert.doesNotMatch(sync,/\.update\(\{[^}]*\bstatus\s*:/s);
   assert.doesNotMatch(sync,/\.purchase\s*\(/);
-  assert.doesNotMatch(route,/\.purchase\s*\(/);
   assert.match(sync,/runtime\?\?=getKuajingZyReadonlyRuntime\(\)/);
   assert.match(sync,/collectMallCatalog\(\{itemId:supplierProductId,limit:1\}\)/);
-  assert.match(route,/stock_mutated:false/);
-  assert.match(route,/purchase_attempted:false/);
+  assert.equal(fs.existsSync("app/api/admin/suppliers/kuajingzy/stock/[productId]/route.ts"),false);
 });

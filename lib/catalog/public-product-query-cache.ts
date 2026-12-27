@@ -177,7 +177,7 @@ function resolveDefaultRouteTarget(href: string, rows: PublicCategory[]) {
   if (!primary) return null;
   const children = getChildCategories(rows, primary.id);
   const params = new URLSearchParams(rawQuery);
-  const queryKey = cleanHref === "/products/sim-cards" || cleanHref === "/products/sms-code" ? "country" : "category";
+  const queryKey = cleanHref === "/products/sim-cards" ? "country" : "category";
   const requestedSlug = (params.get(queryKey) ?? params.get("category") ?? params.get("country") ?? "").trim().toLowerCase();
   const matchedChild = requestedSlug
     ? children.find(

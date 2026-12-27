@@ -86,10 +86,12 @@ async function reserveLocalInventoryCas(
   }
 ): Promise<{ ok: true; reservedIds: string[] } | { ok: false; reservedIds: string[] }> {
   const reservedIds: string[] = [];
+  const attemptedIds = new Set<string>();
   const nowIso = new Date().toISOString();
 
-  for (let round = 0; round < 3 && reservedIds.length < input.quantity; round += 1) {
+  for (let round = 0; round < 6 && reservedIds.length < input.quantity; round += 1) {
     const need = input.quantity - reservedIds.length;
+    const fetchLimit = Math.min(100, Math.max(need * 3, 10));
     let pickQuery = service
       .from("digital_inventory")
       .select("id,expires_at")
@@ -98,7 +100,7 @@ async function reserveLocalInventoryCas(
       .is("order_id", null)
       .is("reserved_order_id", null)
       .order("created_at", { ascending: true })
-      .limit(Math.max(need * 2, need));
+      .limit(fetchLimit);
 
     pickQuery = input.skuId ? pickQuery.eq("sku_id", input.skuId) : pickQuery.is("sku_id", null);
     const { data: candidates, error: pickErr } = await pickQuery;
@@ -107,12 +109,18 @@ async function reserveLocalInventoryCas(
     }
 
     const validIds = candidates
-      .filter((c) => !(c as { expires_at?: string | null }).expires_at || String((c as { expires_at?: string | null }).expires_at) > nowIso)
+      .filter((c) => {
+        const cid = String((c as { id?: string }).id ?? "");
+        if (!cid || attemptedIds.has(cid)) return false;
+        const exp = (c as { expires_at?: string | null }).expires_at;
+        return !exp || String(exp) > nowIso;
+      })
       .slice(0, need)
       .map((c) => String((c as { id?: string }).id ?? ""))
       .filter(Boolean);
 
     if (validIds.length === 0) break;
+    for (const vid of validIds) attemptedIds.add(vid);
 
     const { data: updated, error: updErr } = await service
       .from("digital_inventory")
@@ -198,13 +206,14 @@ async function decrementSupplierStockCas(
   const table = skuId ? "product_skus" : "products";
   const targetId = skuId ?? productId;
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
     const { data: current, error: readErr } = await service
       .from(table)
       .select("stock,status")
       .eq("id", targetId)
       .maybeSingle();
     if (readErr || !current) return false;
+    if (String((current as { status?: unknown }).status ?? "").trim() !== "active") return false;
     const curStock = Number((current as { stock?: unknown }).stock ?? 0);
     if (!Number.isFinite(curStock) || curStock < quantity) return false;
     const nextStock = Math.max(0, Math.trunc(curStock) - quantity);
@@ -214,6 +223,7 @@ async function decrementSupplierStockCas(
       .update({ stock: nextStock, updated_at: new Date().toISOString() })
       .eq("id", targetId)
       .eq("stock", curStock)
+      .gte("stock", quantity)
       .select("id")
       .maybeSingle();
 
@@ -222,28 +232,38 @@ async function decrementSupplierStockCas(
   return false;
 }
 
-async function restoreSupplierStock(
+async function restoreSupplierStockCas(
   service: SupabaseClient,
   productId: string,
   skuId: string | null,
   quantity: number
-): Promise<void> {
+): Promise<boolean> {
   const table = skuId ? "product_skus" : "products";
   const targetId = skuId ?? productId;
   try {
-    const { data: current } = await service
-      .from(table)
-      .select("stock")
-      .eq("id", targetId)
-      .maybeSingle();
-    const curStock = Number((current as { stock?: unknown } | null)?.stock ?? 0);
-    if (!Number.isFinite(curStock)) return;
-    await service
-      .from(table)
-      .update({ stock: Math.trunc(curStock) + quantity, updated_at: new Date().toISOString() })
-      .eq("id", targetId);
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const { data: current, error: readErr } = await service
+        .from(table)
+        .select("stock")
+        .eq("id", targetId)
+        .maybeSingle();
+      if (readErr || !current) return false;
+      const curStock = Number((current as { stock?: unknown }).stock ?? 0);
+      if (!Number.isFinite(curStock)) return false;
+
+      const { data: updated, error: updErr } = await service
+        .from(table)
+        .update({ stock: Math.trunc(curStock) + quantity, updated_at: new Date().toISOString() })
+        .eq("id", targetId)
+        .eq("stock", curStock)
+        .select("id")
+        .maybeSingle();
+
+      if (!updErr && updated) return true;
+    }
+    return false;
   } catch {
-    // Best-effort restore
+    return false;
   }
 }
 
@@ -573,7 +593,10 @@ export async function executeAcgSharedTrade(
       await releaseReservedInventory(service, orderId, reservedInventoryIds);
     }
     if (supplierStockDecremented) {
-      await restoreSupplierStock(service, product.productId, selected.skuId, num);
+      await restoreSupplierStockCas(service, product.productId, selected.skuId, num);
+    }
+    if (selected.skuId) {
+      await syncSharedSkuCodeInventory(service, [selected.skuId]).catch(() => undefined);
     }
     await cancelUnpaidOrder(service, orderId, "acg_shared balance payment failed");
     const failure = classifyBalancePaymentFailure(paymentError);
@@ -663,6 +686,12 @@ export async function executeAcgSharedTrade(
   if (refundRes.ok) {
     if (reservedInventoryIds.length > 0) {
       await releaseReservedInventory(service, orderId, reservedInventoryIds);
+    }
+    if (supplierStockDecremented) {
+      await restoreSupplierStockCas(service, product.productId, selected.skuId, num);
+    }
+    if (selected.skuId) {
+      await syncSharedSkuCodeInventory(service, [selected.skuId]).catch(() => undefined);
     }
     return {
       ok: false,
