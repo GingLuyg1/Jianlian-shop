@@ -13,7 +13,7 @@ type RouteContext = {
 };
 
 export async function GET(request: NextRequest, context: RouteContext) {
-  const auth = await authenticateDujiaoUpstreamRequest(request, "GET");
+  const auth = await authenticateDujiaoUpstreamRequest(request, "GET", { rateLimitPolicy: "v1_merchant_catalog_sync" });
   if (!auth.ok) return auth.response;
 
   try {

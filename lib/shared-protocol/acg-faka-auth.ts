@@ -232,7 +232,10 @@ export function generateAcgFakaSignature(data: AcgParams, appKey: string): strin
  * `agent_applications`, `agent_ip_whitelists`, and `profiles`.
  * Zero DB migrations required; strictly fail-closed on secret, sign, IP, and account state.
  */
-export async function authenticateAcgFakaRequest(request: NextRequest): Promise<AcgAuthResult> {
+export async function authenticateAcgFakaRequest(
+  request: NextRequest,
+  options?: { rateLimitPolicy?: "v1_merchant_api" | "v1_merchant_catalog_sync" }
+): Promise<AcgAuthResult> {
   const parsed = await parseAcgRequestParams(request);
   if (!parsed.ok) {
     return { ok: false, response: acgJsonError(parsed.msg, 400) };
@@ -286,10 +289,19 @@ export async function authenticateAcgFakaRequest(request: NextRequest): Promise<
     return { ok: false, response: acgJsonError("密钥签名校验失败", 401) };
   }
 
-  // Per-merchant rate limit (60 req/min)
-  const merchantLimit = checkRateLimit("v1_merchant_api", `v1_merchant:${String(appRow!.app_id)}`);
+  // Per-merchant rate limit (60 req/min default; 600 req/min for read-only catalog/order sync)
+  const rateLimitPolicy = options?.rateLimitPolicy ?? "v1_merchant_api";
+  const isSyncPolicy = rateLimitPolicy === "v1_merchant_catalog_sync";
+  const merchantLimitKey = isSyncPolicy
+    ? `v1_merchant_sync:${String(appRow!.app_id)}`
+    : `v1_merchant:${String(appRow!.app_id)}`;
+  const merchantLimit = checkRateLimit(rateLimitPolicy, merchantLimitKey);
   if (!merchantLimit.allowed) {
-    return { ok: false, response: acgJsonError("请求过于频繁（单商户限流 60 次/分钟），请稍后重试", 429) };
+    const limitLabel = isSyncPolicy ? "600" : "60";
+    return {
+      ok: false,
+      response: acgJsonError(`请求过于频繁（单商户限流 ${limitLabel} 次/分钟），请稍后重试`, 429),
+    };
   }
 
   // Strict fail-closed IP whitelist enforcement

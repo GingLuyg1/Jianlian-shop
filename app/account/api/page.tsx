@@ -1467,7 +1467,7 @@ export default function AccountApiPage() {
                       <div>/api/otp/&#123;token&#125; <span className="font-sans text-slate-500">· 免鉴权接码短链</span></div>
                     </div>
                     <p className="text-[11px] text-slate-500 pt-0.5">
-                      双头鉴权：<code className="font-mono">Authorization: Bearer &lt;AppSecret&gt;</code> + <code className="font-mono">X-Merchant-Id</code> · 限流 60 次/分
+                      双头鉴权：<code className="font-mono">Authorization: Bearer &lt;AppSecret&gt;</code> + <code className="font-mono">X-Merchant-Id</code> · 同步读 600 次/分 · 下单 60 次/分 · 封面自动转 PNG
                     </p>
                   </div>
                 </div>

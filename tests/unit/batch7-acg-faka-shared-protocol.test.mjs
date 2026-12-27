@@ -60,7 +60,8 @@ test("Batch 7: auth module enforces constant-time secret/sign check, IP whitelis
   assert.match(auth, /DUMMY_SECRET_HASH/);
   assert.match(auth, /ipMatchesWhitelist/);
   assert.match(auth, /checkRateLimit\("v1_auth_fail"/);
-  assert.match(auth, /checkRateLimit\("v1_merchant_api"/);
+  assert.match(auth, /options\?\.rateLimitPolicy \?\? "v1_merchant_api"/);
+  assert.match(auth, /checkRateLimit\(rateLimitPolicy, merchantLimitKey\)/);
   assert.match(auth, /status: 200/);
   assert.match(auth, /"Cache-Control": "no-store"/);
   assert.doesNotMatch(auth, /status:\s*(401|403|404|429|500)/);

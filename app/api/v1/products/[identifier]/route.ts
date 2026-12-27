@@ -29,13 +29,13 @@ export async function GET(
   request: NextRequest,
   context: RouteContext
 ) {
-  const ipLimit = checkRateLimit("catalog_read", `v1_product:${getRequestSourceKey(request)}`);
+  const ipLimit = checkRateLimit("v1_catalog_read_ip", `v1_product:${getRequestSourceKey(request)}`);
   if (!ipLimit.allowed) {
     return v1RateLimitError(ipLimit, "Too many requests from this IP. Please retry later.");
   }
 
   try {
-    const auth = await authenticateAgentV1Request(request, { requireMerchantCredentials: true });
+    const auth = await authenticateAgentV1Request(request, { requireMerchantCredentials: true, rateLimitPolicy: "v1_merchant_catalog_sync" });
     if (!auth.ok) return auth.response;
 
     const { identifier: rawIdentifier } = await context.params;

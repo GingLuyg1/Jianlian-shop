@@ -46,13 +46,13 @@ function parseIsoTimestamp(raw: string | null): string | null | "invalid" {
 }
 
 export async function GET(request: NextRequest) {
-  const ipLimit = checkRateLimit("catalog_read", `v1_orders_list:${getRequestSourceKey(request)}`);
+  const ipLimit = checkRateLimit("v1_catalog_read_ip", `v1_orders_list:${getRequestSourceKey(request)}`);
   if (!ipLimit.allowed) {
     return v1RateLimitError(ipLimit, "Too many requests from this IP. Please retry later.");
   }
 
   try {
-    const auth = await authenticateAgentV1Request(request, { requireMerchantCredentials: true });
+    const auth = await authenticateAgentV1Request(request, { requireMerchantCredentials: true, rateLimitPolicy: "v1_merchant_catalog_sync" });
     if (!auth.ok) return auth.response;
 
     const sp = request.nextUrl.searchParams;

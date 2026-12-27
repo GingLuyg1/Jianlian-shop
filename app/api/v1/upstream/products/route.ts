@@ -9,7 +9,7 @@ import { loadDujiaoUpstreamCatalog } from "@/lib/v1/dujiao-upstream-catalog";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const auth = await authenticateDujiaoUpstreamRequest(request, "GET");
+  const auth = await authenticateDujiaoUpstreamRequest(request, "GET", { rateLimitPolicy: "v1_merchant_catalog_sync" });
   if (!auth.ok) return auth.response;
 
   try {

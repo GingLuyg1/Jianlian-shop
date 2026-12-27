@@ -16,7 +16,7 @@ type RouteContext = {
 };
 
 export async function POST(request: NextRequest, context: RouteContext) {
-  const auth = await authenticateAcgFakaRequest(request);
+  const auth = await authenticateAcgFakaRequest(request, { rateLimitPolicy: "v1_merchant_catalog_sync" });
   if (!auth.ok) return auth.response;
 
   const { tradeNo } = await context.params;

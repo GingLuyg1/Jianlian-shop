@@ -11,7 +11,7 @@ import { querySharedOrderByRequestNo } from "@/lib/shared-protocol/acg-faka-trad
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
-  const auth = await authenticateAcgFakaRequest(request);
+  const auth = await authenticateAcgFakaRequest(request, { rateLimitPolicy: "v1_merchant_catalog_sync" });
   if (!auth.ok) return auth.response;
 
   const requestNo = getScalarParam(auth.params, "request_no").trim();

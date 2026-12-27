@@ -42,7 +42,15 @@ export function sanitizeB2bSlug(rawSlug: unknown): string;
 export function sanitizeB2bSkuCode(rawCode: unknown): string | null;
 export function sanitizeB2bText(rawText: unknown): string | null;
 export function sanitizeB2bDeliveryContent(rawContent: unknown): string | null;
-export function sanitizeB2bImageUrl(rawUrl: unknown, siteOrigin?: string): string | null;
+export function sanitizeB2bImageUrl(
+  rawUrl: unknown,
+  siteOrigin?: string,
+  fallbackContext?: {
+    name?: unknown;
+    slug?: unknown;
+    categoryPath?: unknown;
+  } | null
+): string | null;
 export function serializeB2bSku(row: Record<string, unknown>): B2bSkuRecord;
 export function serializeB2bProduct(
   row: Record<string, unknown>,
@@ -51,6 +59,7 @@ export function serializeB2bProduct(
     skus?: Array<Record<string, unknown>>;
     includeSkus?: boolean;
     aggregatePriceFromActiveSkus?: boolean;
+    categoryPath?: string;
   }
 ): B2bProductRecord;
 export function matchesB2bProductIdentifier(

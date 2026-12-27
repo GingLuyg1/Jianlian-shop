@@ -53,7 +53,8 @@ function safeHexEquals(provided: string, expected: string): boolean {
 
 export async function authenticateDujiaoUpstreamRequest(
   request: NextRequest,
-  method: "GET" | "POST"
+  method: "GET" | "POST",
+  options?: { rateLimitPolicy?: "v1_merchant_api" | "v1_merchant_catalog_sync" }
 ): Promise<DujiaoUpstreamAuthResult> {
   const sourceKey = getRequestSourceKey(request);
   const apiKey = (request.headers.get("dujiao-next-api-key") ?? "").trim();
@@ -177,11 +178,17 @@ export async function authenticateDujiaoUpstreamRequest(
     };
   }
 
-  const merchantLimit = checkRateLimit("v1_merchant_api", `v1_merchant:${String(appRow.app_id)}`);
+  const rateLimitPolicy = options?.rateLimitPolicy ?? "v1_merchant_api";
+  const isSyncPolicy = rateLimitPolicy === "v1_merchant_catalog_sync";
+  const merchantLimitKey = isSyncPolicy
+    ? `v1_merchant_sync:${String(appRow.app_id)}`
+    : `v1_merchant:${String(appRow.app_id)}`;
+  const merchantLimit = checkRateLimit(rateLimitPolicy, merchantLimitKey);
   if (!merchantLimit.allowed) {
+    const limitLabel = isSyncPolicy ? "600" : "60";
     return {
       ok: false,
-      response: dujiaoJsonError(429, "rate_limited", "请求过于频繁（单商户限流 60 次/分钟）"),
+      response: dujiaoJsonError(429, "rate_limited", `请求过于频繁（单商户限流 ${limitLabel} 次/分钟）`),
     };
   }
 

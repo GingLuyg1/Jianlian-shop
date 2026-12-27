@@ -15,6 +15,11 @@ export type AgentV1AuthOptions = {
    * (`Authorization: Bearer <secret>` + `X-Merchant-Id`) and reject browser session fallback.
    */
   requireMerchantCredentials?: boolean;
+  /**
+   * Defaults to `"v1_merchant_api"` (60 req/min). Read-only catalog/order sync endpoints may opt into
+   * `"v1_merchant_catalog_sync"` (600 req/min).
+   */
+  rateLimitPolicy?: "v1_merchant_api" | "v1_merchant_catalog_sync";
 };
 
 export type AgentV1AuthResult =
@@ -429,14 +434,21 @@ export async function authenticateAgentV1Request(
       };
     }
 
-    // Enforce per-merchant 60 req/min quota so rotating client IPs cannot bypass rate limits.
-    const merchantLimit = checkRateLimit("v1_merchant_api", `v1_merchant:${String(appRow!.app_id)}`);
+    // Enforce per-merchant quota (60 req/min default; 600 req/min for read-only sync)
+    // so rotating client IPs cannot bypass rate limits.
+    const rateLimitPolicy = options?.rateLimitPolicy ?? "v1_merchant_api";
+    const isSyncPolicy = rateLimitPolicy === "v1_merchant_catalog_sync";
+    const merchantLimitKey = isSyncPolicy
+      ? `v1_merchant_sync:${String(appRow!.app_id)}`
+      : `v1_merchant:${String(appRow!.app_id)}`;
+    const merchantLimit = checkRateLimit(rateLimitPolicy, merchantLimitKey);
     if (!merchantLimit.allowed) {
+      const limitLabel = isSyncPolicy ? "600" : "60";
       return {
         ok: false,
         response: v1RateLimitError(
           merchantLimit,
-          "Rate limit exceeded (60 requests/min per merchant)."
+          `Rate limit exceeded (${limitLabel} requests/min per merchant).`
         ),
       };
     }
