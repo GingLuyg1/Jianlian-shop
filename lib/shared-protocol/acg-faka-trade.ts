@@ -15,7 +15,14 @@ import { freezeBitrefillOrderBinding } from "@/lib/providers/bitrefill/live-fulf
 import { authorizeBitrefillStorefrontOrder } from "@/lib/providers/bitrefill/production-server";
 import { verifySupplierOrderFulfillmentReadiness } from "@/lib/providers/core/supplier-order-preflight";
 import { syncSharedSkuCodeInventory } from "@/lib/products/sku-summary";
-import { sanitizeB2bDeliveryContent } from "@/lib/v1/b2b-catalog-sanitizer.mjs";
+import {
+  sanitizeB2bDeliveryContent,
+  sanitizeB2bLogistics,
+} from "@/lib/v1/b2b-catalog-sanitizer.mjs";
+import {
+  extractAndValidateManualOrderForm,
+  MANUAL_FORM_MAX_ORDER_QUANTITY,
+} from "@/lib/v1/manual-order-form.mjs";
 import {
   ACG_MAX_ORDER_QUANTITY,
   resolveAcgProductByCode,
@@ -282,6 +289,20 @@ export type AcgTradeExecutionResult =
   | { ok: true; data: Record<string, unknown> }
   | { ok: false; msg: string; code?: number };
 
+function formatLogisticsSecretText(logistics: {
+  carrier: string | null;
+  tracking_no: string | null;
+  shipping_note: string | null;
+} | null): string {
+  if (!logistics) return "";
+  const lines = [
+    logistics.carrier ? `快递公司：${logistics.carrier}` : "",
+    logistics.tracking_no ? `快递单号：${logistics.tracking_no}` : "",
+    logistics.shipping_note ? `发货备注：${logistics.shipping_note}` : "",
+  ].filter(Boolean);
+  return lines.join("\n");
+}
+
 async function buildExistingOrderTradeResponse(
   service: SupabaseClient,
   order: Record<string, unknown>,
@@ -291,6 +312,7 @@ async function buildExistingOrderTradeResponse(
   const orderNo = String(order.order_no ?? "");
   const status = String(order.status ?? "").toLowerCase();
   const paymentStatus = String(order.payment_status ?? "").toLowerCase();
+  const deliveryType = String(order.delivery_type ?? "automatic").toLowerCase();
   const amount = roundMoney(Number(order.total_amount ?? 0));
 
   if (status === "refunded" || paymentStatus === "refunded") {
@@ -302,18 +324,28 @@ async function buildExistingOrderTradeResponse(
 
   if (paymentStatus === "paid" || paymentStatus === "partially_refunded") {
     await ensureTgCodeProxiesForOrder(service, orderId).catch(() => undefined);
-  const { deliveredCount, secretText } = await loadSanitizedSecretsForOrder(service, orderId);
+    const { deliveredCount, secretText } = await loadSanitizedSecretsForOrder(service, orderId);
     const refreshed = productCode ? await resolveAcgProductByCode(service, productCode) : null;
     const isDelivered = deliveredCount > 0 || status === "delivered" || status === "completed";
+    const logistics = isDelivered ? sanitizeB2bLogistics(order.shipping_address) : null;
+    const effectiveSecret = secretText || formatLogisticsSecretText(logistics);
     return {
       ok: true,
       data: {
         tradeNo: orderNo,
         amount,
-        secret: isDelivered ? secretText : "订单正在处理中，请稍后刷新查单",
+        secret: isDelivered
+          ? effectiveSecret
+          : deliveryType === "shipping"
+            ? "订单已支付，已进入实体卡物流发货队列，发货后将通过查单与 Webhook 回传快递单号"
+            : deliveryType === "manual"
+              ? "订单已支付，已进入人工处理队列，完成后将通过查单与 Webhook 回传交付结果"
+              : "订单正在处理中，请稍后刷新查单",
         url: null,
         stock: refreshed?.stock ?? 0,
         delivery_status: isDelivered ? 1 : 0,
+        delivery_type: deliveryType,
+        logistics,
         leave_message: "",
       },
     };
@@ -334,6 +366,8 @@ export async function executeAcgSharedTrade(
     num: number;
     contact: string;
     requestNo: string;
+    formInput?: Record<string, unknown> | null;
+    allowManualAndShipping?: boolean;
     channelPrefix?: "acg_shared" | "v1_rest" | "dujiao_upstream";
     onDelivered?: (evt: { orderId: string; orderNo: string }) => void;
     onRefunded?: (evt: { orderId: string; orderNo: string; amount: number; reason: string }) => void;
@@ -363,7 +397,7 @@ export async function executeAcgSharedTrade(
   if (cleanRequestNo) {
     const { data: existingOrder } = await service
       .from("orders")
-      .select("id,order_no,status,payment_status,total_amount")
+      .select("id,order_no,status,payment_status,delivery_type,shipping_address,total_amount")
       .eq("user_id", input.userId)
       .eq("client_request_id", clientRequestId)
       .maybeSingle();
@@ -377,15 +411,41 @@ export async function executeAcgSharedTrade(
     }
   }
 
-  // 2. Resolve eligible automatic-delivery product & SKU
-  const product = await resolveAcgProductByCode(service, cleanCode);
+  // 2. Resolve eligible product & SKU (automatic + controlled shipping/manual forms)
+  const allowManualAndShipping = input.allowManualAndShipping !== false;
+  const product = await resolveAcgProductByCode(service, cleanCode, { includeManualAndShipping: allowManualAndShipping });
   if (!product) {
-    return { ok: false, msg: "商品不存在、已下架或未开放自动发货对接", code: 0 };
+    return { ok: false, msg: "商品不存在、已下架或未开放 API 对接", code: 0 };
   }
 
   const selected = resolveSelectedSku(product, input.race);
   if (!selected.ok) {
     return { ok: false, msg: selected.msg, code: 0 };
+  }
+
+  const isManualOrShipping = selected.normalizedDeliveryType !== "automatic";
+  if (isManualOrShipping && (!allowManualAndShipping || !selected.manualFormSpec)) {
+    return { ok: false, msg: "该商品当前暂未开放 API 下单对接", code: 0 };
+  }
+
+  if (isManualOrShipping && num > MANUAL_FORM_MAX_ORDER_QUANTITY) {
+    return {
+      ok: false,
+      msg: `实体卡/人工代充商品单笔限购 ${MANUAL_FORM_MAX_ORDER_QUANTITY} 件`,
+      code: 0,
+    };
+  }
+
+  let validatedForm: ReturnType<typeof extractAndValidateManualOrderForm> | null = null;
+  if (isManualOrShipping && selected.manualFormSpec) {
+    validatedForm = extractAndValidateManualOrderForm(
+      selected.manualFormSpec,
+      input.formInput ?? null,
+      input.contact
+    );
+    if (!validatedForm.ok) {
+      return { ok: false, msg: validatedForm.error, code: 0 };
+    }
   }
 
   const totalAmount = roundMoney(selected.unitPrice * num);
@@ -401,39 +461,49 @@ export async function executeAcgSharedTrade(
     };
   }
 
-  if (!selected.isSupplierAuto && selected.localStock < num) {
-    return { ok: false, msg: `库存不足（当前可售 ${selected.localStock} 件）`, code: 0 };
-  }
-  if (selected.isSupplierAuto && Math.max(selected.localStock, selected.stock) < num) {
-    return { ok: false, msg: `库存不足（当前可售 ${Math.max(selected.localStock, selected.stock)} 件）`, code: 0 };
-  }
+  if (isManualOrShipping) {
+    if (selected.stock < num) {
+      return { ok: false, msg: `库存不足（当前可售 ${selected.stock} 件）`, code: 0 };
+    }
+  } else {
+    if (!selected.isSupplierAuto && selected.localStock < num) {
+      return { ok: false, msg: `库存不足（当前可售 ${selected.localStock} 件）`, code: 0 };
+    }
+    if (selected.isSupplierAuto && Math.max(selected.localStock, selected.stock) < num) {
+      return { ok: false, msg: `库存不足（当前可售 ${Math.max(selected.localStock, selected.stock)} 件）`, code: 0 };
+    }
 
-  const supplierPreflight = await verifySupplierOrderFulfillmentReadiness(service, {
-    productId: product.productId,
-    skuId: selected.skuId,
-    quantity: num,
-  });
-  if (!supplierPreflight.ok) {
-    return { ok: false, msg: supplierPreflight.message, code: 0 };
-  }
-
-  try {
-    await authorizeBitrefillStorefrontOrder({
-      userId: input.userId,
+    const supplierPreflight = await verifySupplierOrderFulfillmentReadiness(service, {
       productId: product.productId,
       skuId: selected.skuId,
       quantity: num,
-      clientRequestId,
     });
-  } catch {
-    return { ok: false, msg: "该商品当前暂不可对接购买", code: 0 };
+    if (!supplierPreflight.ok) {
+      return { ok: false, msg: supplierPreflight.message, code: 0 };
+    }
+
+    try {
+      await authorizeBitrefillStorefrontOrder({
+        userId: input.userId,
+        productId: product.productId,
+        skuId: selected.skuId,
+        quantity: num,
+        clientRequestId,
+      });
+    } catch {
+      return { ok: false, msg: "该商品当前暂不可对接购买", code: 0 };
+    }
   }
 
   // 3. Create order (unique index on (user_id, client_request_id) prevents concurrent duplicates)
   let orderId = "";
   let orderNo = "";
   const expiresAtIso = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-  const customerNote = `API_SHARED:${input.appId}${input.contact ? ` | ${input.contact.slice(0, 80)}` : ""}`;
+  const effDeliveryType = isManualOrShipping ? selected.normalizedDeliveryType : (selected.deliveryType || "automatic");
+  const validFormData = validatedForm && validatedForm.ok ? validatedForm : null;
+  const customerNote = validFormData
+    ? `API_SHARED:${input.appId} | ${validFormData.noteSummary}`.slice(0, 400)
+    : `API_SHARED:${input.appId}${input.contact ? ` | ${input.contact.slice(0, 80)}` : ""}`;
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const candidateNo = generateOrderNo();
@@ -449,8 +519,11 @@ export async function executeAcgSharedTrade(
         total_amount: totalAmount,
         currency: "CNY",
         customer_email: input.email,
+        customer_name: validFormData?.customerName ?? null,
+        customer_phone: validFormData?.customerPhone ?? null,
+        shipping_address: validFormData?.shippingAddress ?? null,
         customer_note: customerNote,
-        delivery_type: selected.deliveryType || "automatic",
+        delivery_type: effDeliveryType,
         payment_method: "balance",
         client_request_id: clientRequestId,
         payment_expires_at: expiresAtIso,
@@ -467,7 +540,7 @@ export async function executeAcgSharedTrade(
     if (String((insertErr as { code?: string })?.code ?? "") === "23505") {
       const { data: existing } = await service
         .from("orders")
-        .select("id,order_no,status,payment_status,total_amount")
+        .select("id,order_no,status,payment_status,delivery_type,shipping_address,total_amount")
         .eq("user_id", input.userId)
         .eq("client_request_id", clientRequestId)
         .maybeSingle();
@@ -493,13 +566,16 @@ export async function executeAcgSharedTrade(
     name: product.name,
     price: selected.unitPrice,
     currency: "CNY",
-    delivery_type: selected.deliveryType || "automatic",
+    delivery_type: effDeliveryType,
     sku_id: selected.skuId,
     sku_title: selected.raceName,
     source: "acg_shared_v3",
   };
   if (selected.supplierBinding) {
     productSnapshot.supplier_binding = selected.supplierBinding;
+  }
+  if (validFormData) {
+    productSnapshot.buyer_form = validFormData.normalizedForm;
   }
 
   const { data: insertedItem, error: itemErr } = await service
@@ -514,7 +590,7 @@ export async function executeAcgSharedTrade(
       unit_price: selected.unitPrice,
       quantity: num,
       line_total: totalAmount,
-      delivery_type: selected.deliveryType || "automatic",
+      delivery_type: effDeliveryType,
       product_snapshot: productSnapshot,
     })
     .select("id")
@@ -547,7 +623,14 @@ export async function executeAcgSharedTrade(
   let reservedInventoryIds: string[] = [];
   let supplierStockDecremented = false;
 
-  if (!selected.isSupplierAuto) {
+  if (isManualOrShipping) {
+    const decOk = await decrementSupplierStockCas(service, product.productId, selected.skuId, num);
+    if (!decOk) {
+      await cancelUnpaidOrder(service, orderId, "acg_shared insufficient manual/shipping stock");
+      return { ok: false, msg: "库存不足", code: 0 };
+    }
+    supplierStockDecremented = true;
+  } else if (!selected.isSupplierAuto) {
     const resv = await reserveLocalInventoryCas(service, {
       productId: product.productId,
       skuId: selected.skuId,
@@ -638,6 +721,33 @@ export async function executeAcgSharedTrade(
       ok: false,
       msg: `当前商品暂时缺货，实付 ¥${totalAmount.toFixed(2)} 已自动全额退回您的站内余额`,
       code: 0,
+    };
+  }
+
+  // Controlled shipping/manual orders MUST NOT enter automatic-delivery failure refund!
+  // They stay paid and enter the admin manual/logistics fulfillment queue.
+  if (isManualOrShipping) {
+    const afterProduct = await resolveAcgProductByCode(service, cleanCode);
+    const afterSel = afterProduct ? resolveSelectedSku(afterProduct, input.race) : null;
+    const remainingStock = afterSel && afterSel.ok ? afterSel.stock : Math.max(0, selected.stock - num);
+    const isShipping = selected.normalizedDeliveryType === "shipping";
+    return {
+      ok: true,
+      data: {
+        tradeNo: orderNo,
+        amount: totalAmount,
+        secret: isShipping
+          ? "订单已支付，已进入实体卡物流发货队列，发货后将通过查单与 Webhook 回传快递单号"
+          : "订单已支付，已进入人工处理队列，完成后将通过查单与 Webhook 回传交付结果",
+        url: null,
+        stock: remainingStock,
+        delivery_status: 0,
+        delivery_type: selected.normalizedDeliveryType,
+        logistics: null,
+        leave_message: isShipping
+          ? "实体手机卡人工安排快递发出，请通过查单接口或 Webhook 获取物流单号。"
+          : "人工处理完成后将通过查单接口与 Webhook 推送结果。",
+      },
     };
   }
 
@@ -753,7 +863,9 @@ async function formatSharedOrderPayload(
   const orderNo = String(order.order_no ?? "");
   const paymentStatus = String(order.payment_status ?? "").toLowerCase();
   const statusStr = String(order.status ?? "").toLowerCase();
-  const isPaid = paymentStatus === "paid" || paymentStatus === "partially_refunded";
+  const deliveryType = String(order.delivery_type ?? "automatic").toLowerCase();
+  const isRefunded = statusStr === "refunded" || paymentStatus === "refunded";
+  const isPaid = !isRefunded && (paymentStatus === "paid" || paymentStatus === "partially_refunded");
   const { deliveredCount, secretText } = isPaid
     ? await loadSanitizedSecretsForOrder(service, orderId)
     : { deliveredCount: 0, secretText: "" };
@@ -763,12 +875,17 @@ async function formatSharedOrderPayload(
     ? clientReq.split(":").slice(2).join(":")
     : clientReq;
 
-  const isDelivered = deliveredCount > 0 || statusStr === "delivered" || statusStr === "completed";
+  const isDelivered = !isRefunded && (deliveredCount > 0 || statusStr === "delivered" || statusStr === "completed");
+  const logistics = isDelivered ? sanitizeB2bLogistics(order.shipping_address) : null;
+  const effectiveSecret = secretText || formatLogisticsSecretText(logistics);
   const payload: Record<string, unknown> = {
-    secret: isDelivered ? secretText : null,
+    secret: isDelivered ? effectiveSecret || null : null,
     widget: null,
-    status: isPaid ? 1 : 0,
+    status: isRefunded ? 2 : isPaid ? 1 : 0,
     delivery_status: isDelivered ? 1 : 0,
+    delivery_type: deliveryType,
+    refunded: isRefunded,
+    logistics,
     request_no: requestNo,
     files: null,
   };
@@ -795,7 +912,7 @@ export async function querySharedOrderByTradeNo(
 
   let { data: order } = await service
     .from("orders")
-    .select("id,order_no,status,payment_status,client_request_id")
+    .select("id,order_no,status,payment_status,delivery_type,shipping_address,client_request_id")
     .eq("order_no", clean)
     .eq("user_id", userId)
     .maybeSingle();
@@ -803,7 +920,7 @@ export async function querySharedOrderByTradeNo(
   if (!order && clean.toUpperCase() !== clean) {
     const upperRes = await service
       .from("orders")
-      .select("id,order_no,status,payment_status,client_request_id")
+      .select("id,order_no,status,payment_status,delivery_type,shipping_address,client_request_id")
       .eq("order_no", clean.toUpperCase())
       .eq("user_id", userId)
       .maybeSingle();
@@ -828,7 +945,7 @@ export async function querySharedOrderByRequestNo(
   const clientRequestId = `acg_shared:${appId}:${clean}`.slice(0, 120);
   const { data: order } = await service
     .from("orders")
-    .select("id,order_no,status,payment_status,client_request_id")
+    .select("id,order_no,status,payment_status,delivery_type,shipping_address,client_request_id")
     .eq("client_request_id", clientRequestId)
     .eq("user_id", userId)
     .maybeSingle();

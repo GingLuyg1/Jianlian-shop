@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import {
   Check,
   ChevronDown,
@@ -98,11 +97,12 @@ export function TgCodeClient({ token }: { token: string }) {
   const inFlightRef = useRef(false);
   const cooldownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const publicBaseUrl = useMemo(() => {
+  const [publicBaseUrl, setPublicBaseUrl] = useState(`/tg-code/${token}`);
+
+  useEffect(() => {
     if (typeof window !== "undefined") {
-      return `${window.location.origin}/tg-code/${token}`;
+      setPublicBaseUrl(`${window.location.origin}/tg-code/${token}`);
     }
-    return `https://www.jianlian.shop/tg-code/${token}`;
   }, [token]);
 
   const startCooldown = useCallback((ms: number) => {
@@ -280,21 +280,21 @@ export function TgCodeClient({ token }: { token: string }) {
       />
 
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-8 sm:px-6 sm:py-12">
-        {/* Top brand bar */}
+        {/* Top header bar */}
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-2.5 group">
+          <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/20">
               <MessageSquareText className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-base font-bold tracking-tight text-slate-900 group-hover:text-amber-700 transition-colors">
-                Jianlian · Telegram 安全接码工作台
+              <div className="text-base font-bold tracking-tight text-slate-900">
+                Telegram 安全接码工作台
               </div>
               <div className="text-[11px] font-medium text-stone-500">
-                官方白标加密中转 · 无广告纯净取码
+                加密中转 · 无广告纯净取码
               </div>
             </div>
-          </Link>
+          </div>
 
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-white/85 px-3 py-1 text-[11px] font-semibold text-emerald-700 shadow-sm backdrop-blur">
             <ShieldCheck className="h-3.5 w-3.5" />
@@ -524,16 +524,8 @@ export function TgCodeClient({ token }: { token: string }) {
         </section>
 
         {/* Footer */}
-        <footer className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-stone-400">
-          <span>© 2026 Jianlian Shop · 白标安全接码网关</span>
-          <div className="flex items-center gap-3">
-            <Link href="/orders" className="hover:text-amber-700 transition-colors">
-              订单查询
-            </Link>
-            <Link href="/support" className="hover:text-amber-700 transition-colors">
-              联系客服
-            </Link>
-          </div>
+        <footer className="flex flex-wrap items-center justify-center px-1 text-[11px] text-stone-400">
+          <span>加密中转接码工作台 · 请妥善保管本页专属链接</span>
         </footer>
       </div>
     </main>

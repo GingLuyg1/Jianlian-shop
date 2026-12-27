@@ -592,6 +592,20 @@ export async function POST(request: Request, context: RouteContext) {
 
       invalidateDashboardSummaryCache();
 
+      if (typeof orderRow.user_id === "string" && orderRow.user_id) {
+        try {
+          const { dispatchAgentWebhookForOrder } = await import("@/lib/v1/agent-webhook-service");
+          void dispatchAgentWebhookForOrder(serviceClient, {
+            userId: orderRow.user_id,
+            orderId,
+            orderNo: String(orderRow.order_no ?? ""),
+            eventType: "order.delivered",
+          }).catch(() => undefined);
+        } catch {
+          // Non-blocking merchant webhook notification
+        }
+      }
+
       return NextResponse.json({
         ok: true,
         order: refreshedOrder ?? {
@@ -903,6 +917,27 @@ export async function POST(request: Request, context: RouteContext) {
       },
     });
     invalidateDashboardSummaryCache();
+
+    try {
+      const targetOrderId = (await context.params).orderId;
+      const { data: orderMeta } = await serviceClient
+        .from("orders")
+        .select("user_id,order_no")
+        .eq("id", targetOrderId)
+        .maybeSingle();
+      if (orderMeta && typeof orderMeta.user_id === "string" && orderMeta.user_id) {
+        const { dispatchAgentWebhookForOrder } = await import("@/lib/v1/agent-webhook-service");
+        void dispatchAgentWebhookForOrder(serviceClient, {
+          userId: orderMeta.user_id,
+          orderId: targetOrderId,
+          orderNo: String(orderMeta.order_no ?? ""),
+          eventType: "order.delivered",
+        }).catch(() => undefined);
+      }
+    } catch {
+      // Non-blocking merchant webhook notification
+    }
+
     return NextResponse.json({ delivery: data, emailSent, emailError });
   } catch (error) {
     console.error("[Admin Orders] delivery update failed", error);

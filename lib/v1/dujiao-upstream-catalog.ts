@@ -80,7 +80,7 @@ export async function loadDujiaoUpstreamCatalog(
   products: DujiaoUpstreamProductDto[];
   skuTargetsByNumericId: Map<number, ResolvedDujiaoSkuTarget>;
 }> {
-  const tree = await loadAcgCatalogTree(service);
+  const tree = await loadAcgCatalogTree(service, { includeManualAndShipping: false });
   const products: DujiaoUpstreamProductDto[] = [];
   const skuTargetsByNumericId = new Map<number, ResolvedDujiaoSkuTarget>();
 

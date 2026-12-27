@@ -86,11 +86,13 @@ test("Batch 7: auth module enforces constant-time secret/sign check, IP whitelis
   assert.equal(sig, expected);
 });
 
-test("Batch 7: catalog strictly filters to automatic white-label products with max 50 qty and INI category mapping", () => {
+test("Batch 7: catalog supports automatic + controlled manual/shipping forms with INI category mapping", () => {
   const catalog = read("lib/shared-protocol/acg-faka-catalog.ts");
   assert.match(catalog, /ACG_MAX_ORDER_QUANTITY = 50/);
+  assert.match(catalog, /MANUAL_FORM_MAX_ORDER_QUANTITY/);
   assert.match(catalog, /isB2bHiddenCatalogProduct/);
-  assert.match(catalog, /normalizeB2bDeliveryType\(effDelivery\) !== "automatic"/);
+  assert.match(catalog, /resolveManualOrderFormSpec/);
+  assert.match(catalog, /includeManualAndShipping/);
   assert.match(catalog, /requiresBuyerCustomInput/);
   assert.match(catalog, /supplier === "fivemail" \|\| supplier === "fivesim"/);
   assert.match(catalog, /sanitizeB2bText/);
@@ -106,7 +108,8 @@ test("Batch 7: trade engine enforces idempotency, CAS stock reservation, canonic
   assert.match(trade, /payOrderWithBalance/);
   assert.match(trade, /autoRefundOrderToBalance/);
   assert.match(trade, /hasUncertain/);
-  assert.match(trade, /sanitizeB2bDeliveryContent\(sanitizeCustomerDeliveryText/);
+  assert.match(trade, /sanitizeB2bDeliveryContent/);
+  assert.match(trade, /sanitizeCustomerDeliveryText/);
   assert.match(trade, /reserveLocalInventoryCas/);
   assert.match(trade, /decrementSupplierStockCas/);
   assert.match(trade, /\.eq\("user_id", userId\)/);

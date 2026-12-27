@@ -269,6 +269,7 @@ export async function executeDistributionOrder(
     quantity: number;
     contact: string;
     requestNo: string;
+    formInput?: Record<string, unknown> | null;
     overrideCallbackUrl?: string | null;
   }
 ) {
@@ -282,6 +283,8 @@ export async function executeDistributionOrder(
     num: input.quantity,
     contact: input.contact,
     requestNo: input.requestNo,
+    formInput: input.formInput ?? null,
+    allowManualAndShipping: input.channel !== "dujiao_upstream",
     channelPrefix: input.channel,
     onDelivered: ({ orderId, orderNo }) => {
       void dispatchAgentWebhookForOrder(service, {

@@ -16,6 +16,7 @@ import {
 import {
   normalizeB2bDeliveryType,
   sanitizeB2bDeliveryContent,
+  sanitizeB2bLogistics,
   sanitizeB2bText,
 } from "@/lib/v1/b2b-catalog-sanitizer.mjs";
 import { assertPublicWebhookHost } from "@/lib/v1/webhook-ssrf-guard.mjs";
@@ -78,7 +79,7 @@ async function buildLiveOrderWebhookPayload(
   const { data: order, error } = await service
     .from("orders")
     .select(
-      "id,order_no,status,payment_status,fulfillment_status,total_amount,refunded_amount,currency,paid_at,created_at,updated_at,client_request_id,order_items(id,product_id,sku_id,product_name,sku_title,quantity,unit_price,line_total,delivery_type,delivery_status),order_deliveries(id,order_item_id,delivery_status,delivery_note,delivered_at)"
+      "id,order_no,status,payment_status,fulfillment_status,total_amount,refunded_amount,currency,paid_at,created_at,updated_at,client_request_id,shipping_address,order_items(id,product_id,sku_id,product_name,sku_title,quantity,unit_price,line_total,delivery_type,delivery_status),order_deliveries(id,order_item_id,delivery_status,delivery_note,delivered_at)"
     )
     .eq("id", orderId)
     .maybeSingle();
@@ -166,6 +167,11 @@ async function buildLiveOrderWebhookPayload(
         ? sanitizeB2bText(extraMeta.reason)
         : "订单已退款"
       : null;
+  const logistics =
+    eventType === "order.delivered" && isEffectivePaid
+      ? sanitizeB2bLogistics(row.shipping_address)
+      : null;
+
   const payload = {
     event: eventType,
     timestamp: Date.now(),
@@ -182,7 +188,7 @@ async function buildLiveOrderWebhookPayload(
       updated_at: row.updated_at ? String(row.updated_at) : null,
       reason: refundReason,
       items,
-      ...(eventType === "order.delivered" ? { cards, deliveries } : {}),
+      ...(eventType === "order.delivered" ? { cards, deliveries, logistics } : {}),
     },
   };
 
@@ -197,6 +203,7 @@ async function buildLiveOrderWebhookPayload(
     refunded_amount: refundAmount,
     card_count: cards.length,
     item_count: items.length,
+    has_logistics: Boolean(logistics),
     ...(refundReason ? { refund_reason: refundReason.slice(0, 200) } : {}),
   };
 

@@ -33,6 +33,8 @@ export async function POST(request: NextRequest) {
       num: rawNum,
       contact,
       requestNo,
+      formInput: auth.params as Record<string, unknown>,
+      allowManualAndShipping: true,
     });
 
     if (!result.ok) {

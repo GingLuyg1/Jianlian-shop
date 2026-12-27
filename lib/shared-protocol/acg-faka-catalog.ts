@@ -9,6 +9,11 @@ import {
   sanitizeB2bImageUrl,
   sanitizeB2bText,
 } from "@/lib/v1/b2b-catalog-sanitizer.mjs";
+import {
+  MANUAL_FORM_MAX_ORDER_QUANTITY,
+  resolveManualOrderFormSpec,
+  type ManualOrderFormSpec,
+} from "@/lib/v1/manual-order-form.mjs";
 
 export const ACG_MAX_ORDER_QUANTITY = 50;
 export const ACG_SHOP_NAME = "Jianlian";
@@ -22,6 +27,8 @@ export type AcgResolvedSkuOption = {
   stock: number;
   localStock: number;
   deliveryType: string;
+  normalizedDeliveryType: "automatic" | "shipping" | "manual";
+  manualFormSpec: ManualOrderFormSpec | null;
   isSupplierAuto: boolean;
   supplierBinding: Record<string, unknown> | null;
 };
@@ -35,6 +42,8 @@ export type AcgResolvedProduct = {
   description: string;
   cover: string;
   deliveryType: string;
+  normalizedDeliveryType: "automatic" | "shipping" | "manual";
+  manualFormSpec: ManualOrderFormSpec | null;
   hasSkus: boolean;
   isMultiSku: boolean;
   unitPrice: number;
@@ -260,6 +269,7 @@ function buildCommodityPayload(
       ? {}
       : "";
 
+  const isManualOrShipping = product.normalizedDeliveryType !== "automatic";
   return {
     id: product.stableId,
     category_id: product.categoryId,
@@ -272,7 +282,8 @@ function buildCommodityPayload(
     status: 1,
     code: product.productId,
     sort: 0,
-    delivery_way: 0,
+    delivery_way: isManualOrShipping ? 1 : 0,
+    delivery_type: product.normalizedDeliveryType,
     contact_type: 0,
     password_status: 0,
     coupon: 0,
@@ -284,13 +295,20 @@ function buildCommodityPayload(
     inventory_hidden: 0,
     only_user: 0,
     purchase_count: 0,
-    widget: "[]",
+    widget:
+      isManualOrShipping && product.manualFormSpec
+        ? JSON.stringify(product.manualFormSpec.acgWidgets)
+        : "[]",
     minimum: 1,
-    maximum: ACG_MAX_ORDER_QUANTITY,
+    maximum: isManualOrShipping ? MANUAL_FORM_MAX_ORDER_QUANTITY : ACG_MAX_ORDER_QUANTITY,
     config,
     stock: product.stock,
     tags: "",
-    leave_message: "",
+    leave_message: isManualOrShipping
+      ? product.normalizedDeliveryType === "shipping"
+        ? "实体手机卡人工安排快递发出，请通过查单接口或 Webhook 获取物流单号。"
+        : "人工处理完成后将通过查单接口与 Webhook 推送结果。"
+      : "",
   };
 }
 
@@ -298,8 +316,10 @@ function resolveProductEntry(
   row: Record<string, unknown>,
   categoriesById: Map<string, { name: string }>,
   skusByProductId: Map<string, Array<Record<string, unknown>>>,
-  localCounts: { byProductNoSku: Map<string, number>; bySkuId: Map<string, number> }
+  localCounts: { byProductNoSku: Map<string, number>; bySkuId: Map<string, number> },
+  options?: { includeManualAndShipping?: boolean }
 ): AcgResolvedProduct | null {
+  const includeManualAndShipping = options?.includeManualAndShipping !== false;
   const productId = String(row.id ?? "").trim();
   if (!productId) return null;
   if (String(row.status ?? "") !== "active") return null;
@@ -310,8 +330,6 @@ function resolveProductEntry(
   if (!category) return null;
 
   const prodMeta = asRecord(row.metadata);
-  if (requiresBuyerCustomInput(prodMeta)) return null;
-
   const hasSkus = Boolean(row.has_skus);
   const rawSkus = hasSkus ? (skusByProductId.get(productId) ?? []) : [];
 
@@ -322,6 +340,8 @@ function resolveProductEntry(
     stock: number;
     localStock: number;
     deliveryType: string;
+    normalizedDeliveryType: "automatic" | "shipping" | "manual";
+    manualFormSpec: ManualOrderFormSpec | null;
     isSupplierAuto: boolean;
     supplierBinding: Record<string, unknown> | null;
   }> = [];
@@ -332,30 +352,48 @@ function resolveProductEntry(
       const skuId = String(sku.id ?? "").trim();
       if (!skuId) continue;
       const skuMeta = asRecord(sku.metadata);
-      if (requiresBuyerCustomInput({ ...prodMeta, ...skuMeta })) continue;
-
       const effDelivery = String(sku.delivery_type ?? row.delivery_type ?? "").trim();
-      if (normalizeB2bDeliveryType(effDelivery) !== "automatic") continue;
+      const normDelivery = normalizeB2bDeliveryType(effDelivery);
 
       const unitPrice = roundMoney(sku.price);
       if (unitPrice <= 0) continue;
 
-      const binding = resolveSupplierAutoBinding(productId, prodMeta, skuId, skuMeta);
-      const localStock = localCounts.bySkuId.get(skuId) ?? 0;
-      const rawSkuStock = toSafeInt(sku.stock);
-      const isSupplierAuto = binding !== null;
-      const effectiveStock = isSupplierAuto ? Math.max(localStock, rawSkuStock) : localStock;
+      if (normDelivery === "automatic") {
+        if (requiresBuyerCustomInput({ ...prodMeta, ...skuMeta })) continue;
+        const binding = resolveSupplierAutoBinding(productId, prodMeta, skuId, skuMeta);
+        const localStock = localCounts.bySkuId.get(skuId) ?? 0;
+        const rawSkuStock = toSafeInt(sku.stock);
+        const isSupplierAuto = binding !== null;
+        const effectiveStock = isSupplierAuto ? Math.max(localStock, rawSkuStock) : localStock;
 
-      eligibleSkusRaw.push({
-        skuId,
-        rawTitle: String(sku.sku_title ?? sku.sku_code ?? "标准规格"),
-        unitPrice,
-        stock: effectiveStock,
-        localStock,
-        deliveryType: effDelivery || "automatic",
-        isSupplierAuto,
-        supplierBinding: binding,
-      });
+        eligibleSkusRaw.push({
+          skuId,
+          rawTitle: String(sku.sku_title ?? sku.sku_code ?? "标准规格"),
+          unitPrice,
+          stock: effectiveStock,
+          localStock,
+          deliveryType: effDelivery || "automatic",
+          normalizedDeliveryType: "automatic",
+          manualFormSpec: null,
+          isSupplierAuto,
+          supplierBinding: binding,
+        });
+      } else if (includeManualAndShipping) {
+        const formSpec = resolveManualOrderFormSpec(row, sku);
+        if (!formSpec) continue;
+        eligibleSkusRaw.push({
+          skuId,
+          rawTitle: String(sku.sku_title ?? sku.sku_code ?? "标准规格"),
+          unitPrice,
+          stock: toSafeInt(sku.stock),
+          localStock: 0,
+          deliveryType: normDelivery,
+          normalizedDeliveryType: normDelivery,
+          manualFormSpec: formSpec,
+          isSupplierAuto: false,
+          supplierBinding: null,
+        });
+      }
     }
 
     if (eligibleSkusRaw.length === 0) return null;
@@ -371,6 +409,8 @@ function resolveProductEntry(
       stock: s.stock,
       localStock: s.localStock,
       deliveryType: s.deliveryType,
+      normalizedDeliveryType: s.normalizedDeliveryType,
+      manualFormSpec: s.manualFormSpec,
       isSupplierAuto: s.isSupplierAuto,
       supplierBinding: s.supplierBinding,
     }));
@@ -378,6 +418,10 @@ function resolveProductEntry(
     const minPrice = Math.min(...skuOptions.map((s) => s.unitPrice));
     const totalStock = skuOptions.reduce((sum, s) => sum + s.stock, 0);
     const totalLocalStock = skuOptions.reduce((sum, s) => sum + s.localStock, 0);
+    const firstNonAuto = skuOptions.find((s) => s.normalizedDeliveryType !== "automatic");
+    const productNormDelivery: "automatic" | "shipping" | "manual" = firstNonAuto
+      ? firstNonAuto.normalizedDeliveryType
+      : "automatic";
 
     return {
       productId,
@@ -391,7 +435,9 @@ function resolveProductEntry(
         slug: String(row.slug ?? ""),
         categoryPath: category.name,
       }) ?? "",
-      deliveryType: "automatic",
+      deliveryType: productNormDelivery,
+      normalizedDeliveryType: productNormDelivery,
+      manualFormSpec: firstNonAuto?.manualFormSpec ?? null,
       hasSkus: true,
       isMultiSku: true,
       unitPrice: roundMoney(minPrice),
@@ -405,16 +451,47 @@ function resolveProductEntry(
 
   // Single-SKU product
   const effDelivery = String(row.delivery_type ?? "").trim();
-  if (normalizeB2bDeliveryType(effDelivery) !== "automatic") return null;
-
+  const normDelivery = normalizeB2bDeliveryType(effDelivery);
   const unitPrice = roundMoney(row.price);
   if (unitPrice <= 0) return null;
 
-  const binding = resolveSupplierAutoBinding(productId, prodMeta, null, {});
-  const localStock = localCounts.byProductNoSku.get(productId) ?? 0;
-  const rawProdStock = toSafeInt(row.stock);
-  const isSupplierAuto = binding !== null;
-  const effectiveStock = isSupplierAuto ? Math.max(localStock, rawProdStock) : localStock;
+  if (normDelivery === "automatic") {
+    if (requiresBuyerCustomInput(prodMeta)) return null;
+    const binding = resolveSupplierAutoBinding(productId, prodMeta, null, {});
+    const localStock = localCounts.byProductNoSku.get(productId) ?? 0;
+    const rawProdStock = toSafeInt(row.stock);
+    const isSupplierAuto = binding !== null;
+    const effectiveStock = isSupplierAuto ? Math.max(localStock, rawProdStock) : localStock;
+
+    return {
+      productId,
+      stableId: uuidToStablePositiveInt(productId),
+      categoryId: uuidToStablePositiveInt(categoryIdRaw),
+      categoryName: sanitizeB2bText(category.name) ?? "数字商品",
+      name: sanitizeB2bText(String(row.name ?? "")) ?? "标准商品",
+      description: sanitizeB2bText(String(row.description ?? "")) ?? "",
+      cover: sanitizeB2bImageUrl(row.image_url, undefined, {
+        name: String(row.name ?? ""),
+        slug: String(row.slug ?? ""),
+        categoryPath: category.name,
+      }) ?? "",
+      deliveryType: effDelivery || "automatic",
+      normalizedDeliveryType: "automatic",
+      manualFormSpec: null,
+      hasSkus: false,
+      isMultiSku: false,
+      unitPrice,
+      stock: effectiveStock,
+      localStock,
+      isSupplierAuto,
+      supplierBinding: binding,
+      skuOptions: [],
+    };
+  }
+
+  if (!includeManualAndShipping) return null;
+  const formSpec = resolveManualOrderFormSpec(row, null);
+  if (!formSpec) return null;
 
   return {
     productId,
@@ -424,23 +501,28 @@ function resolveProductEntry(
     name: sanitizeB2bText(String(row.name ?? "")) ?? "标准商品",
     description: sanitizeB2bText(String(row.description ?? "")) ?? "",
     cover: sanitizeB2bImageUrl(row.image_url, undefined, {
-        name: String(row.name ?? ""),
-        slug: String(row.slug ?? ""),
-        categoryPath: category.name,
-      }) ?? "",
-    deliveryType: effDelivery || "automatic",
+      name: String(row.name ?? ""),
+      slug: String(row.slug ?? ""),
+      categoryPath: category.name,
+    }) ?? "",
+    deliveryType: normDelivery,
+    normalizedDeliveryType: normDelivery,
+    manualFormSpec: formSpec,
     hasSkus: false,
     isMultiSku: false,
     unitPrice,
-    stock: effectiveStock,
-    localStock,
-    isSupplierAuto,
-    supplierBinding: binding,
+    stock: toSafeInt(row.stock),
+    localStock: 0,
+    isSupplierAuto: false,
+    supplierBinding: null,
     skuOptions: [],
   };
 }
 
-export async function loadAcgCatalogTree(service: SupabaseClient): Promise<Array<Record<string, unknown>>> {
+export async function loadAcgCatalogTree(
+  service: SupabaseClient,
+  options?: { includeManualAndShipping?: boolean }
+): Promise<Array<Record<string, unknown>>> {
   const [catsRes, prodsRes] = await Promise.all([
     service.from("categories").select("id,name,is_active,sort_order").eq("is_active", true).order("sort_order", { ascending: true }),
     service
@@ -494,7 +576,7 @@ export async function loadAcgCatalogTree(service: SupabaseClient): Promise<Array
 
   const grouped = new Map<string, Array<Record<string, unknown>>>();
   for (const row of products) {
-    const resolved = resolveProductEntry(row, categoriesById, skusByProductId, localCounts);
+    const resolved = resolveProductEntry(row, categoriesById, skusByProductId, localCounts, options);
     if (!resolved) continue;
     const catId = String(row.category_id ?? "").trim();
     const list = grouped.get(catId) ?? [];
@@ -521,7 +603,8 @@ export async function loadAcgCatalogTree(service: SupabaseClient): Promise<Array
 
 export async function resolveAcgProductByCode(
   service: SupabaseClient,
-  code: string
+  code: string,
+  options?: { includeManualAndShipping?: boolean }
 ): Promise<AcgResolvedProduct | null> {
   const cleanCode = String(code ?? "").trim();
   if (!cleanCode) return null;
@@ -561,7 +644,7 @@ export async function resolveAcgProductByCode(
     [productId, (skusRes.data ?? []) as Array<Record<string, unknown>>],
   ]);
 
-  return resolveProductEntry(prodRow, categoriesById, skusByProductId, localCounts);
+  return resolveProductEntry(prodRow, categoriesById, skusByProductId, localCounts, options);
 }
 
 export function buildAcgItemDetail(product: AcgResolvedProduct): Record<string, unknown> {
@@ -580,7 +663,8 @@ export function buildAcgInventoryPayload(product: AcgResolvedProduct, race?: str
   const count = selected && selected.ok ? selected.stock : product.stock;
   return {
     count,
-    delivery_way: 0,
+    delivery_way: product.normalizedDeliveryType === "automatic" ? 0 : 1,
+    delivery_type: product.normalizedDeliveryType,
     draft_status: 0,
     price: product.unitPrice.toFixed(2),
     user_price: product.unitPrice.toFixed(2),
@@ -601,6 +685,8 @@ export function resolveSelectedSku(
   stock: number;
   localStock: number;
   deliveryType: string;
+  normalizedDeliveryType: "automatic" | "shipping" | "manual";
+  manualFormSpec: ManualOrderFormSpec | null;
   isSupplierAuto: boolean;
   supplierBinding: Record<string, unknown> | null;
 } | {
@@ -616,6 +702,8 @@ export function resolveSelectedSku(
       stock: product.stock,
       localStock: product.localStock,
       deliveryType: product.deliveryType,
+      normalizedDeliveryType: product.normalizedDeliveryType,
+      manualFormSpec: product.manualFormSpec,
       isSupplierAuto: product.isSupplierAuto,
       supplierBinding: product.supplierBinding,
     };
@@ -651,6 +739,8 @@ export function resolveSelectedSku(
     stock: exact.stock,
     localStock: exact.localStock,
     deliveryType: exact.deliveryType,
+    normalizedDeliveryType: exact.normalizedDeliveryType,
+    manualFormSpec: exact.manualFormSpec,
     isSupplierAuto: exact.isSupplierAuto,
     supplierBinding: exact.supplierBinding,
   };

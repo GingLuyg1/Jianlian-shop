@@ -152,15 +152,20 @@ test("Batch 12B.4: API route, middleware rewrite, write/read wiring, and admin i
   // Admin order inspection stays un-proxied for troubleshooting
   assert.doesNotMatch(read("lib/admin/order-relations.ts"), /applyTgCodeProxiesToDeliveries/);
 
-  // UI page is polished warm-glass, noindex, and zero upstream brand leaks
+  // UI page is polished warm-glass, noindex, completely brand-free, and zero upstream brand leaks
   const pageSrc = read("app/tg-code/[token]/page.tsx");
   assert.match(pageSrc, /index:\s*false/);
+  assert.match(pageSrc, /absolute:\s*"Telegram 安全接码工作台"/);
+  assert.doesNotMatch(pageSrc, /Jianlian|\/orders|\/support/i);
   const clientSrc = read("components/tg-code/TgCodeClient.tsx");
-  assert.match(clientSrc, /Jianlian · Telegram 安全接码工作台/);
+  assert.match(clientSrc, /Telegram 安全接码工作台/);
   assert.match(clientSrc, /立即刷新取码/);
   assert.match(clientSrc, /自动每 5 秒轮询/);
   assert.match(clientSrc, /3 步快速登录指引/);
   assert.match(clientSrc, /fetch\(`\/tg-code\/\$\{encodeURIComponent\(token\)\}\?format=json`/);
   assert.doesNotMatch(clientSrc, /fetch\(`\/api\/tg-code\//);
+  assert.doesNotMatch(clientSrc, /Jianlian|\/orders|\/support/i);
   assert.doesNotMatch(clientSrc, /tg10086|tgsms\.vip|linlinflow|didipifa|5sim|5mail/i);
+  const liveChatSrc = read("components/support/GlobalStorefrontLiveChat.tsx");
+  assert.match(liveChatSrc, /"\/tg-code"/);
 });

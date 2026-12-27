@@ -151,5 +151,5 @@ test("Batch 12A.3: all 17 B2B read-only sync routes use 600/min while write/orde
   }
 
   const acgCatalogSrc = read("lib/shared-protocol/acg-faka-catalog.ts");
-  assert.equal((acgCatalogSrc.match(/categoryPath:\s*category\.name/g) || []).length, 2);
+  assert.equal((acgCatalogSrc.match(/categoryPath:\s*category\.name/g) || []).length, 3);
 });

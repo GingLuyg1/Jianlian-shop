@@ -21,14 +21,7 @@ export async function POST(request: NextRequest) {
     const auth = await authenticateAgentV1Request(request, { requireMerchantCredentials: true });
     if (!auth.ok) return auth.response;
 
-    const parsed = await readBoundedJsonBody<{
-      product_id?: string;
-      sku_id?: string;
-      race?: string;
-      quantity?: number;
-      request_no?: string;
-      contact?: string;
-    }>(request, 32 * 1024);
+    const parsed = await readBoundedJsonBody<Record<string, unknown>>(request, 32 * 1024);
     if (!parsed.ok) return parsed.response;
 
     const body = parsed.data ?? {};
@@ -73,6 +66,7 @@ export async function POST(request: NextRequest) {
       quantity,
       contact,
       requestNo,
+      formInput: body,
     });
 
     if (!result.ok) {
@@ -97,9 +91,11 @@ export async function POST(request: NextRequest) {
           status: Number(tradeData.delivery_status) === 1 ? "delivered" : "processing",
           payment_status: "paid",
           delivery_status: Number(tradeData.delivery_status ?? 0),
+          delivery_type: String(tradeData.delivery_type ?? "automatic"),
           total_amount: Number(tradeData.amount ?? 0),
           currency: "CNY",
           cards,
+          logistics: tradeData.logistics ?? null,
           remaining_stock: Number(tradeData.stock ?? 0),
         },
       },

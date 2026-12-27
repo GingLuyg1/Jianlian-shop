@@ -1406,7 +1406,7 @@ export default function AccountApiPage() {
                   </div>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  <strong>前置与边界说明：</strong>请先在「安全设置」中添加您的异次元服务器公网 IP 白名单，并确保本站余额充足。仅开放<strong>自动发货类商品</strong>（不含人工代充、手机/邮箱接码与充值商品），单笔上限 <strong>50 件</strong>；扣款秒发卡密、重复请求号幂等防重、确定性发货失败自动全额退回余额。
+                  <strong>前置与边界说明：</strong>请先在「安全设置」中添加您的异次元服务器公网 IP 白名单，并确保本站余额充足。开放<strong>自动发货类商品</strong>（单笔上限 <strong>50 件</strong>，扣款秒发、失败自动全额退回余额），并同步开放<strong>实体手机卡（收货地址表单）、话费代充（目标手机号表单）与人工 eSIM（接收邮箱表单）</strong>（单笔限购 <strong>10 件</strong>，通过 <code>widget</code> 表单校验后进入人工发货队列，后台发货/退款自动通过查单与 Webhook 回传单号与结果）。
                 </p>
               </section>
 

@@ -11,6 +11,7 @@ import {
   resolveAcgProductByCode,
   resolveSelectedSku,
 } from "@/lib/shared-protocol/acg-faka-catalog";
+import { MANUAL_FORM_MAX_ORDER_QUANTITY } from "@/lib/v1/manual-order-form.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,9 @@ export async function POST(request: NextRequest) {
     const selected = resolveSelectedSku(product, race);
     if (!selected.ok) {
       return acgJsonError(selected.msg);
+    }
+    if (selected.normalizedDeliveryType !== "automatic" && num > MANUAL_FORM_MAX_ORDER_QUANTITY) {
+      return acgJsonError(`实体卡/人工代充商品单笔限购 ${MANUAL_FORM_MAX_ORDER_QUANTITY} 件`);
     }
 
     const price = Number((selected.unitPrice * num).toFixed(2));

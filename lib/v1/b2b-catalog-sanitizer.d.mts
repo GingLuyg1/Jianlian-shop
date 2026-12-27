@@ -1,3 +1,5 @@
+import type { SerializedB2bOrderForm } from "./manual-order-form.mjs";
+
 export type B2bDeliveryType = "automatic" | "manual" | "shipping";
 
 export type B2bSkuRecord = {
@@ -23,6 +25,7 @@ export type B2bProductRecord = {
   has_skus: boolean;
   image_url: string | null;
   description: string | null;
+  order_form: SerializedB2bOrderForm | null;
   skus?: B2bSkuRecord[];
 };
 
