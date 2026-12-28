@@ -9,6 +9,7 @@ import {
   XingxuanError,
 } from "./client";
 import { zeroSupplierSummary } from "../core/supplier-router-core.mjs";
+import { resolveEffectivePaidUnitCny } from "../core/effective-paid-unit.mjs";
 import {
   isSupplierInsufficientBalanceError,
   notifySupplierInsufficientBalance,
@@ -166,7 +167,7 @@ export async function fulfillXingxuanOrderWithSupabase(
 
   const { data: order, error: orderError } = await service
     .from("orders")
-    .select("id,payment_status,status,refund_status,customer_email,customer_note")
+    .select("id,payment_status,status,refund_status,customer_email,customer_note,total_amount,subtotal,discount_amount,addon_amount")
     .eq("id", orderId)
     .maybeSingle();
   if (orderError || !order) throw new Error("SUPPLIER_ORDER_READ_FAILED");
@@ -310,15 +311,20 @@ export async function fulfillXingxuanOrderWithSupabase(
         rawResponse = await client.getOrder(claim.orderCode);
       } else {
         // Cost-drift circuit breaker (Fail-Closed): ALWAYS verify live upstream SKU unit price
-        // (never fall back to parent detail.price) against frozen supplier_max_unit_cost and order sale price.
+        // (never fall back to parent detail.price) against frozen supplier_max_unit_cost and order NET PAID unit price.
         const maxUnitCost = parsePositiveMoney(binding.supplier_max_unit_cost ?? binding.max_unit_cost);
-        const orderUnitSaleCny =
-          parsePositiveMoney((item as { unit_price?: unknown }).unit_price) ??
-          (quantity > 0 ? parsePositiveMoney(Number((item as { line_total?: unknown }).line_total) / quantity) : null);
+        const paidBreakdown = resolveEffectivePaidUnitCny({
+          order,
+          items,
+          targetItem: item,
+        });
+        const effectivePaidUnitCny = paidBreakdown.effectiveUnitPaidCny;
         const effectiveMaxCost =
-          maxUnitCost !== null && orderUnitSaleCny !== null
-            ? Math.min(maxUnitCost, orderUnitSaleCny)
-            : (maxUnitCost ?? orderUnitSaleCny);
+          effectivePaidUnitCny <= 0
+            ? null
+            : maxUnitCost !== null
+              ? Math.min(maxUnitCost, effectivePaidUnitCny)
+              : effectivePaidUnitCny;
         if (effectiveMaxCost === null) {
           await recordOutcome({
             state: "FAILED",

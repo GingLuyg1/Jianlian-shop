@@ -6,12 +6,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   allocateFivemailEmail,
   FivemailError,
+  getCachedFivemailShopStockMap,
   isFivemailAutoPurchaseEnabled,
 } from "./client";
 import {
+  evaluateFivemailProfitGuard,
   extractFivemailSeparatorFromNote,
+  FIVEMAIL_DEFAULT_USDT_CNY_RATE,
   formatFivemailDeliveryLine,
 } from "./pricing.mjs";
+import { resolveEffectivePaidUnitCny } from "../core/effective-paid-unit.mjs";
 import { zeroSupplierSummary } from "../core/supplier-router-core.mjs";
 import {
   isSupplierInsufficientBalanceError,
@@ -276,6 +280,47 @@ export async function fulfillFivemailOrderWithSupabase(
         if (!existingMap.has(globalSeq)) missingSeqs.push(globalSeq);
       }
 
+      // 1.5 采购前实时成本防倒挂熔断（仅在需要向 5mail 新申领邮箱时检查）
+      if (missingSeqs.length > 0) {
+        const paidBreakdown = resolveEffectivePaidUnitCny({
+          order,
+          items,
+          targetItem: item,
+        });
+        const effectiveUnitPaidCny = paidBreakdown.effectiveUnitPaidCny;
+        const [svcGuardRes, liveStockMap] = await Promise.all([
+          service
+            .from("fivemail_services")
+            .select("upstream_price_usd,exchange_rate")
+            .eq("code", serviceCode)
+            .maybeSingle(),
+          getCachedFivemailShopStockMap({ force: false, timeoutMs: 3000 }),
+        ]);
+        const liveEntry = liveStockMap?.get(serviceCode);
+        const rawLiveUsd = Number(liveEntry?.price ?? 0);
+        const rawDbUsd = Number(svcGuardRes?.data?.upstream_price_usd ?? 0);
+        const upstreamUnitUsd = rawLiveUsd > 0 ? rawLiveUsd : rawDbUsd;
+        const rawRate = Number(svcGuardRes?.data?.exchange_rate ?? 0);
+        const usdtCnyRate =
+          Number.isFinite(rawRate) && rawRate >= 5 && rawRate <= 12
+            ? rawRate
+            : FIVEMAIL_DEFAULT_USDT_CNY_RATE;
+        if (effectiveUnitPaidCny <= 0 || upstreamUnitUsd > 0) {
+          const guard = evaluateFivemailProfitGuard({
+            upstreamUnitUsd,
+            usdtCnyRate,
+            effectiveUnitPaidCny,
+          });
+          if (!guard.allowed) {
+            throw new FivemailError(
+              "FIVEMAIL_COST_EXCEEDS_PAID_PRICE",
+              "上游实时成本超出实付单价，已中止采购并自动退回实付金额",
+              { status: 409 }
+            );
+          }
+        }
+      }
+
       // 2. 受控并发向 5mail 申请原生 Gmail
       let lastError: unknown = null;
       let attemptedUpsert = false;
@@ -484,6 +529,30 @@ export async function fulfillFivemailOrderWithSupabase(
       if (outcomeState === "UNCERTAIN") summary.uncertain += 1;
       else summary.failed += 1;
       summary.lastErrorCode = code;
+
+      // 上游实时成本超出实付单价熔断（不清空库存，0 出号时按实付商品净额自动退回站内余额）
+      if (code === "FIVEMAIL_COST_EXCEEDS_PAID_PRICE" && allocatedCountForItem === 0 && !claim.orderCode) {
+        const lineTotalCny = Number((item as { line_total?: unknown }).line_total ?? 0);
+        const unitPriceCny = Number((item as { unit_price?: unknown }).unit_price ?? 0);
+        const rawLineAmt = lineTotalCny > 0 ? lineTotalCny : roundCny(unitPriceCny * quantity);
+        let refundAmt = roundCny(rawLineAmt * effectiveDiscountRatio);
+        if (orderProductPaidCap > 0) {
+          refundAmt = Math.min(refundAmt, orderProductPaidCap);
+          if (orderDeliveredMailboxesCount > 0) {
+            const strictPartialCeiling = roundCny(Math.max(0, orderProductPaidCap - 0.01));
+            refundAmt = Math.min(refundAmt, strictPartialCeiling);
+          }
+        }
+        if (refundAmt > 0) {
+          await autoRefundOrderToBalance(service, {
+            orderId,
+            amount: refundAmt,
+            requestId: `AUTO-COST-GUARD-RF:${orderId}:${orderItemId}`,
+            reason: `上游 ${serviceDisplayName} 实时成本波动超出实付单价（${code}），自动退回实付商品净额至客户站内余额`,
+            userVisibleNote: `上游通道（${serviceDisplayName}）实时价格波动超出实付金额，已中止采购并将实付金额 ¥${refundAmt.toFixed(2)} 自动退回您的站内余额，请刷新最新报价后重试`,
+          });
+        }
+      }
 
       // 上游明确返回缺货 (101) 或通道停用 (204) 时：
       // 1. 立刻将本地实时库存归零，防止后续买家拍到缺货项目；

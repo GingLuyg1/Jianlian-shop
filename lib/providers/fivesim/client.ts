@@ -45,6 +45,9 @@ function assertSafePathSegment(value: string, fieldName: string): string {
 
 function mapTextError(rawText: string, httpStatus: number): FivesimError {
   const lower = rawText.trim().toLowerCase();
+  if (lower.includes("max price") || lower.includes("maxprice") || lower.includes("price too high")) {
+    return new FivesimError("FIVESIM_COST_EXCEEDS_PAID_PRICE", "当前通道实时价格超出订单实付上限，已中止取号", 409);
+  }
   if (lower.includes("no free phones") || lower.includes("no product")) {
     return new FivesimError("FIVESIM_NO_FREE_PHONES", "当前国家/运营商暂时无可用号码，请更换其他运营商或国家", 409);
   }
@@ -422,12 +425,18 @@ export async function buyFivesimActivation(input: {
   country: string;
   operator: string;
   product: string;
+  maxPrice?: number;
 }): Promise<FivesimOrderSnapshot> {
   const country = assertSafePathSegment(input.country, "国家");
   const operator = assertSafePathSegment(input.operator || "any", "运营商");
   const product = assertSafePathSegment(input.product, "接码应用");
+  const qs = new URLSearchParams();
+  if (typeof input.maxPrice === "number" && Number.isFinite(input.maxPrice) && input.maxPrice > 0) {
+    qs.set("maxPrice", String(Number(input.maxPrice.toFixed(4))));
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
   const data = await requestFivesim<Record<string, unknown>>(
-    `/user/buy/activation/${encodeURIComponent(country)}/${encodeURIComponent(operator)}/${encodeURIComponent(product)}`,
+    `/user/buy/activation/${encodeURIComponent(country)}/${encodeURIComponent(operator)}/${encodeURIComponent(product)}${suffix}`,
     { auth: true, timeoutMs: 15_000 }
   );
   return normalizeOrderResponse(data);

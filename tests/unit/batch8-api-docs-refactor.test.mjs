@@ -70,7 +70,7 @@ test("Batch 8: api-v1-spec, /api-docs, and /account/api remove stale AcgFaka-una
 
   const client = read("components/docs/ApiDocsClient.tsx");
   assert.match(client, /AcgSharedDocsSection/);
-  assert.match(client, /已开放接口（15 个公网在线接口）/);
+  assert.match(client, /已开放接口（30 个公网在线接口）/);
   assert.match(client, /异次元 V3\.1\.2 一键接入/);
   assert.match(client, /acg:\s*"acg-shared"/);
   assert.doesNotMatch(client, /已开放接口（5 个公网在线接口）/);

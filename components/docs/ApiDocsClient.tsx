@@ -653,10 +653,12 @@ export default function ApiDocsClient() {
               </h1>
               <p className="max-w-xl text-sm leading-7 text-stone-600 sm:text-[15px]">
                 由代码单一事实来源自动驱动的真实生产接口契约。涵盖{" "}
-                <strong>15 个已上线公网接口</strong>：{" "}
+                <strong>30 个已上线公网接口</strong>：{" "}
                 <strong>10 个原生异次元 V3.1.2 货源直连</strong>（<code>/shared/*</code>，免改源码秒发卡密）、
-                <strong>4 个通用 Bearer REST v1 查询接口</strong>与{" "}
-                <strong>1 个免鉴权邮箱接码短链</strong>，内置本地签名调试器、OpenAPI 3.1 与 AI 上下文。
+                <strong>6 个通用 Bearer REST v1 接口</strong>、
+                <strong>5 个独角兽上游网关</strong>、
+                <strong>7 个全球手机/邮箱接码 API</strong>与{" "}
+                <strong>2 个免鉴权取码短链</strong>，内置本地签名调试器、OpenAPI 3.1 与 AI 上下文。
               </p>
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <a
@@ -827,7 +829,7 @@ export default function ApiDocsClient() {
                 <ArrowRight className="h-3.5 w-3.5 text-orange-600 transition group-hover:translate-x-0.5" />
               </div>
               <div className="mt-2 text-sm font-bold text-stone-950">REST API v1 通用查询</div>
-              <p className="mt-1 text-xs leading-5 text-stone-600">Bearer 双头鉴权，含余额、目录、SKU 详情与查单卡密/物流（4 个接口）。</p>
+              <p className="mt-1 text-xs leading-5 text-stone-600">Bearer 双头鉴权，含余额、目录、SKU 详情、订单列表、查单与自动下单（6 个接口）。</p>
             </a>
             <a
               href="#api-otp-proxy"
@@ -849,7 +851,7 @@ export default function ApiDocsClient() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-stone-900">
                   <StatusDot tone="live" />
-                  已开放接口（15 个公网在线接口）
+                  已开放接口（30 个公网在线接口）
                 </div>
                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 border border-emerald-200">
                   Production Live
@@ -886,21 +888,21 @@ export default function ApiDocsClient() {
             <div className={cn(glass.insetCard, "p-4 space-y-2.5 border-amber-200/80")}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-stone-900">
-                  <StatusDot tone="roadmap" />
-                  定制开通能力（申请 → 审核 → 联系客服 TG 开通）
+                  <StatusDot tone="live" />
+                  高级对接能力（审核开通 + 自助配置即可用）
                 </div>
-                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 border border-amber-200">
-                  定制开通 · 暂未公网开放
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800 border border-emerald-200">
+                  Production Live
                 </span>
               </div>
               <ul className="space-y-1.5 text-xs text-stone-600">
                 {API_NOT_PUBLIC_ENDPOINTS.map((item) => (
                   <li key={item.path} className="flex items-start gap-2">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                     <span>
                       <code className="font-mono font-semibold text-stone-800">{item.path}</code>
                       {" — "}
-                      {item.name}（直接调用返回 <code className="font-mono">404</code>）
+                      {item.name}（{item.status}）
                     </span>
                   </li>
                 ))}
@@ -1612,14 +1614,14 @@ export default function ApiDocsClient() {
                   {dujiaoLocale === "zh" ? (
                     <>
                       <li>先在官网 <Pill>/account/api</Pill> 提交商户 API 申请并等待平台后台审核通过。</li>
-                      <li>携带已审核通过的 <Pill>AppID</Pill> 与出口 IP 联系官网在线客服 / 官方 Telegram 客服，评估开通专属原生上游网关。</li>
-                      <li><strong>注意</strong>：未开通前 <Pill>/api/v1/upstream/*</Pill> 与 <Pill>POST /api/v1/orders/create</Pill> 均未在公网部署（固定返回 <Pill>404</Pill>），切勿提前探测调用。</li>
+                      <li>审核通过并添加公网出口 IP 白名单后，即可携带专属凭证直接对接 5 个原生上游网关接口。</li>
+                      <li><strong>提示</strong>：<Pill>/api/v1/upstream/*</Pill> 与 <Pill>POST /api/v1/orders/create</Pill> 均已公网在线运行，未加白或签名过期（超 ±300s）将返回 401/403。</li>
                     </>
                   ) : (
                     <>
                       <li>Submit your merchant application at <Pill>/account/api</Pill> and wait for admin review approval.</li>
-                      <li>Contact Live Support / official Telegram support with your approved <Pill>AppID</Pill> and fixed egress IP to evaluate and activate the native upstream gateway.</li>
-                      <li><strong>Important</strong>: <Pill>/api/v1/upstream/*</Pill> and <Pill>POST /api/v1/orders/create</Pill> are NOT publicly deployed before activation (returns HTTP <Pill>404</Pill>).</li>
+                      <li>Once approved and your fixed egress IP is whitelisted, connect directly to the 5 live native upstream endpoints.</li>
+                      <li><strong>Note</strong>: <Pill>/api/v1/upstream/*</Pill> and <Pill>POST /api/v1/orders/create</Pill> are LIVE in production; unwhitelisted IPs or timestamps outside ±300s receive 401/403.</li>
                     </>
                   )}
                 </ol>
@@ -1902,15 +1904,15 @@ export default function ApiDocsClient() {
 
                 <div className="grid gap-3 md:grid-cols-2 text-xs leading-6 text-stone-600">
                   <div className={cn(glass.insetCard, "p-4 space-y-1.5")}>
-                    <div className="font-bold text-stone-900">独角兽（Dujiao-Next）原生上游协议草案</div>
+                    <div className="font-bold text-stone-900">独角兽（Dujiao-Next）原生上游协议（已上线）</div>
                     <p>
-                      规划使用 <Pill>/api/v1/upstream/*</Pill> 与 HMAC-SHA256 签名头（<Pill>Dujiao-Next-Api-Key</Pill>、<Pill>Dujiao-Next-Timestamp</Pill>、<Pill>Dujiao-Next-Signature</Pill>，±60s 时间窗），开通后支持商品同步与幂等下单。
+                      使用 <Pill>/api/v1/upstream/*</Pill> 与 HMAC-SHA256 签名头（<Pill>Dujiao-Next-Api-Key</Pill>、<Pill>Dujiao-Next-Timestamp</Pill>、<Pill>Dujiao-Next-Signature</Pill>，±300s 时间窗），审核开通并加白 IP 后即可同步商品与幂等下单。
                     </p>
                   </div>
                   <div className={cn(glass.insetCard, "p-4 space-y-1.5")}>
-                    <div className="font-bold text-stone-900">REST 自动下单与异步 Webhook 草案</div>
+                    <div className="font-bold text-stone-900">REST 自动下单与异步 Webhook（已上线）</div>
                     <p>
-                      面向非异次元自研系统，规划提供 <Pill>POST /api/v1/orders/create</Pill> 与常量时间验签的 <Pill>order.fulfilled</Pill> Webhook 推送（异次元站长请直接使用上方已上线的 <Pill>/shared/commodity/trade</Pill>）。
+                      面向非异次元自研系统，已上线 <Pill>POST /api/v1/orders/create</Pill> 与常量时间验签的 <Pill>order.delivered</Pill> / <Pill>order.refunded</Pill> 自助 Webhook 推送（异次元站长亦可直接使用 <Pill>/shared/commodity/trade</Pill>）。
                     </p>
                   </div>
                 </div>

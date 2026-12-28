@@ -35,7 +35,11 @@ import {
   getCachedFivemailShopStockMap,
   isFivemailAutoPurchaseEnabled,
 } from "@/lib/providers/fivemail/client";
-import { normalizeFivemailSeparator } from "@/lib/providers/fivemail/pricing.mjs";
+import {
+  evaluateFivemailProfitGuard,
+  FIVEMAIL_DEFAULT_USDT_CNY_RATE,
+  normalizeFivemailSeparator,
+} from "@/lib/providers/fivemail/pricing.mjs";
 import { resolveUserPaymentTrustProfile } from "@/lib/risk/customer-trust-service";
 import {
   buildRiskBlockPayload,
@@ -308,7 +312,7 @@ export async function POST(request: Request) {
     const { data: serviceRows, error: serviceErr } = await service
       .from("fivemail_services")
       .select(
-        "code,name,upstream_price_usd,sell_price_cny,stock,enabled,product_id,sku_id"
+        "code,name,upstream_price_usd,exchange_rate,sell_price_cny,stock,enabled,product_id,sku_id"
       )
       .in("code", requestedCodes)
       .eq("enabled", true);
@@ -364,6 +368,22 @@ export async function POST(request: Request) {
         0.01,
         Number(liveEntry?.price && liveEntry.price > 0 ? liveEntry.price : row.upstream_price_usd ?? 0.04)
       );
+      const rawRate = Number((row as { exchange_rate?: unknown }).exchange_rate ?? 0);
+      const usdtCnyRate = Number.isFinite(rawRate) && rawRate >= 5 && rawRate <= 12 ? rawRate : FIVEMAIL_DEFAULT_USDT_CNY_RATE;
+      const profitGuard = evaluateFivemailProfitGuard({
+        upstreamUnitUsd,
+        usdtCnyRate,
+        effectiveUnitPaidCny: unitPriceCny,
+      });
+      if (!profitGuard.allowed) {
+        return NextResponse.json(
+          {
+            error: `项目「${row.name}」上游实时成本波动，暂不可购买，请稍后刷新重试`,
+            code: "FIVEMAIL_PRICE_DRIFT_BLOCKED",
+          },
+          { status: 409 }
+        );
+      }
 
       totalAmountCny = roundCny(totalAmountCny + lineTotalCny);
       totalUpstreamUsd += upstreamUnitUsd * qty;

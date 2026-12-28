@@ -17,7 +17,11 @@ import {
   getCachedFivemailShopStockMap,
   isFivemailAutoPurchaseEnabled,
 } from "@/lib/providers/fivemail/client";
-import { normalizeFivemailSeparator } from "@/lib/providers/fivemail/pricing.mjs";
+import {
+  evaluateFivemailProfitGuard,
+  FIVEMAIL_DEFAULT_USDT_CNY_RATE,
+  normalizeFivemailSeparator,
+} from "@/lib/providers/fivemail/pricing.mjs";
 import { checkRateLimit, getRequestSourceKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 import { dispatchAgentWebhookForOrder } from "@/lib/v1/agent-webhook-service";
 import { sanitizeB2bDeliveryContent, sanitizeB2bText } from "@/lib/v1/b2b-catalog-sanitizer.mjs";
@@ -70,7 +74,7 @@ async function loadDeliveredLines(
 }
 
 export async function POST(request: NextRequest) {
-  const ipLimit = checkRateLimit("order_create_ip", `v1_email_otp_create:${getRequestSourceKey(request)}`);
+  const ipLimit = checkRateLimit("v1_order_create_ip", `v1_email_otp_create:${getRequestSourceKey(request)}`);
   if (!ipLimit.allowed) {
     return v1RateLimitError(ipLimit, "Too many requests from this IP. Please retry later.");
   }
@@ -144,7 +148,7 @@ export async function POST(request: NextRequest) {
   const [svcRes, liveBalance, liveStockMap, profileRes] = await Promise.all([
     auth.reader
       .from("fivemail_services")
-      .select("code,name,upstream_price_usd,sell_price_cny,stock,product_id,sku_id,enabled")
+      .select("code,name,upstream_price_usd,exchange_rate,sell_price_cny,stock,product_id,sku_id,enabled")
       .eq("code", serviceCode)
       .eq("enabled", true)
       .maybeSingle(),
@@ -176,6 +180,20 @@ export async function POST(request: NextRequest) {
   const totalAmount = roundMoney(unitPrice * quantity);
   if (totalAmount <= 0) {
     return v1JsonError(500, "服务售价配置异常", v1SuccessHeaders(auth.rateLimit));
+  }
+  const rawRate = Number(svc.exchange_rate ?? 0);
+  const usdtCnyRate = Number.isFinite(rawRate) && rawRate >= 5 && rawRate <= 12 ? rawRate : FIVEMAIL_DEFAULT_USDT_CNY_RATE;
+  const profitGuard = evaluateFivemailProfitGuard({
+    upstreamUnitUsd: unitUsd,
+    usdtCnyRate,
+    effectiveUnitPaidCny: unitPrice,
+  });
+  if (!profitGuard.allowed) {
+    return v1JsonError(
+      409,
+      "当前邮箱接码服务上游实时成本波动，暂不可下单，请刷新目录后重试",
+      v1SuccessHeaders(auth.rateLimit)
+    );
   }
 
   const userBalance = Number(profileRes.data?.balance ?? 0);

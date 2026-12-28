@@ -29,3 +29,14 @@ export declare function formatFivemailDeliveryLine(input: {
   separator?: string;
   origin?: string;
 }): string;
+
+export declare function evaluateFivemailProfitGuard(input: {
+  upstreamUnitUsd: number | string;
+  usdtCnyRate?: number | string;
+  effectiveUnitPaidCny: number | string;
+}): {
+  allowed: boolean;
+  code: null | "FIVEMAIL_COST_CHECK_INVALID" | "FIVEMAIL_COST_EXCEEDS_PAID_PRICE";
+  upstreamUnitCny: number | null;
+  effectiveUnitPaidCny: number | null;
+};

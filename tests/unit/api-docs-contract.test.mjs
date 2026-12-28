@@ -310,13 +310,12 @@ test("[Docs Zero-Drift & OpenAPI] verifies zero production data leaks, valid JSO
     "/api/v1/products/{identifier}",
     "/api/v1/orders/{orderNo}",
     "/api/otp/{token}",
+    "/api/tg-code/{token}",
   ]);
   for (const apiPath of advertisedPaths) {
     const routeRel = path.join("app", apiPath.replace(/\{([^}]+)\}/g, "[$1]"), "route.ts");
     assert.equal(existsSync(path.join(ROOT, routeRel)), true, `Advertised OpenAPI path missing route file: ${routeRel}`);
   }
-  assert.doesNotMatch(pathsSlice, /\/api\/v1\/orders\/create/);
-  assert.doesNotMatch(pathsSlice, /\/api\/v1\/upstream/);
 
   // Every native ACG-Faka V3.1.2 /shared/* endpoint in LIVE_ACG_SHARED_ENDPOINTS maps to a real route.ts
   const sharedPaths = Array.from(specSrc.matchAll(/path:\s*"(\/shared\/[^"]+)"/g), (m) => m[1]);

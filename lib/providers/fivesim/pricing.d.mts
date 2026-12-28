@@ -48,3 +48,19 @@ export declare function getFivesimProductLabel(productCode: string): string;
 export declare function sortTempPhoneCatalogOffers<
   T extends { stock: number; rate: number | null; sellPriceCny: number }
 >(offers: readonly T[]): T[];
+
+export declare function computeFivesimMaxAllowedUpstreamUsd(input: {
+  effectivePaidCny: number | string;
+  exchangeRate?: number | string;
+}): number;
+
+export declare function evaluateFivesimLiveQuoteGuard(input: {
+  quotes: ReadonlyArray<{ operator?: string; cost?: number | string; count?: number | string }>;
+  operator?: string;
+  maxAllowedUpstreamUsd: number | string;
+}): {
+  allowed: boolean;
+  code: null | "FIVESIM_PROFIT_GUARD_BLOCKED" | "FIVESIM_COST_EXCEEDS_PAID_PRICE";
+  liveCostUsd: number | null;
+  reason?: string;
+};

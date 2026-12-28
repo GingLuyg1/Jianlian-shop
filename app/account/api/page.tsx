@@ -1298,7 +1298,7 @@ export default function AccountApiPage() {
             </section>
           )}
 
-          {/* 4. 接口文档速查：与真实已上线 4 个 /api/v1/* 完全零漂移 */}
+          {/* 4. 接口文档速查：与真实已上线 30 个生产接口完全零漂移 */}
           {((apiStatus === "approved" && activeTab === "docs") || (apiStatus !== "approved" && viewingDocsWhileUnapproved)) && (
             <div className="space-y-6">
               <section className={`${glass.surface} ${styles.panel} p-6`}>
@@ -1312,7 +1312,7 @@ export default function AccountApiPage() {
                       完整开发文档、OpenAPI 3.1 与 AI 一键接入上下文
                     </h2>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      当前公网已上线 <strong>4 个通用 Bearer REST v1 查询接口</strong>（资产、商品目录、商品详情与 SKU、订单与交付查询）、<strong>1 个免鉴权接码短链</strong>（<code>/api/otp/&#123;token&#125;</code>），以及<strong>原生异次元发卡 (V3.1.2 重构后全新版) 货源对接协议</strong>（<code>/shared/*</code>，免改源码直接对接自动发货商品）。
+                      当前公网已上线 <strong>30 个生产接口</strong>：包含 <strong>10 个原生异次元发卡 (V3.1.2) 货源接口</strong>（<code>/shared/*</code>，自动发货与受控表单类商品）、<strong>6 个通用 Bearer REST v1 接口</strong>（资产、目录、详情、订单列表、查单与自动下单）、<strong>5 个独角兽上游网关</strong>、<strong>7 个全球手机/邮箱接码 API</strong>、<strong>2 个免鉴权取码短链</strong>（<code>/api/otp/&#123;token&#125;</code>、<code>/api/tg-code/&#123;token&#125;</code>）及自助 HTTPS Webhook。
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">

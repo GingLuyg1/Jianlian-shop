@@ -12,7 +12,7 @@ import { executeDistributionOrder } from "@/lib/v1/distribution-order-service";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
-  const ipLimit = checkRateLimit("order_create_ip", `v1_order_create:${getRequestSourceKey(request)}`);
+  const ipLimit = checkRateLimit("v1_order_create_ip", `v1_order_create:${getRequestSourceKey(request)}`);
   if (!ipLimit.allowed) {
     return v1RateLimitError(ipLimit, "Too many requests from this IP. Please retry later.");
   }

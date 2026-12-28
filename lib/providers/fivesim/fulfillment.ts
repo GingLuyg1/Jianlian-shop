@@ -8,11 +8,18 @@ import {
   cancelFivesimOrder,
   checkFivesimOrder,
   FivesimError,
+  getCachedFivesimProductPrices,
   isFivesimAutoPurchaseEnabled,
   type FivesimOrderSnapshot,
   type FivesimSmsEntry,
 } from "./client";
-import { getFivesimCountryLabel, getFivesimProductLabel } from "./pricing.mjs";
+import {
+  computeFivesimMaxAllowedUpstreamUsd,
+  evaluateFivesimLiveQuoteGuard,
+  getFivesimCountryLabel,
+  getFivesimProductLabel,
+} from "./pricing.mjs";
+import { resolveEffectivePaidUnitCny } from "../core/effective-paid-unit.mjs";
 import { zeroSupplierSummary } from "../core/supplier-router-core.mjs";
 import {
   isSupplierInsufficientBalanceError,
@@ -577,7 +584,7 @@ export async function fulfillFivesimOrderWithSupabase(
 
   const { data: order, error: orderError } = await service
     .from("orders")
-    .select("id,order_no,user_id,payment_status,status,total_amount,customer_email")
+    .select("id,order_no,user_id,payment_status,status,total_amount,subtotal,discount_amount,addon_amount,customer_email")
     .eq("id", orderId)
     .maybeSingle();
 
@@ -618,7 +625,20 @@ export async function fulfillFivesimOrderWithSupabase(
     const countryLabel = String(binding.country_label ?? getFivesimCountryLabel(country));
     const productLabel = String(binding.product_label ?? getFivesimProductLabel(productCode));
     const exchangeRate = Number(binding.exchange_rate ?? 7.2);
-    const sellPriceCny = Number(Number(item.line_total ?? item.unit_price ?? order.total_amount ?? 0).toFixed(2));
+    const paidBreakdown = resolveEffectivePaidUnitCny({
+      order,
+      items,
+      targetItem: item,
+    });
+    const effectivePaidCny = paidBreakdown.effectiveUnitPaidCny;
+    const rawLineCny = Number(Number(item.line_total ?? item.unit_price ?? order.total_amount ?? 0).toFixed(2));
+    const sellPriceCny = Number(
+      Math.min(
+        rawLineCny > 0 ? rawLineCny : effectivePaidCny,
+        Number(order.total_amount ?? rawLineCny) >= 0 ? Number(order.total_amount ?? rawLineCny) : rawLineCny,
+        effectivePaidCny > 0 ? effectivePaidCny * Math.max(1, Math.trunc(Number(item.quantity ?? 1) || 1)) : 0
+      ).toFixed(2)
+    );
 
     if (!country || !productCode) {
       summary.failed += 1;
@@ -738,11 +758,53 @@ export async function fulfillFivesimOrderWithSupabase(
       let upstreamCostUsd = Number(existingActivation?.upstream_cost_usd ?? binding.upstream_cost_usd ?? 0);
 
       if (!existingActivation) {
+        const maxAllowedUpstreamUsd = computeFivesimMaxAllowedUpstreamUsd({
+          effectivePaidCny,
+          exchangeRate,
+        });
+        if (maxAllowedUpstreamUsd <= 0) {
+          throw new FivesimError(
+            "FIVESIM_PROFIT_GUARD_BLOCKED",
+            "实付金额异常或不足以覆盖上游通道，已中止取号",
+            409
+          );
+        }
+
+        const liveQuotes = await getCachedFivesimProductPrices({
+          country,
+          product: productCode,
+          force: true,
+          timeoutMs: 4500,
+        }).catch(() => []);
+        const quoteGuard = evaluateFivesimLiveQuoteGuard({
+          quotes: liveQuotes,
+          operator,
+          maxAllowedUpstreamUsd,
+        });
+        if (!quoteGuard.allowed) {
+          throw new FivesimError(
+            quoteGuard.code || "FIVESIM_COST_EXCEEDS_PAID_PRICE",
+            "当前通道实时价格波动超出订单实付金额，已中止取号",
+            409
+          );
+        }
+
         const allocated = await buyFivesimActivation({
           country,
           operator,
           product: productCode,
+          maxPrice: maxAllowedUpstreamUsd,
         });
+        if (allocated.price > maxAllowedUpstreamUsd + 1e-6) {
+          console.warn("[5sim] upstream_price_exceeded_cap", {
+            orderId,
+            orderItemId,
+            upstreamOrderId: allocated.id,
+            allocatedPrice: allocated.price,
+            maxAllowedUpstreamUsd,
+            effectivePaidCny,
+          });
+        }
         allocatedUpstreamOrderId = allocated.id;
         phone = allocated.phone;
         upstreamOrderId = allocated.id;
@@ -839,6 +901,8 @@ export async function fulfillFivesimOrderWithSupabase(
           "FIVESIM_BAD_COUNTRY",
           "FIVESIM_BAD_OPERATOR",
           "FIVESIM_BAD_PRODUCT",
+          "FIVESIM_COST_EXCEEDS_PAID_PRICE",
+          "FIVESIM_PROFIT_GUARD_BLOCKED",
         ].includes(error.code);
       const retryable = !deterministicFailure;
       const outcomeState: "UNCERTAIN" | "FAILED" = retryable ? "UNCERTAIN" : "FAILED";
@@ -864,14 +928,23 @@ export async function fulfillFivesimOrderWithSupabase(
       else summary.failed += 1;
       summary.lastErrorCode = code;
 
-      // 上游明确无号/余额不足/拒单且未扣取号码时，自动全额退回用户站内余额
-      if (deterministicFailure && !claim.orderCode && !allocatedUpstreamOrderId && sellPriceCny > 0) {
+      // 上游明确无号/余额不足/成本超限/拒单且未扣取号码时，自动全额退回用户站内余额
+      const refundAmountCny =
+        effectivePaidCny > 0
+          ? Number(Math.min(sellPriceCny > 0 ? sellPriceCny : effectivePaidCny, effectivePaidCny).toFixed(2))
+          : sellPriceCny;
+      if (deterministicFailure && !claim.orderCode && !allocatedUpstreamOrderId && refundAmountCny > 0) {
+        const isPriceDrift = code === "FIVESIM_COST_EXCEEDS_PAID_PRICE" || code === "FIVESIM_PROFIT_GUARD_BLOCKED";
         await autoRefundOrderToBalance(service, {
           orderId,
-          amount: sellPriceCny,
-          requestId: `TEMP-PHONE-OOS-RF:${orderId}`,
-          reason: `全球接码（${countryLabel} · ${productLabel}）取号失败（${code}），自动全额退回客户站内余额`,
-          userVisibleNote: `全球接码（${countryLabel} · ${productLabel}）当前通道暂无可用号码，实付金额 ¥${sellPriceCny.toFixed(2)} 已自动全额退回您的站内余额，请更换其他国家/运营商重试`,
+          amount: refundAmountCny,
+          requestId: isPriceDrift ? `TEMP-PHONE-PRICE-RF:${orderId}` : `TEMP-PHONE-OOS-RF:${orderId}`,
+          reason: isPriceDrift
+            ? `全球接码（${countryLabel} · ${productLabel}）实时成本超出实付金额（${code}），自动全额退回客户站内余额`
+            : `全球接码（${countryLabel} · ${productLabel}）取号失败（${code}），自动全额退回客户站内余额`,
+          userVisibleNote: isPriceDrift
+            ? `全球接码（${countryLabel} · ${productLabel}）当前通道实时价格波动超出实付金额，已中止取号并将实付金额 ¥${refundAmountCny.toFixed(2)} 自动退回您的站内余额，请刷新最新报价后重试`
+            : `全球接码（${countryLabel} · ${productLabel}）当前通道暂无可用号码，实付金额 ¥${refundAmountCny.toFixed(2)} 已自动全额退回您的站内余额，请更换其他国家/运营商重试`,
           suppressTelegramNotify: true,
         });
       }

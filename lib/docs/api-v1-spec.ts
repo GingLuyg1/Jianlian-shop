@@ -76,8 +76,8 @@ export const ACG_PREFLIGHT_CHECKLIST = [
   },
   {
     step: "03",
-    title: "仅开放自动发货商品（上限 50 件）",
-    detail: "自动排除人工代充、手机/邮箱接码与余额充值商品；单笔购买数量限制 1~50 件。",
+    title: "支持自动发货与受控表单类商品",
+    detail: "开放自动发货商品（单笔上限 50 件）及受控表单类商品（实体手机卡、话费代充、人工 eSIM，单笔上限 10 件）；高定制/KYC 与接码类不经 /shared/* 开放。",
   },
   {
     step: "04",
@@ -337,22 +337,22 @@ export const API_NOT_PUBLIC_ENDPOINTS = [
     method: "POST",
     path: "/api/v1/orders/create",
     name: "REST v1 服务端余额自动扣费下单",
-    status: "定制开通 · 暂未公网开放",
-    note: "当前公网未部署（直接调用返回 404）；异次元站长请直接使用已上线的 /shared/commodity/trade。如需自研 REST 自动下单请按「官网提交 API 申请 → 后台审核 → 联系客服 TG」开通。",
+    status: "已公网在线 · 审核开通即可用",
+    note: "已上线生产环境。完成商户 API 审核与公网出口 IP 加白后即可使用 Bearer 双头直接调用（支持 request_no 幂等防重与失败自动退余额）；异次元站长亦可直接使用 /shared/commodity/trade。",
   },
   {
     method: "POST",
     path: "/api/v1/upstream/*",
     name: "独角兽 (Dujiao-Next) 原生上游网关",
-    status: "定制开通 · 暂未公网开放",
-    note: "HMAC-SHA256 签名上游网关属于定制开通能力，未在公网默认部署（直接调用返回 404）。如需接入请先在官网申请 API 商户，审核通过后联系客服 TG 开通专属通道。",
+    status: "已公网在线 · 审核开通即可用",
+    note: "HMAC-SHA256 签名上游网关（±300 秒时钟窗口）已上线生产环境。完成商户 API 审核与出口 IP 加白后即可接入 5 个原生上游接口。",
   },
   {
     method: "WEBHOOK",
-    path: "order.fulfilled / order.status_changed",
+    path: "order.delivered / order.refunded",
     name: "Webhook 异步回调推送",
-    status: "定制开通 · 暂未公网开放",
-    note: "当前未公网开放推送，请按需轮询 GET /api/v1/orders/{orderNo} 或 POST /shared/commodity/query/{tradeNo} 获取履约状态。",
+    status: "已公网在线 · 控制台自助配置",
+    note: "可在 /account/api 自助配置 HTTPS 回调地址与签名密钥，支持 order.delivered、order.refunded、webhook.test 事件及自动重试。",
   },
 ] as const;
 
@@ -492,8 +492,8 @@ export const DUJIAO_NEXT_SIGNING_SPEC = {
     {
       name: "Dujiao-Next-Timestamp",
       format: "10-digit Unix seconds",
-      descriptionZh: "请求发起时的 UTC 秒级时间戳（整数秒），服务端严格校验 ±60 秒时钟窗口。",
-      descriptionEn: "UTC Unix timestamp in seconds (10-digit integer); strict ±60s clock skew window.",
+      descriptionZh: "请求发起时的 UTC 秒级时间戳（整数秒），服务端严格校验 ±300 秒时钟窗口。",
+      descriptionEn: "UTC Unix timestamp in seconds (10-digit integer); strict ±300s clock skew window.",
     },
     {
       name: "Dujiao-Next-Signature",
@@ -503,7 +503,7 @@ export const DUJIAO_NEXT_SIGNING_SPEC = {
     },
   ],
   emptyBodyMd5: "d41d8cd98f00b204e9800998ecf8427e",
-  maxSkewSeconds: 60,
+  maxSkewSeconds: 300,
   callbackSignPath: "/api/v1/upstream/callback",
   formula: 'METHOD + "\\n" + PATH + "\\n" + TIMESTAMP + "\\n" + body_md5',
   nodeExample: `import crypto from "node:crypto";
@@ -538,12 +538,12 @@ export function signDujiaoNextRequest({ method, path, timestamp, rawBody = "", a
 }
 
 /**
- * Callback verification: POST + fixed path "/api/v1/upstream/callback" + ±60s window + timingSafeEqual
+ * Callback verification: POST + fixed path "/api/v1/upstream/callback" + ±300s window + timingSafeEqual
  */
 export function verifyCallback({ apiKey, timestamp, signature, rawBody, expectedKey, apiSecret }) {
   const nowSec = Math.floor(Date.now() / 1000);
   const tsNum = Number(timestamp);
-  if (!Number.isSafeInteger(tsNum) || Math.abs(nowSec - tsNum) > 60) return false;
+  if (!Number.isSafeInteger(tsNum) || Math.abs(nowSec - tsNum) > 300) return false;
   if (!/^[0-9a-f]{64}$/i.test(String(signature || ""))) return false;
 
   const keyA = Buffer.from(String(apiKey || ""), "utf8");
@@ -590,7 +590,7 @@ function verifyDujiaoCallback(
     string $expectedKey,
     string $apiSecret
 ): bool {
-    if (!ctype_digit($timestamp) || abs(time() - (int)$timestamp) > 60) {
+    if (!ctype_digit($timestamp) || abs(time() - (int)$timestamp) > 300) {
         return false;
     }
     if (!preg_match('/^[0-9a-f]{64}$/i', $signature)) {
@@ -645,21 +645,28 @@ export const API_HARD_PITFALL_RULES: ApiPitfallRule[] = [
 
 export const API_RATE_LIMIT_LAYERS: ApiRateLimitLayerDoc[] = [
   {
-    layer: "第 1 层 · 外层来源 IP 防护",
-    policy: "catalog_read",
-    quota: "120 次 / 分钟",
-    scope: "按来源 IP × 路由维度统计",
-    notes: "防止单 IP 高频扫描或刷接口；超限返回统一 429 JSON 与 Retry-After。",
+    layer: "第 1 层 · 目录同步 IP 防护",
+    policy: "v1_catalog_read_ip / v1_merchant_catalog_sync",
+    quota: "600 次 / 分钟",
+    scope: "按来源 IP / 商户维度统计",
+    notes: "专为商品目录与 SKU 同步放宽，避免批量同步误触 429。",
   },
   {
-    layer: "第 2 层 · 鉴权失败熔断",
+    layer: "第 2 层 · B2B 下单独立 IP 防护",
+    policy: "v1_order_create_ip",
+    quota: "120 次 / 分钟",
+    scope: "按来源 IP 统计（独立于 C 端 12 次/分）",
+    notes: "覆盖 POST /api/v1/orders/create、/api/v1/temp-phone/orders、/api/v1/email-otp/orders，高于商户级 60/min 配额。",
+  },
+  {
+    layer: "第 3 层 · 鉴权失败熔断",
     policy: "v1_auth_fail",
     quota: "15 次 / 5 分钟",
     scope: "按来源 IP 共享计数（跨所有 AppID）",
     notes: "无效 AppID 与错误 Secret 返回完全一致的 401 文案并共享同一 IP 失败桶，防止暴力枚举。",
   },
   {
-    layer: "第 3 层 · 商户级调用配额",
+    layer: "第 4 层 · 商户级调用配额",
     policy: "v1_merchant_api",
     quota: "60 次 / 分钟",
     scope: "按商户 AppID 统计（跨全部出口 IP）",
@@ -669,7 +676,7 @@ export const API_RATE_LIMIT_LAYERS: ApiRateLimitLayerDoc[] = [
     layer: "独立短链 · OTP 接码限流",
     policy: "otp_proxy_ip / catalog_read",
     quota: "60 次 / 分钟 / IP（单码冷却 2.5s）",
-    scope: "仅作用于 GET /api/otp/{token}",
+    scope: "仅作用于 GET /api/otp/{token} 与 GET /api/tg-code/{token}",
     notes: "建议脚本每 3 秒轮询一次；已出码或已失效终态由服务端缓存 60 秒秒回。",
   },
 ];
@@ -1616,9 +1623,9 @@ export function buildOpenApi31Spec() {
     info: {
       title: "Jianlian Open Platform API",
       version: API_DOCS_VERSION,
-      summary: "Live public REST API v1 (4 authenticated merchant endpoints) and tokenized Email OTP proxy.",
+      summary: "30 live production endpoints covering ACG-Faka V3.1.2, Bearer REST v1, Dujiao-Next upstream gateway, Phone/Email OTP APIs, and public OTP proxies.",
       description:
-        "Single source of truth for Jianlian Open Platform live endpoints. NOTE: POST /api/v1/orders/create, /api/v1/upstream/* (Dujiao-Next), AcgFaka gateways, and Webhooks are NOT publicly deployed (404) and are intentionally excluded from this OpenAPI schema.",
+        "Single source of truth for Jianlian Open Platform live endpoints. All 30 production endpoints (10 ACG-Faka /shared/*, 6 Bearer REST v1, 5 Dujiao-Next /api/v1/upstream/*, 5 Global Phone OTP, 2 Email OTP, and 2 tokenized OTP/TG code relays) plus self-service HTTPS Webhooks are live in production.",
     },
     servers: [
       {
@@ -2059,6 +2066,34 @@ export function buildOpenApi31Spec() {
           },
         },
       },
+      "/api/tg-code/{token}": {
+        get: {
+          tags: ["OTP Proxy"],
+          operationId: "pollTgCodeProxy",
+          summary: "Poll white-label TG API verification code by public token (no merchant headers required)",
+          security: [],
+          parameters: [
+            {
+              name: "token",
+              in: "path",
+              required: true,
+              schema: { type: "string", pattern: "^[a-f0-9]{24,64}$" },
+            },
+            {
+              name: "format",
+              in: "query",
+              required: false,
+              schema: { type: "string", enum: ["json", "text"] },
+            },
+          ],
+          responses: {
+            "200": { description: "Verification code payload or plain-text code" },
+            "400": { description: "Invalid token format" },
+            "404": { description: "Token not found" },
+            "429": { description: "Rate limit exceeded" },
+          },
+        },
+      },
       ...Object.fromEntries(
         LIVE_ACG_SHARED_ENDPOINTS.map((ep) => [
           ep.path,
@@ -2269,15 +2304,15 @@ export function buildAiIntegrationMarkdown(): string {
     "- All `/api/v1/*` 429 responses return `{ \"code\": 429, \"message\": \"...\", \"retryAfter\": <seconds> }` plus headers `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Cache-Control: no-store`.",
     "- Always inspect `Retry-After` before retrying 429; use a 10s request timeout.",
     "",
-    "## Custom Capabilities & Activation Flow (定制开通能力与申请流程)",
-    "Custom capabilities (`POST /api/v1/orders/create`, `/api/v1/upstream/*`, Webhooks) are NOT publicly deployed and return HTTP 404 until enabled.",
+    "## Onboarding & Activation Flow (商户申请与开通流程)",
+    "All 30 production endpoints (`POST /api/v1/orders/create`, `/api/v1/upstream/*`, `/shared/*`, Phone/Email OTP APIs) and self-service Webhooks are LIVE in production. Complete merchant approval and IP whitelisting at `/account/api` before calling authenticated endpoints.",
     ...API_CUSTOM_ONBOARDING_STEPS.map(
       (s) => `${s.step}. **${s.titleZh} / ${s.titleEn}**: ${s.detailZh} (${s.detailEn})`
     ),
     "",
     "## Dujiao-Next (独角兽) / Card-Storefront Integration Guide (Bilingual)",
-    "- **Mode A (Live Today via Public REST API v1)**: Sync catalog via `GET /api/v1/products`, fetch multi-SKU variants via `GET /api/v1/products/{identifier}`, place orders on `https://www.jianlian.shop`, and pull sanitized cards/logistics via `GET /api/v1/orders/{orderNo}`.",
-    "- **Mode B (Custom-Enabled Native Upstream Gateway)**: Apply at `/account/api` -> wait for admin review -> contact Live Support / official Telegram support to activate Dujiao-Next upstream gateway. Never probe `/api/v1/upstream/*` before activation (returns 404).",
+    "- **Mode A (Public REST API v1)**: Sync catalog via `GET /api/v1/products`, fetch multi-SKU variants via `GET /api/v1/products/{identifier}`, place orders via `POST /api/v1/orders/create`, and pull sanitized cards/logistics via `GET /api/v1/orders` & `GET /api/v1/orders/{orderNo}`.",
+    "- **Mode B (Native Upstream Gateway — LIVE)**: Apply at `/account/api` -> complete admin review & IP whitelisting -> connect directly to the 5 HMAC-SHA256 endpoints under `/api/v1/upstream/*`.",
     "",
     "### Field Mapping (Jianlian REST v1 -> Dujiao-Next / Storefront)",
     "| Jianlian Field | Source Endpoint | Target Model Field | Notes (ZH / EN) |",
@@ -2287,7 +2322,7 @@ export function buildAiIntegrationMarkdown(): string {
     ),
     "",
     "### Dujiao-Next Native Upstream Signature Specification (After Custom Activation)",
-    "- Required headers: `Dujiao-Next-Api-Key`, `Dujiao-Next-Timestamp` (10-digit Unix seconds, ±60s max skew), `Dujiao-Next-Signature` (64-char lowercase hex HMAC-SHA256).",
+    "- Required headers: `Dujiao-Next-Api-Key`, `Dujiao-Next-Timestamp` (10-digit Unix seconds, ±300s max skew), `Dujiao-Next-Signature` (64-char lowercase hex HMAC-SHA256).",
     `- Empty body MD5 constant: \`${DUJIAO_NEXT_SIGNING_SPEC.emptyBodyMd5}\`.`,
     "- Canonical string: `METHOD\\nPATH\\nTIMESTAMP\\nbody_md5` (`METHOD` uppercase, `PATH` without query string, `body_md5 = lowercase_hex(MD5(rawBodyBytes))`).",
     "- Signature: `lowercase_hex(HMAC_SHA256(apiSecret, sign_string))`.",
