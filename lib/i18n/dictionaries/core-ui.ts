@@ -443,4 +443,14 @@ export const CORE_UI_EN_MAP: Record<string, string> = {
   "呼…脚踏实地的感觉真好~ ✨": "Phew… feels great back on solid ground~ ✨",
   "救命，差点被当成萝卜拔出来了！🥕": "Help! Almost got pulled like a carrot! 🥕",
   "我的后颈皮都要被你揪秃啦！😆": "Hey, watch the hair! 😆",
+
+  // Global Data eSIM Zone
+  "全球流量 eSIM": "Global Data eSIM",
+  "全部 eSIM": "All eSIMs",
+  "国内漫游 · 可开 Claude": "China Roaming · Claude Ready",
+  "出国旅行 · 自动秒发": "Travel Data · Instant QR",
+  "长效年卡 · 带号保号": "Long-Term & Number Plans",
+  "自动秒发": "Instant QR",
+  "人工发码": "Manual QR",
+  "国行无 eSIM 手机需写卡贴": "Adapter needed if phone lacks eSIM",
 };

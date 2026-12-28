@@ -16,6 +16,12 @@ import {
   extractDeliveryModeFromMetadata,
   isPreorderDeliveryMode,
 } from "@/lib/products/delivery-and-stock";
+import {
+  classifyEsimCatalogProduct,
+  getEsimSceneSortRank,
+  isEsimZoneProduct,
+  sanitizePublicEsimMeta,
+} from "@/lib/products/esim-catalog.mjs";
 import { simRegionCode } from "@/lib/catalog/storefront-category-visuals";
 import {
   findPrimaryCategory,
@@ -169,6 +175,8 @@ function extractSafeCatalogProductMeta(rawMetadata: unknown): Record<string, unk
     if (Number.isSafeInteger(salesBoost) && salesBoost > 0) {
       safe.sales_boost = salesBoost;
     }
+    const safeEsimMeta = sanitizePublicEsimMeta(rec);
+    Object.assign(safe, safeEsimMeta);
   }
   return safe;
 }
@@ -635,5 +643,56 @@ export async function loadAllProductsSsrData(page = 1, pageSize = 48): Promise<A
   } catch (error) {
     console.error("[loadAllProductsSsrData] SSR fallback after transient error:", error);
     return buildAllProductsSsrDataFromBase(null, page, pageSize);
+  }
+}
+
+export type EsimZoneSsrData = {
+  categories: PublicCategory[];
+  products: PublicCatalogProductRow[];
+  total: number;
+};
+
+export function buildEsimZoneSsrDataFromBase(base: VisibleCatalogBase | null): EsimZoneSsrData {
+  if (!base) {
+    return { categories: [], products: [], total: 0 };
+  }
+  const esimProducts = base.products.filter((product) => isEsimZoneProduct(product));
+  const sorted = [...esimProducts].sort((a, b) => {
+    const aOut = isProductOutOfStockForSort(a) ? 1 : 0;
+    const bOut = isProductOutOfStockForSort(b) ? 1 : 0;
+    if (aOut !== bOut) return aOut - bOut;
+
+    const aCls = classifyEsimCatalogProduct(a);
+    const bCls = classifyEsimCatalogProduct(b);
+    const sceneDiff = getEsimSceneSortRank(aCls.scene) - getEsimSceneSortRank(bCls.scene);
+    if (sceneDiff !== 0) return sceneDiff;
+
+    const aPinned = Boolean(a.metadata?.pin_all_subcategories || a.metadata?.pinned_top) ? 0 : 1;
+    const bPinned = Boolean(b.metadata?.pin_all_subcategories || b.metadata?.pinned_top) ? 0 : 1;
+    if (aPinned !== bPinned) return aPinned - bPinned;
+
+    const prodOrder = Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0);
+    if (prodOrder !== 0) return prodOrder;
+
+    const priceDiff = Number(a.price ?? 0) - Number(b.price ?? 0);
+    if (priceDiff !== 0) return priceDiff;
+
+    return a.id.localeCompare(b.id);
+  });
+
+  return {
+    categories: base.categories,
+    products: sorted,
+    total: sorted.length,
+  };
+}
+
+export async function loadEsimZoneSsrData(): Promise<EsimZoneSsrData> {
+  try {
+    const base = await fetchVisibleCatalogBase();
+    return buildEsimZoneSsrDataFromBase(base);
+  } catch (error) {
+    console.error("[loadEsimZoneSsrData] SSR fallback after transient error:", error);
+    return buildEsimZoneSsrDataFromBase(null);
   }
 }

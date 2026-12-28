@@ -2,6 +2,7 @@ import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 
 export type CoreCatalogKey =
   | "sim-cards"
+  | "esim"
   | "gift-cards"
   | "ai-membership"
   | "digital-accounts"
@@ -85,6 +86,25 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
     descriptionEn:
       "Official UK, US, Germany, Australia, Netherlands & Italy mobile top-up PINs (Giffgaff, Vodafone, O2, Telekom, AT&T) plus global SIM cards.",
     h1En: "SIM Card Services",
+  },
+  esim: {
+    path: "/products/esim",
+    enPath: "/en/products/esim",
+    queryParam: "country",
+    breadcrumbNameZh: "全球流量 eSIM",
+    breadcrumbNameEn: "Global Data eSIM",
+    titleZh: "全球流量 eSIM 专区 | 国内漫游 SG 出口 · 出国自动秒发 · 长效保号卡 - 简联 Jianlian",
+    descriptionZh:
+      "一站式选购全球流量 eSIM：涵盖国内漫游（SG 非香港出口可开 Claude）、出国旅行自动秒发大流量套餐（英/新/美/日/巴基斯坦），以及 180–365 天带号保号长效 eSIM。本地离线生成二维码，国行无 eSIM 手机需搭配写卡贴。",
+    h1Zh: "全球流量 eSIM",
+    introZh:
+      "按场景精选国内漫游（SG 出口可开 Claude）、出国大流量自动秒发二维码与长效带号保号 eSIM，支付后站内离线出码。",
+    titleEn: "Global Data eSIM | Instant QR, China Roaming & Long-Term Plans - Jianlian Shop",
+    descriptionEn:
+      "Shop instant QR travel eSIMs for China roaming (SG exit, Claude-ready), UK/SG/US/JP/PK high-data plans, and 180–365 day long-term number eSIMs. Offline local QR delivery.",
+    h1En: "Global Data eSIM",
+    introEn:
+      "Filter by China roaming (SG non-HK exit for Claude), instant travel data QR plans, or long-term number-bearing eSIMs.",
   },
   "gift-cards": {
     path: "/products/gift-cards",
@@ -184,6 +204,7 @@ export function buildFilteredCategoryMetadataCopy(input: {
   if (locale === "en") {
     const suffixMap: Record<Exclude<CoreCatalogKey, "all">, string> = {
       "sim-cards": "International SIM & Mobile Top-Up",
+      esim: "Global Data eSIM",
       "gift-cards": "Official Gift Cards & Top-Up PINs",
       "ai-membership": "AI Membership & Account Service",
       "digital-accounts": "Verified Overseas Digital Accounts",
@@ -198,6 +219,12 @@ export function buildFilteredCategoryMetadataCopy(input: {
     return {
       title: `${displayName} - 国际 SIM 卡与海外话费充值 | 简联 Jianlian`,
       description: `提供${displayName}相关海外实体 SIM 卡与话费充值服务，支持中国大陆漫游收短信、透明售价与中文激活保号指引。`,
+    };
+  }
+  if (catalogKey === "esim") {
+    return {
+      title: `${displayName} - 全球流量 eSIM 专区 | 简联 Jianlian`,
+      description: `提供${displayName}相关全球流量 eSIM 套餐，清晰标注自动秒发/人工发码、出口 IP 与 Claude 兼容性，支持本地离线二维码交付。`,
     };
   }
   if (catalogKey === "gift-cards") {

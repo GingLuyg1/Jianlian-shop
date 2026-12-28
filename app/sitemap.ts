@@ -23,6 +23,7 @@ const staticRoutes: Array<{
   { path: "/products/ai-membership", enPath: "/en/products/ai-membership", changeFrequency: "daily", priority: 0.9 },
   { path: "/products/gift-cards", enPath: "/en/products/gift-cards", changeFrequency: "daily", priority: 0.85 },
   { path: "/products/sim-cards", enPath: "/en/products/sim-cards", changeFrequency: "weekly", priority: 0.8 },
+  { path: "/products/esim", enPath: "/en/products/esim", changeFrequency: "daily", priority: 0.85 },
   { path: "/products/account-recharge", enPath: "/en/products/account-recharge", changeFrequency: "weekly", priority: 0.75 },
   { path: "/temp-phone", enPath: "/en/temp-phone", changeFrequency: "daily", priority: 0.85 },
   { path: "/api-otp", enPath: "/en/api-otp", changeFrequency: "daily", priority: 0.85 },

@@ -96,8 +96,23 @@ export function getExtendedDeliveryLabel(deliveryType?: string | null, metadata?
 
 export function isTravelEsimMetadata(metadata: unknown): boolean {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
-  const raw = (metadata as Record<string, unknown>).bitrefill_delivery_kind;
-  return typeof raw === "string" && raw.trim().toLowerCase() === "esim_new";
+  const rec = metadata as Record<string, unknown>;
+  const raw = rec.bitrefill_delivery_kind;
+  if (typeof raw === "string" && raw.trim().toLowerCase() === "esim_new") return true;
+  const zone = typeof rec.esim_zone === "string" ? rec.esim_zone.trim().toLowerCase() : "";
+  if (zone === "cn_roaming" || zone === "travel_auto") return true;
+  if (typeof rec.esim_data_label === "string" && rec.esim_data_label.trim()) {
+    const mode = String(rec.delivery_mode ?? "").trim().toLowerCase();
+    if (
+      mode !== "manual" &&
+      mode !== "shipping" &&
+      mode !== "preorder_address" &&
+      mode !== "preorder_email"
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function getPublicDeliveryLabel(deliveryType?: string | null, metadata?: unknown): string {

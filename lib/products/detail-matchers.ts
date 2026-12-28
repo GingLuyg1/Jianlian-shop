@@ -117,8 +117,15 @@ export function isTravelEsimDetailProduct(product: ProductDetailMatchTarget | nu
   if (!product) return false;
   const deliveryKind = String(product.metadata?.bitrefill_delivery_kind ?? "").trim().toLowerCase();
   if (deliveryKind === "esim_new") return true;
+  const esimZone = String(product.metadata?.esim_zone ?? "").trim().toLowerCase();
+  if (esimZone === "cn_roaming" || esimZone === "travel_auto") return true;
 
   const { id, slug, name, nameLower, categorySlug, categoryPath } = normalizeDetailTargetFields(product);
+
+  // Keep SIM卡之家 manual eSIM plans (sch-*-esim) on their dedicated structured detail template
+  // even if mounted under an esim/sim-esim category, so they are never mislabeled as instant auto-delivery.
+  if (/^sch-\d+-esim$/i.test(slug) || /^sch-\d+-esim$/i.test(id)) return false;
+
   if (categorySlug === "sim-esim" || categorySlug === "esim" || categorySlug === "travel-esim") return true;
   if (categoryPath.includes("/esim") || categoryPath.includes("sim-esim")) return true;
 

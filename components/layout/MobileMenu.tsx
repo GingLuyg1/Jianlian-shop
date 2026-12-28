@@ -14,6 +14,7 @@ import {
   Home,
   CreditCard,
   Gift,
+  Globe,
   KeyRound,
   Layers,
   LayoutGrid,
@@ -125,9 +126,18 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
     rows
   );
 
-  const resourceCenterItems = visibleMenuItems.filter(
+  const baseResourceItems = visibleMenuItems.filter(
     (item) => item.href === "/products/all" || isCatalogCategoryHref(item.href)
   );
+  const esimNavItem = { label: "全球流量 eSIM", href: "/products/esim", icon: Globe };
+  const simCardIdx = baseResourceItems.findIndex((item) => item.href === "/products/sim-cards");
+  const resourceCenterItems = [...baseResourceItems];
+  if (simCardIdx >= 0) {
+    resourceCenterItems.splice(simCardIdx + 1, 0, esimNavItem);
+  } else {
+    const allIdx = resourceCenterItems.findIndex((item) => item.href === "/products/all");
+    resourceCenterItems.splice(allIdx >= 0 ? allIdx + 1 : 0, 0, esimNavItem);
+  }
   const otpServiceItems = [
     { label: "API 接码", href: "/api-otp", icon: Zap },
     { label: "全球接码", href: "/temp-phone", icon: Smartphone },

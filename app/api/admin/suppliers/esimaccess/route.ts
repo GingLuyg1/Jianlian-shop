@@ -330,13 +330,63 @@ export async function POST(request: Request) {
       const productName = String(input.productName ?? "").trim().slice(0, 120) || `${pkg.name} eSIM`;
       const slug = slugifyPackageCode(packageCode);
 
-      // Try to reuse an existing eSIM category if present
-      const { data: catRows } = await service
+      // Resolve a visible category so newly published eSIM products never fail-closed
+      // under effective-category-visibility (category_id MUST be non-null when active).
+      const { data: allCats } = await service
         .from("categories")
-        .select("id,name,slug")
-        .or("slug.ilike.%esim%,name.ilike.%esim%")
-        .limit(1);
-      const categoryId = catRows?.[0]?.id ?? null;
+        .select("id,name,slug,level,is_active")
+        .order("level", { ascending: true })
+        .order("sort_order", { ascending: true })
+        .limit(200);
+      const activeCats = (allCats ?? []).filter((c) => c.is_active !== false);
+      const locUpper = String(pkg.locationCode ?? "").trim().toUpperCase();
+      const countrySlugCandidates =
+        locUpper === "GB" || locUpper === "UK"
+          ? ["uk", "sim-cards-gb", "sim-gb"]
+          : locUpper === "US"
+            ? ["us", "sim-cards-us", "sim-us"]
+            : locUpper === "JP"
+              ? ["jp", "sim-cards-jp", "sim-jp"]
+              : locUpper === "SG"
+                ? ["sim-cards-sg", "sg", "sim-sg"]
+                : locUpper === "HK"
+                  ? ["sim-hk", "hk", "sim-cards-hk"]
+                  : [];
+      const esimCat = activeCats.find((c) => /esim/i.test(`${c.slug ?? ""} ${c.name ?? ""}`));
+      const countryCat =
+        countrySlugCandidates.length > 0
+          ? activeCats.find((c) => countrySlugCandidates.includes(String(c.slug ?? "").toLowerCase()))
+          : undefined;
+      const globalSimCat = activeCats.find((c) => String(c.slug ?? "").toLowerCase() === "sim-cards-gl");
+      const rootSimCat = activeCats.find((c) => String(c.slug ?? "").toLowerCase() === "sim-cards");
+      const categoryId = esimCat?.id ?? countryCat?.id ?? globalSimCat?.id ?? rootSimCat?.id ?? null;
+
+      const esimZone =
+        pkg.isChinaRoaming
+          ? "cn_roaming"
+          : "travel_auto";
+      const esimCountryCodes: string[] = [];
+      if (locUpper === "CN-3") {
+        esimCountryCodes.push("CN", "HK", "MO");
+      } else if (locUpper.startsWith("CN-")) {
+        esimCountryCodes.push("CN");
+      } else if (locUpper === "UK") {
+        esimCountryCodes.push("GB");
+      } else if (/^[A-Z]{2,3}$/.test(locUpper)) {
+        esimCountryCodes.push(locUpper);
+      }
+      const esimIpExport = pkg.ipExport ? String(pkg.ipExport).trim().toUpperCase() : null;
+      const exportParts = esimIpExport ? esimIpExport.split(/[/,\s]+/).filter(Boolean) : [];
+      const hasHkOrCn = exportParts.some((code) => code === "HK" || code === "MO" || code === "CN");
+      const hasNonHk = exportParts.some((code) => code !== "HK" && code !== "MO" && code !== "CN");
+      const esimSupportsClaude =
+        pkg.ipExitRisk === "low"
+          ? true
+          : pkg.ipExitRisk === "high"
+            ? false
+            : exportParts.length > 0 && hasNonHk && !hasHkOrCn
+              ? true
+              : null;
 
       const { data: existing } = await service
         .from("products")
@@ -368,6 +418,10 @@ export async function POST(request: Request) {
         supplier_binding_status: "bound",
         supplier_auto_purchase_enabled: true,
         supplier_stock_synced_at: new Date().toISOString(),
+        esim_zone: esimZone,
+        ...(esimIpExport ? { esim_ip_export: esimIpExport } : {}),
+        ...(typeof esimSupportsClaude === "boolean" ? { esim_supports_claude: esimSupportsClaude } : {}),
+        ...(esimCountryCodes.length > 0 ? { esim_country_codes: esimCountryCodes } : {}),
         esim_ip_exit_risk: pkg.ipExitRisk,
         esim_ip_exit_hint: pkg.ipExitHint,
         esim_data_label: pkg.dataLabel,

@@ -14,6 +14,7 @@ import {
   isProductEffectivelyVisible,
   isRetiredStorefrontProduct,
 } from "@/lib/catalog/effective-category-visibility.mjs";
+import { sanitizePublicEsimMeta } from "@/lib/products/esim-catalog.mjs";
 import type {
   DeliveryMethod,
   Product,
@@ -157,6 +158,8 @@ export function publicProductMetadata(value: unknown): Record<string, unknown> |
   if (Number.isFinite(salesBoost) && salesBoost > 0) {
     result.sales_boost = Math.trunc(salesBoost);
   }
+  const safeEsimMeta = sanitizePublicEsimMeta(source);
+  Object.assign(result, safeEsimMeta);
   return Object.keys(result).length ? result : null;
 }
 

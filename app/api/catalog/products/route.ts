@@ -16,6 +16,7 @@ import {
   resolveMatchedSlugSkuPrice,
 } from "@/lib/products/public-catalog-sku-summary.mjs";
 import { extractDeliveryModeFromMetadata, isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
+import { isEsimZoneProduct, sanitizePublicEsimMeta } from "@/lib/products/esim-catalog.mjs";
 import { scoreProductSearch } from "@/lib/catalog/catalog-search";
 import { getProductCtrScoreMap, resolveProductCtrScore } from "@/lib/catalog/product-click-score";
 import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
@@ -115,10 +116,12 @@ function extractPublicProductMetadata(rawMeta: unknown): PublicProductMetadata |
   const pinAllSubcategories = Boolean(metaObj?.pin_all_subcategories || metaObj?.pinned_top);
   const rawBoost = Number(metaObj?.sales_boost ?? metaObj?.salesCount ?? 0);
   const salesBoost = Number.isSafeInteger(rawBoost) && rawBoost > 0 ? rawBoost : 0;
-  if (!mode && !subcategory && !pinAllSubcategories && salesBoost <= 0) {
+  const esimMetaRaw = sanitizePublicEsimMeta(metaObj);
+  const esimMeta = Object.keys(esimMetaRaw).length > 0 ? esimMetaRaw : null;
+  if (!mode && !subcategory && !pinAllSubcategories && salesBoost <= 0 && !esimMeta) {
     return null;
   }
-  return { deliveryMode: mode ?? null, subcategory, pinAllSubcategories, salesBoost };
+  return { deliveryMode: mode ?? null, subcategory, pinAllSubcategories, salesBoost, esimMeta };
 }
 
 async function loadPublicCatalogSnapshot(): Promise<CatalogSnapshot> {
@@ -209,6 +212,7 @@ export async function GET(request: Request) {
     const subcategoryFilter = normalizeSubcategory(url.searchParams.get("subcategory"));
     const sortMode = normalizeSortMode(url.searchParams.get("sort"));
     const inStockOnly = ["1", "true"].includes(String(url.searchParams.get("inStockOnly") ?? "").trim().toLowerCase());
+    const esimZoneOnly = ["1", "true"].includes(String(url.searchParams.get("esimZone") ?? "").trim().toLowerCase());
     const keyword = normalizeSearch(url.searchParams.get("keyword"));
     const excludeId = normalizeToken(url.searchParams.get("excludeId"));
     const page = clampNumber(url.searchParams.get("page"), 1, 1, 100000);
@@ -260,6 +264,7 @@ export async function GET(request: Request) {
     const searchScoreByProduct = new Map<string, number>();
     let visible = filteredProducts
       .map((product) => enrichProduct(product, skuMap.get(product.id) ?? [], categoryMap, publicMetaByProduct.get(product.id) ?? null))
+      .filter((product) => !esimZoneOnly || isEsimZoneProduct(product))
       .filter((product) => {
         if (!keyword) return true;
         const score = matchSearchScore(product, skuMap.get(product.id) ?? [], keyword);
@@ -358,6 +363,7 @@ type PublicProductMetadata = {
   subcategory: string | null;
   pinAllSubcategories: boolean;
   salesBoost: number;
+  esimMeta: Record<string, unknown> | null;
 };
 
 function groupSkusByProduct(skus: SkuRow[]) {
@@ -392,6 +398,7 @@ function enrichProduct(
   if (deliveryMode) metadata.delivery_mode = deliveryMode;
   if (subcategory) metadata.subcategory = subcategory;
   if (pinAllSubcategories) metadata.pin_all_subcategories = true;
+  if (publicMeta?.esimMeta) Object.assign(metadata, publicMeta.esimMeta);
 
   return {
     ...product,
