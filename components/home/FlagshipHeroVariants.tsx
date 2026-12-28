@@ -537,11 +537,11 @@ export default function FlagshipHeroVariants({
                       <div className="flex items-center justify-between text-[#8E7866]">
                         <span className="inline-flex items-center gap-1.5 font-bold text-[#17120E]">
                           <Terminal className="h-3.5 w-3.5 text-[#C24D18]" />
-                          POST /v1/sms/order
+                          POST /api/v1/temp-phone/orders
                         </span>
                         <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">200 OK</span>
                       </div>
-                      <div className="mt-2 truncate text-emerald-700">{'{ "order_id": "SMS9184", "sms_code": "682914" }'}</div>
+                      <div className="mt-2 truncate text-emerald-700">{'{ "order_no": "TP2026122801", "status": "waiting" }'}</div>
                     </div>
                   ) : item.accentKind === "sms" ? (
                     <div className="flex items-center justify-between rounded-2xl border border-[#E6D8C8] bg-[#FCF9F4] px-4 py-3">

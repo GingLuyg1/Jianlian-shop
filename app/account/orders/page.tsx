@@ -49,10 +49,7 @@ import {
   isGiftCardOrderProduct,
   parseGiftCardDeliveries,
 } from "@/lib/orders/gift-card-delivery";
-import {
-  formatOrderPaymentMethodLabel,
-  isAdminDemoOrderNo,
-} from "@/lib/orders/admin-demo-orders";
+import { formatOrderPaymentMethodLabel } from "@/lib/orders/payment-method-label";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 import { CountdownTimer, useExpiryReached } from "@/components/ui/CountdownTimer";
@@ -1901,11 +1898,6 @@ function MyOrdersContent() {
                             className="inline-flex items-center gap-1.5 rounded-md font-mono text-[11.5px] font-semibold text-[#5C4B3E] transition-colors hover:text-[#C24D18]"
                           >
                             <span>{order.order_no}</span>
-                            {isAdminDemoOrderNo(order.order_no) ? (
-                              <span className="rounded bg-[#1C1917] px-1.5 py-0.5 font-sans text-[10px] font-bold leading-none text-[#FFF9F2]">
-                                演示
-                              </span>
-                            ) : null}
                             <Copy className="h-3 w-3 opacity-45 transition-opacity group-hover:opacity-100" />
                           </button>
 

@@ -251,7 +251,7 @@ const SIM_BRAND_SPECS: readonly SyncedConveyorProduct[] = [
 ];
 
 const SIM_SCROLL_SPECS_TICKER = [
-  "Giffgaff 英国原生白卡 · ¥68",
+  "Giffgaff 英国原生白卡 · 包邮",
   "Giffgaff 已激活余额 15 英镑",
   "Ultra Mobile PayGo 经典保号",
   "One NZ 纯净原生号段",
@@ -266,12 +266,12 @@ const DIGITAL_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     id: "apple-id-multi",
     code: "US / JP / HK",
     name: "多地区 Apple ID",
-    highlight: "¥7.80 起 · 秒发",
+    highlight: "多区现货 · 秒发",
     detail: "覆盖美区 / 日区 / 港区 / 台区 / 韩区独立新号，支持自助改密与外区应用下载",
     logo: "/assets/apple-id-icon.jpg",
     href: "/products/digital-accounts?category=apple-id",
     tagHeading: "可选区服：",
-    tags: ["美区 ¥7.80", "日区 ¥7.80", "港区 ¥7.80", "台区 ¥12.68", "韩区 19+"],
+    tags: ["美区现货", "日区现货", "港区现货", "台区现货", "韩区 19+"],
     perks: [
       { title: "独享归属", sub: "一人一号安全独立" },
       { title: "支持改密", sub: "无密保或全套资料" },
@@ -349,7 +349,7 @@ const DIGITAL_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "邮箱/手机双验",
     detail: "适配 Midjourney、AI 开发者社群与海外游戏社区，提供老号与全验证成品号",
     logo: "/assets/digital-discord.png",
-    href: "/products/digital-accounts",
+    href: "/products/digital-accounts?category=discord",
     tagHeading: "适用场景：",
     tags: ["Midjourney", "AI 社群", "Web3 社区", "游戏语音频道"],
     perks: [
@@ -365,7 +365,7 @@ const DIGITAL_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "多档年份老号",
     detail: "海外社媒信息获取与品牌运营必备，提供新号与高活跃年份老号，支持绑定修改",
     logo: "/assets/digital-x.svg",
-    href: "/products/digital-accounts",
+    href: "/products/digital-accounts?category=x",
     tagHeading: "可选规格：",
     tags: ["新号成品", "多年老号", "带 2FA 密钥", "品牌运营"],
     perks: [
@@ -381,7 +381,7 @@ const DIGITAL_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "50+ 细分专区",
     detail: "同步涵盖 GitHub、Instagram、TikTok、YouTube 与 Facebook 等 50+ 细分数字账号",
     logo: "/assets/digital-github.png",
-    href: "/products/digital-accounts",
+    href: "/products/digital-accounts?category=github",
     tagHeading: "更多专区：",
     tags: ["GitHub", "Instagram", "TikTok", "YouTube", "Facebook"],
     perks: [
@@ -393,8 +393,8 @@ const DIGITAL_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
 ];
 
 const DIGITAL_SCROLL_TICKER = [
-  "美区 Apple ID · ¥7.80",
-  "日区 / 港区 Apple ID · ¥7.80",
+  "美区 Apple ID · 即买即用",
+  "日区 / 港区 Apple ID · 现货",
   "Gmail 多年权重老号现货",
   "Steam / Telegram / Discord",
   "50+ 海外账号细分专区",
@@ -410,7 +410,7 @@ const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "独享成品 · 官方直充",
     detail: "畅享 OpenAI 旗舰多模态对话、深度思考推理、Deep Research 与图像/视频创作，成品号与代充任选",
     logo: "/assets/ai-chatgpt-icon.jpg",
-    href: "/products/ai-membership",
+    href: "/products/ai-membership?category=chatgpt",
     tagHeading: "支持能力：",
     tags: ["旗舰多模态模型", "深度思考推理", "Deep Research", "Sora / 图像创作", "独享账号"],
     perks: [
@@ -426,7 +426,7 @@ const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "Google AI 会员权益",
     detail: "畅享 Google 旗舰多模态大模型、超长上下文、Deep Research 与 Workspace 生态联动，成品与代充任选",
     logo: "/assets/ai-gemini-icon.jpg",
-    href: "/products/ai-membership",
+    href: "/products/ai-membership?category=gemini",
     tagHeading: "支持能力：",
     tags: ["前沿多模态模型", "超长上下文", "Deep Research", "Google 生态"],
     perks: [
@@ -442,7 +442,7 @@ const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "开发者编码首选",
     detail: "畅享 Anthropic 旗舰编程推理、扩展思考模式、Artifacts 交互预览与项目知识库，成品与代充任选",
     logo: "/assets/ai-claude-icon.jpg",
-    href: "/products/ai-membership",
+    href: "/products/ai-membership?category=claude",
     tagHeading: "支持能力：",
     tags: ["旗舰编程推理", "扩展思考模式", "Artifacts 交互", "长篇深度写作"],
     perks: [
@@ -458,7 +458,7 @@ const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "实时全网检索推理",
     detail: "直连 xAI 旗舰大模型与实时 X 资讯流，支持 DeepSearch 深度检索、深度推理与图像创作，成品与代充任选",
     logo: "/assets/ai-grok-icon.jpg",
-    href: "/products/ai-membership",
+    href: "/products/ai-membership?category=grok",
     tagHeading: "支持能力：",
     tags: ["旗舰实时推理", "DeepSearch", "实时资讯", "图像生成"],
     perks: [
@@ -474,7 +474,7 @@ const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "创作工具与邀请码",
     detail: "持续上新热门海外 AI 效率工具、创意生成平台邀请助力与会员权益",
     logo: "/assets/ai-muse-icon.png",
-    href: "/products/ai-membership",
+    href: "/products/ai-membership?category=muse",
     tagHeading: "热门应用：",
     tags: ["Muse 助力", "AI 绘图", "效率工具", "持续上新"],
     perks: [
@@ -502,7 +502,7 @@ const GIFT_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "多面额 · 官方卡密",
     detail: "直接充值美区 / 日区 App Store 账户余额，安全订阅海外软件、AI 与游戏内购",
     logo: "/assets/apple-gift-card-icon.jpg",
-    href: "/products/gift-cards",
+    href: "/products/gift-cards?category=apple-gift-card",
     tagHeading: "适用消费：",
     tags: ["美区 App Store", "日区 App Store", "付费应用", "iCloud / AI 订阅"],
     perks: [
@@ -518,7 +518,7 @@ const GIFT_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "多区服 · 即兑即玩",
     detail: "支持美区、港区、全球多区服 Steam 钱包充值，购买 3A 大作与创意工坊饰品",
     logo: "/assets/digital-steam.png",
-    href: "/products/gift-cards",
+    href: "/products/gift-cards?category=steam",
     tagHeading: "适用区服：",
     tags: ["美区 USD", "港区 HKD", "全球通用", "大作特卖直充"],
     perks: [
@@ -534,7 +534,7 @@ const GIFT_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "PS5 主机商店直充",
     detail: "覆盖港服、美服、日服 PSN 钱包储值与 PS Plus 会员续费，面额清晰透明",
     logo: "/assets/giftcard-playstation.svg",
-    href: "/products/gift-cards",
+    href: "/products/gift-cards?category=playstation-gift-card",
     tagHeading: "支持用途：",
     tags: ["PS5 / PS4", "PS Plus 会员", "港服点卡", "数字版游戏"],
     perks: [
@@ -550,7 +550,7 @@ const GIFT_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "Switch 官方点卡",
     detail: "任天堂 Switch 官方数字游戏商店充值卡与任亏券余额储值，安全稳妥无风控",
     logo: "/assets/giftcard-nintendo.svg",
-    href: "/products/gift-cards",
+    href: "/products/gift-cards?category=nintendo-eshop",
     tagHeading: "支持用途：",
     tags: ["Switch eShop", "日服点卡", "港服点卡", "NSO 会员"],
     perks: [
@@ -566,7 +566,7 @@ const GIFT_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "海外安卓余额直充",
     detail: "充值美区 / 日区 Google Play 官方账户余额，订阅海外安卓应用与手游内购",
     logo: "/assets/giftcard-google-play-v2.png",
-    href: "/products/gift-cards",
+    href: "/products/gift-cards?category=google-play-gift-card",
     tagHeading: "适用消费：",
     tags: ["Google Play", "海外手游", "YouTube", "Google One"],
     perks: [
@@ -582,7 +582,7 @@ const GIFT_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "主机与 PC 畅玩",
     detail: "适用于 Xbox 主机商店储值与 XGP 会员订阅续费，畅玩数百款正版游戏大作",
     logo: "/assets/giftcard-xbox.svg",
-    href: "/products/gift-cards",
+    href: "/products/gift-cards?category=xbox-gift-card",
     tagHeading: "支持平台：",
     tags: ["Xbox Series", "PC Game Pass", "微软商店", "数字游戏"],
     perks: [
@@ -598,7 +598,7 @@ const GIFT_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "4K 剧集安全续费",
     detail: "通过官方礼品卡安全续费 Netflix 账户余额，无需绑定海外信用卡轻松追剧",
     logo: "/assets/giftcard-netflix-v2.png",
-    href: "/products/gift-cards",
+    href: "/products/gift-cards?category=netflix-gift-card",
     tagHeading: "适用场景：",
     tags: ["4K HDR 影音", "老号续费", "免绑海外卡", "多区可选"],
     perks: [
@@ -614,7 +614,7 @@ const GIFT_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     highlight: "海淘购物与数字消费",
     detail: "适用于美亚、日亚购物结算与 Kindle / Prime 会员消费，即时发货可溯源",
     logo: "/assets/giftcard-amazon.svg",
-    href: "/products/gift-cards",
+    href: "/products/gift-cards?category=amazon-gift-card",
     tagHeading: "支持站点：",
     tags: ["美国亚马逊", "日本亚马逊", "Kindle 书城", "Prime 会员"],
     perks: [
@@ -638,53 +638,53 @@ const API_SMS_ENDPOINTS = [
     id: "order",
     label: "申请号码",
     method: "POST",
-    path: "/v1/sms/order",
-    request: '{ "country": "uk", "service": "apple", "auto_release": true }',
-    response: '{ "code": 200, "order_id": "SMS9184", "phone": "+4474••••821" }',
+    path: "/api/v1/temp-phone/orders",
+    request: '{ "product": "telegram", "country": "england", "operator": "any" }',
+    response: '{ "ok": true, "data": { "order_no": "TP2026122801", "phone": "+4474••••821", "status": "waiting" } }',
   },
   {
     id: "poll",
     label: "获取验证码",
     method: "GET",
-    path: "/v1/sms/code?order_id=SMS9184",
-    request: "Authorization: Bearer jl_live_••••••••••••",
-    response: '{ "status": "received", "sms_code": "682914", "latency_ms": 3120 }',
+    path: "/api/v1/temp-phone/orders/TP2026122801",
+    request: "X-Merchant-Id: MCH_••••••••  Authorization: Bearer <AppSecret>",
+    response: '{ "ok": true, "data": { "status": "received", "code": "682914" } }',
   },
   {
     id: "release",
-    label: "释放号码",
+    label: "取消释放",
     method: "POST",
-    path: "/v1/sms/release",
-    request: '{ "order_id": "SMS9184", "reason": "done" }',
-    response: '{ "status": "released", "refunded": false }',
+    path: "/api/v1/temp-phone/orders/TP2026122801/cancel",
+    request: "X-Merchant-Id: MCH_••••••••  Authorization: Bearer <AppSecret>",
+    response: '{ "ok": true, "data": { "status": "cancelled", "refunded": true } }',
   },
   {
     id: "balance",
     label: "查询余额",
     method: "GET",
-    path: "/v1/account/balance",
-    request: "Authorization: Bearer jl_live_••••••••••••",
-    response: '{ "currency": "CNY", "available": "1280.00", "status": "active" }',
+    path: "/api/v1/user/assets",
+    request: "X-Merchant-Id: MCH_••••••••  Authorization: Bearer <AppSecret>",
+    response: '{ "ok": true, "data": { "balance": "1280.00", "currency": "CNY" } }',
   },
 ] as const;
 
 const API_CAPABILITY_REEL = [
-  { title: "高并发接入", desc: "支持多业务批量自动化取码" },
-  { title: "未收不扣费", desc: "超时自动释放余额原路退回" },
+  { title: "高并发接入", desc: "单商户最高 50 路并发取码" },
+  { title: "未收不扣费", desc: "未出码取消/超时自动退回余额" },
   { title: "180+ 国家池", desc: "多国高质量号段实时动态调度" },
   { title: "标准 REST JSON", desc: "任意语言 5 分钟快速完成集成" },
-  { title: "Webhook 推送", desc: "免轮询即时回调短信内容" },
+  { title: "毫秒级状态轮询", desc: "配套分销订单发货/退款 Webhook" },
   { title: "7×24h 稳定在线", desc: "多线路冗余保障全天候可用" },
 ] as const;
 
 const MARQUEE_FALLBACK_PRODUCTS: LivingMarqueeProduct[] = [
-  { id: "fb-1", name: "美区 Apple ID", priceText: "¥7.80", href: "/products/digital-accounts?category=apple-id" },
-  { id: "fb-2", name: "日本 Apple ID", priceText: "¥7.80", href: "/products/digital-accounts?category=apple-id" },
-  { id: "fb-3", name: "ChatGPT 成品 / 代充", priceText: "AI 会员", href: "/products/ai-membership" },
-  { id: "fb-4", name: "Giffgaff 英国", priceText: "赠 £5 话费", href: "/products/sim-cards?country=uk" },
-  { id: "fb-5", name: "Apple 官方礼品卡", priceText: "多面额可选", href: "/products/gift-cards" },
-  { id: "fb-6", name: "香港 Apple ID", priceText: "¥7.80", href: "/products/digital-accounts?category=apple-id" },
-  { id: "fb-7", name: "Gemini 成品 / 代充", priceText: "Google AI", href: "/products/ai-membership" },
+  { id: "fb-1", name: "美区 Apple ID", priceText: "多区现货", href: "/products/digital-accounts?category=apple-id" },
+  { id: "fb-2", name: "日本 Apple ID", priceText: "多区现货", href: "/products/digital-accounts?category=apple-id" },
+  { id: "fb-3", name: "ChatGPT 成品 / 代充", priceText: "AI 会员", href: "/products/ai-membership?category=chatgpt" },
+  { id: "fb-4", name: "Giffgaff 英国", priceText: "原生实体", href: "/products/sim-cards?country=uk" },
+  { id: "fb-5", name: "Apple 官方礼品卡", priceText: "多面额可选", href: "/products/gift-cards?category=apple-gift-card" },
+  { id: "fb-6", name: "香港 Apple ID", priceText: "多区现货", href: "/products/digital-accounts?category=apple-id" },
+  { id: "fb-7", name: "Gemini 成品 / 代充", priceText: "Google AI", href: "/products/ai-membership?category=gemini" },
   { id: "fb-8", name: "Ultra Mobile 美国", priceText: "原生实体", href: "/products/sim-cards?country=us" },
 ];
 
@@ -783,11 +783,11 @@ const STICKY_CHAPTERS = [
     shortLabel: "API 接码",
     tabLabel: "API 接码",
     icon: Zap,
-    categoryHref: "/api-otp",
+    categoryHref: "/temp-phone",
     title: "标准 REST API 接码，自动化批量接入。",
-    desc: "为开发团队与业务系统提供高并发短信验证码开放接口，支持按需拉号、自动回调与余额查询，未收到验证码不扣费。",
-    primaryLabel: "进入 API 接码",
-    primaryHref: "/api-otp",
+    desc: "为开发团队与业务系统提供高并发手机短信接码开放接口（单商户并发 50），支持按需拉号、状态轮询与取消退费；如需邮箱接码请前往「API 邮箱接码」。",
+    primaryLabel: "打开手机接码",
+    primaryHref: "/temp-phone",
     secondaryLabel: "查看接口文档",
     secondaryHref: "/api-docs",
   },
@@ -946,18 +946,18 @@ const GLOBAL_SMS_SCROLL_TICKER = [
 
 const LIVE_API_DEMOS = [
   {
-    method: "POST /v1/sms/order",
-    payload: '{ "region": "uk", "auto": true }',
-    response: "→ 200 OK · #SMS9184",
+    method: "POST /api/v1/temp-phone/orders",
+    payload: '{ "product": "telegram", "country": "england" }',
+    response: "→ 200 OK · #TP2026122801",
   },
   {
-    method: "GET /v1/sms/code?id=SMS9184",
-    payload: '{ "wait": 5000, "format": "json" }',
-    response: "→ 200 OK · 682914 (3.2s)",
+    method: "GET /api/v1/temp-phone/orders/TP2026122801",
+    payload: "X-Merchant-Id: MCH_••••  Bearer <AppSecret>",
+    response: "→ 200 OK · code: 682914",
   },
   {
-    method: "GET /v1/account/balance",
-    payload: '{ "currency": "CNY" }',
+    method: "GET /api/v1/user/assets",
+    payload: "X-Merchant-Id: MCH_••••  Bearer <AppSecret>",
     response: "→ 200 OK · ready: true",
   },
 ] as const;
@@ -2661,6 +2661,9 @@ export default function FlagshipHomeExperience({
     const cachedDepthNodes = stageRootRef.current
       ? Array.from(stageRootRef.current.querySelectorAll<HTMLElement>('[data-scroll-depth="true"]'))
       : [];
+    const cachedScaleCards = stageRootRef.current
+      ? Array.from(stageRootRef.current.querySelectorAll<HTMLElement>('[data-scroll-scale-card="true"]'))
+      : [];
 
     const releaseLocksOnUserInput = () => {
       chapterLockRef.current = null;
@@ -2760,7 +2763,7 @@ export default function FlagshipHomeExperience({
         window.dispatchEvent(new CustomEvent("jianlian:home-auto-sidebar", { detail: { open: false } }));
       }
 
-      if (!reducedMotion) {
+      if (!reducedMotion && document.documentElement.dataset.storefrontNavigating !== "true") {
         if (heroDriftRef.current) {
           const heroExit = Math.max(0, Math.min(1, window.scrollY / (vh * 0.72)));
           heroDriftRef.current.style.setProperty("--hero-exit", heroExit.toFixed(4));
@@ -2773,12 +2776,44 @@ export default function FlagshipHomeExperience({
           const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / vh;
           depthValues[i] = Math.max(-1, Math.min(1, centerOffset));
         }
+
+        const focusY = vh * 0.52;
+        const cardDValues = new Float32Array(cachedScaleCards.length);
+        const cardEaseValues = new Float32Array(cachedScaleCards.length);
+        for (let i = 0; i < cachedScaleCards.length; i += 1) {
+          const rect = cachedScaleCards[i].getBoundingClientRect();
+          const span = Math.max(vh * 0.72, rect.height * 0.85);
+          const d = Math.max(-1, Math.min(1, (rect.top + rect.height * 0.5 - focusY) / span));
+          const absD = Math.abs(d);
+          cardDValues[i] = d;
+          cardEaseValues[i] = absD * absD * (3 - 2 * absD);
+        }
+
+        const chapterEaseValues = new Float32Array(chapterRefs.current.length);
+        for (let i = 0; i < chapterRefs.current.length; i += 1) {
+          const ch = chapterRefs.current[i];
+          if (!ch) continue;
+          const rect = ch.getBoundingClientRect();
+          const span = Math.max(vh * 0.65, rect.height * 0.9);
+          const absD = Math.min(1, Math.abs(rect.top + rect.height * 0.5 - focusY) / span);
+          chapterEaseValues[i] = absD * absD * (3 - 2 * absD);
+        }
+
         if (document.documentElement.dataset.perfTier !== "lite") {
           for (let i = 0; i < cachedDepthNodes.length; i += 1) {
             const el = cachedDepthNodes[i];
             const clamped = depthValues[i];
             el.style.setProperty("--p", clamped.toFixed(4));
             el.style.setProperty("--p-abs", Math.abs(clamped).toFixed(4));
+          }
+          for (let i = 0; i < cachedScaleCards.length; i += 1) {
+            const el = cachedScaleCards[i];
+            el.style.setProperty("--card-d", cardDValues[i].toFixed(4));
+            el.style.setProperty("--card-ease", cardEaseValues[i].toFixed(4));
+          }
+          for (let i = 0; i < chapterRefs.current.length; i += 1) {
+            const ch = chapterRefs.current[i];
+            if (ch) ch.style.setProperty("--chapter-ease", chapterEaseValues[i].toFixed(4));
           }
         }
       }
@@ -2834,7 +2869,8 @@ export default function FlagshipHomeExperience({
   }, [isMobile]);
 
   const getCategoryCount = (href: string): number | undefined => {
-    const matched = categories.find((c) => c.href === href);
+    const normalizedTarget = href.replace(/^\/en(?=\/|$)/, "");
+    const matched = categories.find((c) => c.href.replace(/^\/en(?=\/|$)/, "") === normalizedTarget);
     if (matched?.primaryCategoryId && liveCounts) {
       return liveCounts.byPrimaryId[matched.primaryCategoryId];
     }
@@ -3075,16 +3111,16 @@ export default function FlagshipHomeExperience({
                     {chapter.desc}
                   </p>
 
-                  <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                  <div className="mt-5 flex flex-wrap items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
                     <ShowcaseActionLink
-                      href={chapter.primaryHref}
+                      href={localizeStorefrontHref(chapter.primaryHref, locale)}
                       label={chapter.primaryLabel}
                       variant="primary"
                       darkSurface={false}
                       onNavigateClick={onNavigateClick}
                     />
                     <ShowcaseActionLink
-                      href={chapter.secondaryHref}
+                      href={localizeStorefrontHref(chapter.secondaryHref, locale)}
                       label={chapter.secondaryLabel}
                       variant="secondary"
                       darkSurface={false}
@@ -3102,6 +3138,7 @@ export default function FlagshipHomeExperience({
             data-testid="sticky-stage-wrapper"
             className="relative z-20 lg:sticky lg:top-[max(92px,calc(50dvh-236px))] lg:col-span-7"
           >
+            <div data-scroll-scale-card="true" className={styles.scrollFocusCard}>
             <div
               onPointerMove={handleSpotlightMove}
               className={cn("flex flex-col rounded-[34px] p-6 xl:p-7", styles.ivoryStageShell, styles.spotlightCard)}
@@ -3215,6 +3252,7 @@ export default function FlagshipHomeExperience({
                 </div>
               </div>
             </div>
+            </div>
           </div>
         </div>
 
@@ -3231,6 +3269,7 @@ export default function FlagshipHomeExperience({
             data-testid="sticky-comms-stage-wrapper"
             className="relative z-20 order-2 lg:sticky lg:top-[max(92px,calc(50dvh-236px))] lg:order-1 lg:col-span-7"
           >
+            <div data-scroll-scale-card="true" className={styles.scrollFocusCard}>
             <div
               onPointerMove={handleSpotlightMove}
               className={cn("flex flex-col rounded-[34px] p-6 xl:p-7", styles.ivoryStageShell, styles.spotlightCard)}
@@ -3277,7 +3316,7 @@ export default function FlagshipHomeExperience({
               </div>
 
               {/* 原地 Cross-Morph 通信双舞台 */}
-              <div className="relative z-10 mt-5 h-[438px] overflow-hidden">
+              <div className="relative z-10 mt-5 h-[412px] overflow-hidden xl:h-[430px]">
                 {/* Scene 4：API 接码（晨雾香槟暖瓷实时调试台） */}
                 <div
                   data-testid="sticky-scene-4"
@@ -3383,6 +3422,7 @@ export default function FlagshipHomeExperience({
                 </div>
               </div>
             </div>
+            </div>
           </div>
 
           {/* 右 5 列：API 接码 & 全球接码独立滚动介绍章节 */}
@@ -3433,16 +3473,16 @@ export default function FlagshipHomeExperience({
                     {chapter.desc}
                   </p>
 
-                  <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                  <div className="mt-5 flex flex-wrap items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
                     <ShowcaseActionLink
-                      href={chapter.primaryHref}
+                      href={localizeStorefrontHref(chapter.primaryHref, locale)}
                       label={chapter.primaryLabel}
                       variant="primary"
                       darkSurface={false}
                       onNavigateClick={onNavigateClick}
                     />
                     <ShowcaseActionLink
-                      href={chapter.secondaryHref}
+                      href={localizeStorefrontHref(chapter.secondaryHref, locale)}
                       label={chapter.secondaryLabel}
                       variant="secondary"
                       darkSurface={false}
@@ -3466,7 +3506,6 @@ export default function FlagshipHomeExperience({
         ref={(el) => {
           sectionRefs.current[2] = el;
         }}
-        style={{ contentVisibility: "auto", containIntrinsicSize: "auto 820px" }}
         className="relative w-full scroll-mt-20 bg-transparent px-6 py-16 text-[#241B15] xl:px-14 xl:py-20"
       >
         <div className="mx-auto w-full max-w-[1320px] space-y-8">
@@ -3484,8 +3523,8 @@ export default function FlagshipHomeExperience({
             {HOME_PARTNER_PROMO_SLOTS.map((slot) => {
               const hasLink = Boolean(slot.href && slot.href.trim().length > 0);
               return (
+                <div key={slot.id} data-scroll-scale-card="true" className={styles.scrollFocusCard}>
                 <article
-                  key={slot.id}
                   data-testid={`partner-ad-slot-${slot.id}`}
                   onPointerMove={handleSpotlightMove}
                   className={cn(
@@ -3557,6 +3596,7 @@ export default function FlagshipHomeExperience({
                     )}
                   </div>
                 </article>
+                </div>
               );
             })}
           </div>
@@ -3586,7 +3626,7 @@ export default function FlagshipHomeExperience({
             <div data-reveal="true" className={cn("grid items-stretch gap-5 lg:grid-cols-12", styles.scrollReveal, styles.revealDelay1)}>
               <div
                 data-scroll-depth="true"
-                style={{ "--scroll-y-factor": "8px" } as CSSProperties}
+                style={{ "--scroll-y-factor": "8px", "--scroll-scale-factor": "0.055" } as CSSProperties}
                 onPointerMove={handleSpotlightMove}
                 className={cn(
                   "group relative flex flex-col justify-between overflow-hidden rounded-[30px] bg-gradient-to-br from-white/94 via-[#FFF9F2]/90 to-[#F9E9D8]/86 p-7 lg:col-span-5 xl:p-8",
@@ -3685,7 +3725,7 @@ export default function FlagshipHomeExperience({
 
               <div
                 data-scroll-depth="true"
-                style={{ "--scroll-y-factor": "-4px" } as CSSProperties}
+                style={{ "--scroll-y-factor": "-4px", "--scroll-scale-factor": "0.055" } as CSSProperties}
                 onPointerMove={handleSpotlightMove}
                 className={cn(
                   "group relative flex flex-col justify-between overflow-hidden rounded-[30px] p-7 lg:col-span-4 xl:p-8",
@@ -3721,7 +3761,7 @@ export default function FlagshipHomeExperience({
 
               <div
                 data-scroll-depth="true"
-                style={{ "--scroll-y-factor": "10px" } as CSSProperties}
+                style={{ "--scroll-y-factor": "10px", "--scroll-scale-factor": "0.055" } as CSSProperties}
                 onPointerMove={handleSpotlightMove}
                 className={cn(
                   "group relative flex flex-col justify-between overflow-hidden rounded-[30px] p-7 text-white lg:col-span-3",
@@ -3817,7 +3857,6 @@ export default function FlagshipHomeExperience({
         ref={(el) => {
           sectionRefs.current[4] = el;
         }}
-        style={{ contentVisibility: "auto", containIntrinsicSize: "auto 860px" }}
         className="relative flex min-h-[100dvh] w-full scroll-mt-20 flex-col justify-between bg-transparent px-6 pb-10 pt-24 xl:px-14"
       >
         <div className="mx-auto flex w-full max-w-[1320px] flex-1 items-center">
@@ -3903,8 +3942,8 @@ export default function FlagshipHomeExperience({
                   {[...CLOSING_BRAND_ROW_1, ...CLOSING_BRAND_ROW_1].map((brand, idx) => (
                     <Link
                       key={`r1-${brand.name}-${idx}`}
-                      href={brand.href}
-                      onClick={(e) => onNavigateClick(e, brand.href)}
+                      href={localizeStorefrontHref(brand.href, locale)}
+                      onClick={(e) => onNavigateClick(e, localizeStorefrontHref(brand.href, locale))}
                       className={cn(
                         "group flex min-w-[236px] shrink-0 items-center gap-4 rounded-[26px] px-5 py-4",
                         styles.closingBrandTileLarge
@@ -3930,8 +3969,8 @@ export default function FlagshipHomeExperience({
                   {[...CLOSING_BRAND_ROW_2, ...CLOSING_BRAND_ROW_2].map((brand, idx) => (
                     <Link
                       key={`r2-${brand.name}-${idx}`}
-                      href={brand.href}
-                      onClick={(e) => onNavigateClick(e, brand.href)}
+                      href={localizeStorefrontHref(brand.href, locale)}
+                      onClick={(e) => onNavigateClick(e, localizeStorefrontHref(brand.href, locale))}
                       className={cn(
                         "group flex min-w-[236px] shrink-0 items-center gap-4 rounded-[26px] px-5 py-4",
                         styles.closingBrandTileLarge
@@ -3957,8 +3996,8 @@ export default function FlagshipHomeExperience({
                   {[...CLOSING_BRAND_ROW_3, ...CLOSING_BRAND_ROW_3].map((brand, idx) => (
                     <Link
                       key={`r3-${brand.name}-${idx}`}
-                      href={brand.href}
-                      onClick={(e) => onNavigateClick(e, brand.href)}
+                      href={localizeStorefrontHref(brand.href, locale)}
+                      onClick={(e) => onNavigateClick(e, localizeStorefrontHref(brand.href, locale))}
                       className={cn(
                         "group flex min-w-[236px] shrink-0 items-center gap-4 rounded-[26px] px-5 py-4",
                         styles.closingBrandTileLarge

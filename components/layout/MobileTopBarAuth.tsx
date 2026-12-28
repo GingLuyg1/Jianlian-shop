@@ -44,11 +44,12 @@ export default function MobileTopBarAuth() {
     );
   }
 
+  const isEn = pathname === "/en" || pathname.startsWith("/en/");
   if (user) {
     return (
       <div className="flex shrink-0 items-center gap-1">
         <Link
-          href="/products/account-recharge"
+          href={isEn ? "/en/products/account-recharge" : "/products/account-recharge"}
           className="inline-flex h-7 items-center gap-0.5 rounded-full border border-orange-200/80 bg-orange-50/70 px-2 text-[11px] font-semibold text-primary transition-colors hover:bg-orange-100/70"
           title="账户余额"
         >

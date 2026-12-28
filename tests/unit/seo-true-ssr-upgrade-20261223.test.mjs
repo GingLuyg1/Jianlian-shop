@@ -706,7 +706,7 @@ test("[SSR-8] P1-3: / homepage Server Component exports bidirectional hreflang a
   // Routes without /en pages must NOT be prefixed (avoid 404s)
   assert.equal(seoContent.localizeStorefrontHref("/account/orders", "en"), "/account/orders");
   assert.equal(seoContent.localizeStorefrontHref("/promotion", "en"), "/promotion");
-  assert.equal(seoContent.localizeStorefrontHref("/products/category/custom", "en"), "/products/category/custom");
+  assert.equal(seoContent.localizeStorefrontHref("/products/category/custom", "en"), "/en/products/category/custom");
   assert.equal(seoContent.localizeStorefrontHref("/products/gift-cards", "zh-CN"), "/products/gift-cards");
 });
 

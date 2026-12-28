@@ -1,6 +1,6 @@
 "use client";
 
-import { type MouseEvent as ReactMouseEvent, useMemo, useState } from "react";
+import { type MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -201,8 +201,56 @@ export default function FlagshipMobileHome({
     locale
   );
 
+  const mobileRootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+    if (reducedMotion || document.documentElement.dataset.perfTier === "lite") return;
+    const root = mobileRootRef.current;
+    if (!root) return;
+    const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-mobile-scroll-scale="true"]'));
+    if (cards.length === 0) return;
+
+    let rafId = 0;
+    const syncScale = () => {
+      rafId = 0;
+      if (document.documentElement.dataset.storefrontNavigating === "true") return;
+      if (document.documentElement.dataset.perfTier === "lite") return;
+      const vh = window.innerHeight || 720;
+      const focusY = vh * 0.52;
+      const values = new Float32Array(cards.length);
+      for (let i = 0; i < cards.length; i += 1) {
+        const rect = cards[i].getBoundingClientRect();
+        const span = Math.max(vh * 0.68, rect.height * 0.9);
+        const absD = Math.min(1, Math.abs(rect.top + rect.height * 0.5 - focusY) / span);
+        values[i] = absD * absD * (3 - 2 * absD);
+      }
+      for (let i = 0; i < cards.length; i += 1) {
+        const ease = values[i];
+        const scale = 1 - ease * 0.055;
+        const opacity = 1 - ease * 0.14;
+        cards[i].style.transform = `scale(${scale.toFixed(4)})`;
+        cards[i].style.opacity = opacity.toFixed(4);
+      }
+    };
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(syncScale);
+    };
+    syncScale();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
   return (
     <div
+      ref={mobileRootRef}
       data-testid="flagship-home-mobile"
       className="w-full space-y-5 overflow-x-clip bg-transparent px-3 pb-10 pt-3 text-[#241B15]"
     >
@@ -438,7 +486,7 @@ export default function FlagshipMobileHome({
       </section>
 
       {/* 4. 手机端全球接码 × REST API 晨雾香槟暖瓷卡片 */}
-      <section data-testid="mobile-otp-workspace" className={cn("rounded-[26px] p-4", styles.champagneInboxSurface)}>
+      <section data-mobile-scroll-scale="true" data-testid="mobile-otp-workspace" className={cn("rounded-[26px] p-4", styles.champagneInboxSurface)}>
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 text-xs font-black text-[#17120E]">
             {otpTab === "sms" ? (
@@ -510,18 +558,18 @@ export default function FlagshipMobileHome({
             <div className="rounded-2xl border border-[#E6D8C8] bg-white p-3 font-mono text-[11px] leading-5 shadow-sm">
               <div className="flex items-center gap-2">
                 <span className="rounded bg-[#FAF0E4] px-1.5 py-0.5 text-[10px] font-black text-[#9A4B24]">POST</span>
-                <span className="truncate font-bold text-[#17120E]">/v1/sms/order</span>
+                <span className="truncate font-bold text-[#17120E]">/api/v1/temp-phone/orders</span>
               </div>
-              <div className="mt-1.5 truncate text-[#645345]">{'{ "country": "uk", "service": "apple" }'}</div>
-              <div className="mt-1 truncate font-semibold text-emerald-700">{'→ 200 OK · "sms_code": "682914"'}</div>
+              <div className="mt-1.5 truncate text-[#645345]">{'{ "product": "telegram", "country": "england" }'}</div>
+              <div className="mt-1 truncate font-semibold text-emerald-700">{'→ 200 OK · "order_no": "TP2026122801"'}</div>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Link
-                href={localizeStorefrontHref("/api-otp", locale)}
-                onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/api-otp", locale))}
+                href={localizeStorefrontHref("/temp-phone", locale)}
+                onClick={(e) => onNavigateClick(e, localizeStorefrontHref("/temp-phone", locale))}
                 className="flex h-10 items-center justify-center rounded-xl bg-[#1C1917] text-xs font-bold text-white"
               >
-                进入 API 接码
+                打开手机接码
               </Link>
               <Link
                 href={localizeStorefrontHref("/api-docs", locale)}
@@ -538,6 +586,7 @@ export default function FlagshipMobileHome({
       {/* 5. 高频子专区直达（保留真实后台分类同步） */}
       {mobileSecondaryItems.length > 0 ? (
         <section
+          data-mobile-scroll-scale="true"
           data-testid="mobile-secondary-direct-grid"
           className={cn("rounded-[24px] p-4", styles.porcelainCard)}
         >
@@ -664,6 +713,7 @@ export default function FlagshipMobileHome({
             return (
               <article
                 key={slot.id}
+                data-mobile-scroll-scale="true"
                 data-testid={`mobile-partner-slot-${slot.id}`}
                 className={cn("overflow-hidden rounded-[24px] p-3.5", styles.porcelainCard)}
               >

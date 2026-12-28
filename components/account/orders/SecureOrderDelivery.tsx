@@ -11,7 +11,6 @@ import { GiftCardDeliveryView, type GiftCardOrderSummary } from "@/components/or
 import { isMuseBoostOrderProductName, MuseBoostStatusCard } from "@/components/orders/MuseBoostStatusCard";
 import { parseEsimDeliveryBlocks } from "@/lib/orders/esim-delivery";
 import { isGiftCardOrderProduct, parseGiftCardDeliveries } from "@/lib/orders/gift-card-delivery";
-import { getAdminDemoDeliveriesByNo, isAdminDemoOrderNo } from "@/lib/orders/admin-demo-orders";
 import { pollForPaymentDelivery } from "@/lib/orders/delivery-polling.mjs";
 import { normalizeOrderStatus, normalizePaymentStatus } from "@/lib/orders/order-status";
 import { openPublicSupport } from "@/lib/support/open-public-support";
@@ -147,14 +146,6 @@ export function SecureOrderDelivery({
 
   const loadDelivery = useCallback(async () => {
     if (!orderNo || !canLoadPaidDelivery) return "pending" as const;
-    if (isAdminDemoOrderNo(orderNo)) {
-      const demoRows = getAdminDemoDeliveriesByNo(orderNo);
-      setDeliveryResult({ orderNo, rows: demoRows });
-      setError(false);
-      setRequested(true);
-      setLoading(false);
-      return demoRows.length > 0 ? ("delivered" as const) : ("pending" as const);
-    }
     const active = activeRequestRef.current;
     if (active?.orderNo === orderNo && !active.controller.signal.aborted) return "pending" as const;
     active?.controller.abort();
@@ -329,7 +320,7 @@ export function SecureOrderDelivery({
               {copiedId === "__all__" ? "已复制全部" : "复制全部"}
             </button>
           ) : null}
-          {canLoadPaidDelivery && !isAdminDemoOrderNo(orderNo) ? (
+          {canLoadPaidDelivery ? (
             <button
               type="button"
               onClick={() => void loadDelivery()}

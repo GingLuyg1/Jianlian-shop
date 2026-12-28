@@ -210,10 +210,22 @@
 /* 第一页滚轮联动纵深缩放：最顶部 scale=1 最大，往下滚动平滑缩小、往上滚动反向放大回满 */
 .scrollHeroDrift {
   --hero-exit: 0;
-  transform-origin: center 44%;
+  transform-origin: center 56%;
   will-change: transform, opacity;
-  transform: translate3d(0, calc(var(--hero-exit) * -28px), 0) scale(calc(1 - var(--hero-exit) * 0.18));
-  opacity: calc(1 - var(--hero-exit) * 0.34);
+  transform: translate3d(0, calc(var(--hero-exit) * -14px), 0) scale(calc(1 - var(--hero-exit) * 0.14));
+  opacity: calc(1 - var(--hero-exit) * 0.28);
+}
+
+/* 双向平滑视口中心距离缩放：往下滚上卡缩小退场、下卡放大居中；往上滚自然反转 */
+.scrollFocusCard {
+  --card-d: 0;
+  --card-ease: 0;
+  transform-origin: center center;
+  will-change: transform, opacity;
+  transform:
+    translate3d(0, calc(var(--card-d) * 14px), 0)
+    scale(calc(1 - var(--card-ease) * 0.085));
+  opacity: calc(1 - var(--card-ease) * 0.24);
 }
 
 .scrollDepthHeroCard {
@@ -858,8 +870,8 @@
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   transition:
-    opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 340ms cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .stickyStageLayer[data-state="active"] {
@@ -871,24 +883,27 @@
 
 .stickyStageLayer[data-state="above"] {
   opacity: 0;
-  transform: translate3d(0, -14px, 0) scale(0.99);
+  transform: translate3d(0, -22px, 0) scale(0.955);
   pointer-events: none;
   z-index: 1;
 }
 
 .stickyStageLayer[data-state="below"] {
   opacity: 0;
-  transform: translate3d(0, 14px, 0) scale(0.99);
+  transform: translate3d(0, 22px, 0) scale(0.955);
   pointer-events: none;
   z-index: 1;
 }
 
 .chapterBlock {
-  transition: opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  --chapter-ease: 0;
+  transform-origin: left center;
+  transform: scale(calc(1 - var(--chapter-ease) * 0.045));
+  transition: opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .chapterBlock[data-active="false"] {
-  opacity: 0.42;
+  opacity: calc(0.42 + (1 - var(--chapter-ease)) * 0.22);
 }
 
 .chapterBlock[data-active="true"] {
@@ -1381,8 +1396,10 @@
   .parallaxImageWrap,
   .parallaxFloatSlow,
   .scrollHeroDrift,
+  .scrollFocusCard,
   .scrollDepthHeroCard,
   .scrollOffsetLayer,
+  .chapterBlock,
   .tiltSurface,
   .metalBalanceCard,
   .specimenCard:hover,
@@ -1448,9 +1465,11 @@
 
 :global(html[data-perf-tier="lite"]) .parallaxImageWrap,
 :global(html[data-perf-tier="lite"]) .parallaxFloatSlow,
+:global(html[data-perf-tier="lite"]) .scrollFocusCard,
 :global(html[data-perf-tier="lite"]) .scrollDepthHeroCard,
 :global(html[data-perf-tier="lite"]) .scrollOffsetLayer {
   transform: none !important;
+  opacity: 1 !important;
   will-change: auto !important;
 }
 

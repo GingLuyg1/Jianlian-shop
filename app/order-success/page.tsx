@@ -46,7 +46,7 @@ import type { OrderRecord } from "@/lib/orders/order-types";
 import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
 import { WhiteLabelReceiptButton } from "@/components/orders/WhiteLabelReceiptModal";
 import { extractFaceValueParts, isGiftCardOrderProduct } from "@/lib/orders/gift-card-delivery";
-import { formatOrderPaymentMethodLabel, getAdminDemoOrderByNo, isAdminDemoOrderNo } from "@/lib/orders/admin-demo-orders";
+import { formatOrderPaymentMethodLabel } from "@/lib/orders/payment-method-label";
 import { parseOrderShippingInfo } from "@/lib/orders/shipping-info";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
@@ -173,18 +173,6 @@ function OrderSuccessPageContent() {
         setError("缺少订单编号");
         setLoading(false);
       }
-      return;
-    }
-
-    if (isAdminDemoOrderNo(orderNo)) {
-      const demoOrder = getAdminDemoOrderByNo(orderNo);
-      if (demoOrder) {
-        setOrder(demoOrder);
-        setError("");
-      } else {
-        setError("未找到对应的演示订单");
-      }
-      setLoading(false);
       return;
     }
 

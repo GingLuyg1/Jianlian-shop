@@ -212,13 +212,14 @@ test("[WP5-10] AdminModulePermissionsPanel preserves other admins' unsaved permi
   assert.match(src, /await loadAdminUsers\(\{ silent: true, onlyResetUserId: row\.user_id \}\)/);
 });
 
-test("[WP5-11] Orders page & admin-demo-orders strip hardcoded personal email and isolate otpCountdown 1Hz timer", () => {
+test("[WP5-11] Orders page removes admin-demo-orders completely, strips hardcoded personal email and isolates otpCountdown 1Hz timer", () => {
   const ordersPage = read("app/account/orders/page.tsx");
-  const demoOrders = read("lib/orders/admin-demo-orders.ts");
+  const orderSuccess = read("app/order-success/page.tsx");
 
+  assert.equal(fs.existsSync(path.join(process.cwd(), "lib/orders/admin-demo-orders.ts")), false);
   assert.doesNotMatch(ordersPage, /gac000189@gmail\.com/i);
-  assert.doesNotMatch(demoOrders, /gac000189@gmail\.com/i);
-  assert.match(demoOrders, /demo@jianlian\.shop/);
+  assert.doesNotMatch(ordersPage, /isAdminDemoOrderNo/);
+  assert.doesNotMatch(orderSuccess, /isAdminDemoOrderNo|JL-DEMO-/);
   assert.doesNotMatch(ordersPage, /setOtpCountdown\(/);
   assert.match(ordersPage, /otpCooldownUntilMs/);
   assert.match(ordersPage, /CountdownTimer/);

@@ -398,7 +398,7 @@ function BasicSettings({ settings, saving, dirty, onChange, onSave }: SettingsSe
 
       <SettingsCard
         title="商城前台商品展示开关"
-        description="控制商品列表卡片与商品详情页是否展示库存数量和划线原价。"
+        description="控制商品列表卡片与商品详情页是否展示当前剩余库存件数。"
         badge={<LiveBadge />}
       >
         <div className="grid gap-3 md:grid-cols-2">
@@ -407,12 +407,6 @@ function BasicSettings({ settings, saving, dirty, onChange, onSave }: SettingsSe
             description="开启后前台商品卡片与详情页显示当前剩余库存件数。"
             checked={settings.show_stock}
             onCheckedChange={(checked) => onChange({ show_stock: checked })}
-          />
-          <EditableSwitch
-            title="展示商品划线原价"
-            description="开启后有配置原价的商品将显示原价对比效果。"
-            checked={settings.show_original_price}
-            onCheckedChange={(checked) => onChange({ show_original_price: checked })}
           />
         </div>
       </SettingsCard>
@@ -433,7 +427,6 @@ function BasicSettings({ settings, saving, dirty, onChange, onSave }: SettingsSe
             site_description: settings.site_description,
             site_subtitle: settings.site_description,
             show_stock: settings.show_stock,
-            show_original_price: settings.show_original_price,
           })
         }
       />

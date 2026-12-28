@@ -49,6 +49,12 @@ export const CATALOG_EXACT_EN_MAP: Record<string, string> = {
   // L3 Subcategories
   "Sim卡": "Physical SIM",
   "Esim卡": "eSIM",
+  "TG飞机成品号 ｢0–30天｣": "TG Ready Accounts (0–30d)",
+  "TG飞机成品号 ｢0-30天｣": "TG Ready Accounts (0–30d)",
+  "【TG飞机成品号 ｢0–30天｣】自动发货 · 独享账号": "[TG Ready Accounts (0–30d)] Instant Auto-Delivery · Dedicated Account",
+  "多区可选": "Multi-Region",
+  "免绑外卡": "No Foreign Card",
+  "三站余额转出": "Cross-Site Transfer",
   "TG飞机成品号 ｢30天+｣": "TG Ready Accounts (30d+)",
   "TG 飞机电报API ｢180天+｣": "TG API Accounts (180d+)",
   "TG 飞机电报API ｢365天+｣": "TG API Accounts (365d+)",
@@ -943,6 +949,10 @@ function translateTgAgeToken(raw: string): string {
   if (agedDays) return `Aged ${agedDays[1]}d${agedDays[2]}${promo}`;
   const yrs = clean.match(/^(\d+)\s*年(\+?)(.*)$/);
   if (yrs) return `${yrs[1]} Yr${yrs[1] === "1" ? "" : "s"}${yrs[2]}${yrs[3] ? ` ${yrs[3].trim()}` : ""}${promo}`;
+  const daysRange = clean.match(/^(\d+)\s*[~～–-]\s*(\d+)\s*天\s*(随机)?$/);
+  if (daysRange) return `${daysRange[1]}–${daysRange[2]}d${daysRange[3] ? " Random" : ""}${promo}`;
+  const fullDays = clean.match(/^满\s*(\d+)\s*天\s*(\+?)$/);
+  if (fullDays) return `${fullDays[1]}d${fullDays[2] || "+"}${promo}`;
   const days = clean.match(/^(\d+)\s*天\s*(\+?)$/);
   if (days) return `${days[1]}d${days[2]}${promo}`;
   const barePlus = clean.match(/^(\d+)\+$/);
