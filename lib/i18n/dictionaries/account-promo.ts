@@ -1022,4 +1022,20 @@ export const ACCOUNT_PROMO_EN_MAP: Record<string, string> = {
   "游客订单": "Guest Order",
   "发货时间：": "Delivered At: ",
   "商家备注：": "Merchant Note: ",
+  // Package C /tickets draft persistence & high-impact EN polish
+  "已暂存工单草稿，登录后自动恢复": "Ticket draft saved — it will restore automatically after signing in.",
+  "去登录并保留草稿": "Sign In & Keep Draft",
+  "已恢复工单内容，请重新选择图片或附件后再提交": "Ticket draft restored. Please re-attach any images or files before submitting.",
+  "已恢复登录前暂存的工单草稿": "Restored your saved ticket draft from before signing in.",
+  "提示：提交工单需先登录正式账号，点击登录将自动暂存当前已填内容（已下单游客也可在订单查询页核验订单）。":
+    "Note: Submitting a ticket requires signing in. Your current draft will be saved automatically (guest buyers can also check orders on the Order Lookup page).",
+  "提交工单需先登录，当前填写内容将在点击登录或提交时自动暂存":
+    "Sign in is required to submit a ticket. Your draft will be saved automatically when signing in or submitting.",
+  "24 小时内回复": "Reply within 24 hours",
+  "客服专员将在 24 小时内核验回复，紧急情况请联系 Telegram 客服":
+    "Our support team will review and reply within 24 hours. For urgent issues, contact Telegram Support.",
+  "工单提交成功！客服团队将在 24 小时内为您回复。":
+    "Ticket submitted! Our support team will reply within 24 hours.",
+  "知道了": "Got It",
+  "上传图片 / PDF": "Upload Image / PDF",
 };

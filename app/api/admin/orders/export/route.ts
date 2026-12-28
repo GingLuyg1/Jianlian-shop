@@ -116,12 +116,19 @@ export async function GET(request: Request) {
 
     const total = Number(firstPage.count ?? firstPage.orders?.length ?? 0);
     if (total > CSV_FILTERED_EXPORT_MAX_ROWS) {
-      return NextResponse.json(
-        {
-          error: `当前筛选结果共 ${total} 条，超过单次导出上限 ${CSV_FILTERED_EXPORT_MAX_ROWS} 条，请缩小日期或筛选范围后重试。`,
-        },
-        { status: 400 }
-      );
+      const errorMessage = `当前筛选结果共 ${total} 条，超过单次导出上限 ${CSV_FILTERED_EXPORT_MAX_ROWS} 条，请缩小日期或筛选范围后重试。`;
+      await writeAdminAuditLog({
+        request,
+        admin: { id: admin.user.id, email: admin.user.email },
+        action: "export_orders_csv",
+        module: "orders",
+        targetType: "order_export",
+        result: "denied",
+        errorCode: "EXPORT_ROW_LIMIT_EXCEEDED",
+        errorMessage,
+        metadata: { total, limit: CSV_FILTERED_EXPORT_MAX_ROWS },
+      });
+      return NextResponse.json({ error: errorMessage }, { status: 400 });
     }
 
     const collected = [...(firstPage.orders ?? [])];
@@ -138,12 +145,19 @@ export async function GET(request: Request) {
       if (!next.orders?.length) break;
       collected.push(...next.orders);
       if (collected.length > CSV_FILTERED_EXPORT_MAX_ROWS) {
-        return NextResponse.json(
-          {
-            error: `当前筛选结果超过单次导出上限 ${CSV_FILTERED_EXPORT_MAX_ROWS} 条，请缩小日期或筛选范围后重试。`,
-          },
-          { status: 400 }
-        );
+        const errorMessage = `当前筛选结果超过单次导出上限 ${CSV_FILTERED_EXPORT_MAX_ROWS} 条，请缩小日期或筛选范围后重试。`;
+        await writeAdminAuditLog({
+          request,
+          admin: { id: admin.user.id, email: admin.user.email },
+          action: "export_orders_csv",
+          module: "orders",
+          targetType: "order_export",
+          result: "denied",
+          errorCode: "EXPORT_ROW_LIMIT_EXCEEDED",
+          errorMessage,
+          metadata: { collected: collected.length, limit: CSV_FILTERED_EXPORT_MAX_ROWS },
+        });
+        return NextResponse.json({ error: errorMessage }, { status: 400 });
       }
     }
 

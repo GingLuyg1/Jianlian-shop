@@ -76,15 +76,23 @@ export async function GET(request: Request) {
         matchingRefundIds,
         from: 0,
         to: CSV_FILTERED_EXPORT_MAX_ROWS,
+        maxMatched: CSV_FILTERED_EXPORT_MAX_ROWS,
       });
       if (channelRes.error) throw channelRes.error;
       if (channelRes.total > CSV_FILTERED_EXPORT_MAX_ROWS) {
-        return NextResponse.json(
-          {
-            error: `当前筛选结果共 ${channelRes.total} 条，超过单次导出上限 ${CSV_FILTERED_EXPORT_MAX_ROWS} 条，请缩小日期或筛选范围后重试。`,
-          },
-          { status: 400 }
-        );
+        const errorMessage = `当前筛选结果超过单次导出上限 ${CSV_FILTERED_EXPORT_MAX_ROWS} 条，请缩小日期或筛选范围后重试。`;
+        await writeAdminAuditLog({
+          request,
+          admin: { id: admin.user.id, email: admin.user.email },
+          action: "export_refunds_csv",
+          module: "orders",
+          targetType: "refund_export",
+          result: "denied",
+          errorCode: "EXPORT_ROW_LIMIT_EXCEEDED",
+          errorMessage,
+          metadata: { channel, matched: channelRes.total, limit: CSV_FILTERED_EXPORT_MAX_ROWS },
+        });
+        return NextResponse.json({ error: errorMessage }, { status: 400 });
       }
       refundRows = channelRes.rows.slice(0, CSV_FILTERED_EXPORT_MAX_ROWS);
     } else {
@@ -110,22 +118,36 @@ export async function GET(request: Request) {
         const { data, error, count } = await query;
         if (error) throw error;
         if (offset === 0 && typeof count === "number" && count > CSV_FILTERED_EXPORT_MAX_ROWS) {
-          return NextResponse.json(
-            {
-              error: `当前筛选结果共 ${count} 条，超过单次导出上限 ${CSV_FILTERED_EXPORT_MAX_ROWS} 条，请缩小日期或筛选范围后重试。`,
-            },
-            { status: 400 }
-          );
+          const errorMessage = `当前筛选结果共 ${count} 条，超过单次导出上限 ${CSV_FILTERED_EXPORT_MAX_ROWS} 条，请缩小日期或筛选范围后重试。`;
+          await writeAdminAuditLog({
+            request,
+            admin: { id: admin.user.id, email: admin.user.email },
+            action: "export_refunds_csv",
+            module: "orders",
+            targetType: "refund_export",
+            result: "denied",
+            errorCode: "EXPORT_ROW_LIMIT_EXCEEDED",
+            errorMessage,
+            metadata: { total: count, limit: CSV_FILTERED_EXPORT_MAX_ROWS },
+          });
+          return NextResponse.json({ error: errorMessage }, { status: 400 });
         }
         const batch = (data ?? []) as RefundQueryRow[];
         refundRows.push(...batch);
         if (refundRows.length > CSV_FILTERED_EXPORT_MAX_ROWS) {
-          return NextResponse.json(
-            {
-              error: `当前筛选结果超过单次导出上限 ${CSV_FILTERED_EXPORT_MAX_ROWS} 条，请缩小日期或筛选范围后重试。`,
-            },
-            { status: 400 }
-          );
+          const errorMessage = `当前筛选结果超过单次导出上限 ${CSV_FILTERED_EXPORT_MAX_ROWS} 条，请缩小日期或筛选范围后重试。`;
+          await writeAdminAuditLog({
+            request,
+            admin: { id: admin.user.id, email: admin.user.email },
+            action: "export_refunds_csv",
+            module: "orders",
+            targetType: "refund_export",
+            result: "denied",
+            errorCode: "EXPORT_ROW_LIMIT_EXCEEDED",
+            errorMessage,
+            metadata: { collected: refundRows.length, limit: CSV_FILTERED_EXPORT_MAX_ROWS },
+          });
+          return NextResponse.json({ error: errorMessage }, { status: 400 });
         }
         if (batch.length < to - offset + 1) break;
       }
@@ -199,6 +221,16 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     if (error instanceof RefundSearchTooBroadError) {
+      await writeAdminAuditLog({
+        request,
+        admin: { id: admin.user.id, email: admin.user.email },
+        action: "export_refunds_csv",
+        module: "orders",
+        targetType: "refund_export",
+        result: "denied",
+        errorCode: "REFUND_SEARCH_TOO_BROAD",
+        errorMessage: SEARCH_TOO_BROAD_MESSAGE,
+      });
       return NextResponse.json({ error: SEARCH_TOO_BROAD_MESSAGE }, { status: 400 });
     }
     const raw =

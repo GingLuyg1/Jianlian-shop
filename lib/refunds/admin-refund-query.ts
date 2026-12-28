@@ -196,9 +196,12 @@ export async function loadDisplayChannelFilteredPage(
     matchingRefundIds: string[] | null;
     from: number;
     to: number;
+    maxMatched?: number;
   }
 ): Promise<{ rows: RefundQueryRow[]; total: number; error: unknown | null }> {
   const matched: RefundQueryRow[] = [];
+  const hasLimit = typeof options.maxMatched === "number" && options.maxMatched > 0;
+  let exceededLimit = false;
   for (let pageIdx = 0; pageIdx < REFUND_CURSOR_MAX_PAGES; pageIdx += 1) {
     const batchFrom = pageIdx * REFUND_CURSOR_BATCH_SIZE;
     const batchTo = batchFrom + REFUND_CURSOR_BATCH_SIZE - 1;
@@ -224,9 +227,15 @@ export async function loadDisplayChannelFilteredPage(
         options.channel === "other"
           ? resolved.key === "other" || resolved.key === "usdt"
           : resolved.key === options.channel;
-      if (hits) matched.push(row);
+      if (hits) {
+        matched.push(row);
+        if (hasLimit && matched.length > options.maxMatched!) {
+          exceededLimit = true;
+          break;
+        }
+      }
     }
-    if (batch.length < REFUND_CURSOR_BATCH_SIZE) {
+    if (exceededLimit || batch.length < REFUND_CURSOR_BATCH_SIZE) {
       break;
     }
   }
