@@ -13,6 +13,7 @@ export type ApiFieldDoc = {
   type: string;
   required?: boolean;
   description: string;
+  descriptionEn?: string;
 };
 
 export type ApiEndpointDoc = {
@@ -20,7 +21,9 @@ export type ApiEndpointDoc = {
   method: "GET";
   path: string;
   title: string;
+  titleEn?: string;
   summary: string;
+  summaryEn?: string;
   authMode: "merchant_bearer" | "public_token";
   namingStyle: "camelCase" | "snake_case";
   queryParams?: ApiFieldDoc[];
@@ -28,6 +31,7 @@ export type ApiEndpointDoc = {
   responseFields: ApiFieldDoc[];
   responseExampleJson: string;
   secondaryResponseTitle?: string;
+  secondaryResponseTitleEn?: string;
   secondaryResponseExampleJson?: string;
   codeSamples: Record<ApiCodeLang, string>;
 };
@@ -36,21 +40,29 @@ export type ApiErrorCodeDoc = {
   httpStatus: string;
   bodyCode: string;
   meaning: string;
+  meaningEn?: string;
   action: string;
+  actionEn?: string;
 };
 
 export type ApiRateLimitLayerDoc = {
   layer: string;
+  layerEn?: string;
   policy: string;
   quota: string;
+  quotaEn?: string;
   scope: string;
+  scopeEn?: string;
   notes: string;
+  notesEn?: string;
 };
 
 export type ApiPitfallRule = {
   id: string;
   title: string;
+  titleEn?: string;
   detail: string;
+  detailEn?: string;
 };
 
 export type AcgSharedEndpointDoc = {
@@ -58,8 +70,10 @@ export type AcgSharedEndpointDoc = {
   method: "POST";
   path: string;
   title: string;
+  titleEn?: string;
   summary: string;
-  businessParams: Array<{ name: string; required: boolean; description: string }>;
+  summaryEn?: string;
+  businessParams: Array<{ name: string; required: boolean; description: string; descriptionEn?: string }>;
   responseExampleJson: string;
 };
 
@@ -67,22 +81,30 @@ export const ACG_PREFLIGHT_CHECKLIST = [
   {
     step: "01",
     title: "货源网址别加 /api/v1 后缀",
+    titleEn: "Do not append /api/v1 to the base URL",
     detail: "在异次元后台填写 https://www.jianlian.shop，协议选「异次元(V3.1.2 重构后全新版)」。",
+    detailEn: "Enter https://www.jianlian.shop in your ACG-Faka admin and choose protocol \"ACG-Faka (V3.1.2 Refactored)\".",
   },
   {
     step: "02",
     title: "服务器公网 IP 必须加白名单",
+    titleEn: "Server egress IP must be whitelisted",
     detail: "所有 /shared/* 请求严格 Fail-Closed 校验来源 IP，未加白名单会返回 code=403。",
+    detailEn: "All /shared/* requests enforce fail-closed source IP checks and return code=403 if not whitelisted.",
   },
   {
     step: "03",
     title: "支持自动发货与受控表单类商品",
+    titleEn: "Automatic & controlled form products supported",
     detail: "开放自动发货商品（单笔上限 50 件）及受控表单类商品（实体手机卡、话费代充、人工 eSIM，单笔上限 10 件）；高定制/KYC 与接码类不经 /shared/* 开放。",
+    detailEn: "Supports instant automatic products (max 50/order) and controlled form products (physical SIM, airtime recharge, manual eSIM, max 10/order). High-custom/KYC and OTP items are excluded from /shared/*.",
   },
   {
     step: "04",
     title: "统一 HTTP 200 封包 & 失败自动退余额",
+    titleEn: "Unified HTTP 200 envelope & auto-refund",
     detail: "余额不足/库存不足均返回 HTTP 200 + 明文中文 msg；确定性发货失败自动全额退回余额，已发货与待确认单严禁自动退。",
+    detailEn: "Business errors (insufficient balance/stock) return HTTP 200 with clear msg. Deterministic delivery failures auto-refund to balance; delivered or pending supplier orders are never auto-refunded.",
   },
 ] as const;
 
@@ -92,7 +114,9 @@ export const LIVE_ACG_SHARED_ENDPOINTS: readonly AcgSharedEndpointDoc[] = [
     method: "POST",
     path: "/shared/authentication/connect",
     title: "连通校验与余额查询",
+    titleEn: "Connectivity check & balance query",
     summary: "验证 app_id、app_key、MD5 签名与 IP 白名单，返回店铺名称与实时 CNY 余额。",
+    summaryEn: "Verifies app_id, app_key, MD5 signature, and IP whitelist; returns shop name and real-time CNY balance.",
     businessParams: [],
     responseExampleJson: JSON.stringify(
       {
@@ -109,7 +133,9 @@ export const LIVE_ACG_SHARED_ENDPOINTS: readonly AcgSharedEndpointDoc[] = [
     method: "POST",
     path: "/shared/commodity/items",
     title: "拉取分类与自动发货商品树",
+    titleEn: "Fetch category & product tree",
     summary: "返回已完成脱敏的可分销分类与商品列表（多规格以 INI [category] 表达，单笔上限 50 件）。",
+    summaryEn: "Returns sanitized resellable categories and products (multi-SKU variants encoded in INI [category], max 50/order for auto items).",
     businessParams: [],
     responseExampleJson: JSON.stringify(
       {
@@ -148,9 +174,11 @@ export const LIVE_ACG_SHARED_ENDPOINTS: readonly AcgSharedEndpointDoc[] = [
     method: "POST",
     path: "/shared/commodity/item",
     title: "获取单个商品详情",
+    titleEn: "Get single product details",
     summary: "按商品 UUID/slug 返回单个商品详情，多规格商品 config 返回解析后的 JSON 对象。",
+    summaryEn: "Returns product details by UUID/slug. For multi-SKU products, config is returned as a parsed JSON object.",
     businessParams: [
-      { name: "code", required: true, description: "商品对接代码（兼容 sharedCode 参数名）" },
+      { name: "code", required: true, description: "商品对接代码（兼容 sharedCode 参数名）", descriptionEn: "Product code (also accepts sharedCode)" },
     ],
     responseExampleJson: JSON.stringify(
       {
@@ -181,11 +209,13 @@ export const LIVE_ACG_SHARED_ENDPOINTS: readonly AcgSharedEndpointDoc[] = [
     method: "POST",
     path: "/shared/commodity/inventoryState",
     title: "下单前库存预检",
+    titleEn: "Pre-order inventory check",
     summary: "校验指定商品、规格（race）与数量（1~50）当前是否可购买。",
+    summaryEn: "Checks whether the specified product, variant (race), and quantity (1–50) are currently purchasable.",
     businessParams: [
-      { name: "shared_code", required: true, description: "商品对接代码（兼容 code）" },
-      { name: "num", required: true, description: "购买数量（1~50）" },
-      { name: "race", required: false, description: "多规格商品必填种类名（对应 [category] 键名）" },
+      { name: "shared_code", required: true, description: "商品对接代码（兼容 code）", descriptionEn: "Product code (also accepts code)" },
+      { name: "num", required: true, description: "购买数量（1~50）", descriptionEn: "Quantity (1–50)" },
+      { name: "race", required: false, description: "多规格商品必填种类名（对应 [category] 键名）", descriptionEn: "Required variant name for multi-SKU products ([category] key)" },
     ],
     responseExampleJson: JSON.stringify({ code: 200, msg: "success", data: [] }, null, 2),
   },
@@ -194,10 +224,12 @@ export const LIVE_ACG_SHARED_ENDPOINTS: readonly AcgSharedEndpointDoc[] = [
     method: "POST",
     path: "/shared/commodity/inventory",
     title: "读取库存与 INI 规格价格",
+    titleEn: "Fetch stock & INI variant pricing",
     summary: "返回实时可售库存数量、售价与 INI 格式规格配置。",
+    summaryEn: "Returns real-time available stock count, unit price, and INI-formatted variant config.",
     businessParams: [
-      { name: "sharedCode", required: true, description: "商品对接代码（兼容 shared_code / code）" },
-      { name: "race", required: false, description: "可选，按指定规格读取库存" },
+      { name: "sharedCode", required: true, description: "商品对接代码（兼容 shared_code / code）", descriptionEn: "Product code (also accepts shared_code / code)" },
+      { name: "race", required: false, description: "可选，按指定规格读取库存", descriptionEn: "Optional variant name to scope stock count" },
     ],
     responseExampleJson: JSON.stringify(
       {
@@ -223,10 +255,12 @@ export const LIVE_ACG_SHARED_ENDPOINTS: readonly AcgSharedEndpointDoc[] = [
     method: "POST",
     path: "/shared/commodity/stock",
     title: "快捷库存读数",
+    titleEn: "Quick stock count",
     summary: "轻量级接口，返回指定商品或规格的实时库存整数。",
+    summaryEn: "Lightweight endpoint returning the real-time integer stock count for a product or variant.",
     businessParams: [
-      { name: "code", required: true, description: "商品对接代码（兼容 sharedCode）" },
-      { name: "race", required: false, description: "可选，指定规格名称" },
+      { name: "code", required: true, description: "商品对接代码（兼容 sharedCode）", descriptionEn: "Product code (also accepts sharedCode)" },
+      { name: "race", required: false, description: "可选，指定规格名称", descriptionEn: "Optional variant name" },
     ],
     responseExampleJson: JSON.stringify({ code: 200, msg: "success", data: { stock: 99 } }, null, 2),
   },
@@ -235,11 +269,13 @@ export const LIVE_ACG_SHARED_ENDPOINTS: readonly AcgSharedEndpointDoc[] = [
     method: "POST",
     path: "/shared/commodity/valuation",
     title: "实时计价询价",
+    titleEn: "Real-time price quote",
     summary: "按站内实时售价与数量（1~50）返回应扣金额（CNY）。",
+    summaryEn: "Computes total payable amount (CNY) from live pricing and quantity (1–50).",
     businessParams: [
-      { name: "code", required: true, description: "商品对接代码（兼容 shared_code）" },
-      { name: "num", required: true, description: "购买数量（1~50）" },
-      { name: "race", required: false, description: "多规格商品必填种类名" },
+      { name: "code", required: true, description: "商品对接代码（兼容 shared_code）", descriptionEn: "Product code (also accepts shared_code)" },
+      { name: "num", required: true, description: "购买数量（1~50）", descriptionEn: "Quantity (1–50)" },
+      { name: "race", required: false, description: "多规格商品必填种类名", descriptionEn: "Required variant name for multi-SKU products" },
     ],
     responseExampleJson: JSON.stringify(
       { code: 200, msg: "success", data: { price: 23.96, currency_code: "CNY" } },
@@ -252,13 +288,15 @@ export const LIVE_ACG_SHARED_ENDPOINTS: readonly AcgSharedEndpointDoc[] = [
     method: "POST",
     path: "/shared/commodity/trade",
     title: "余额自动扣款下单发货",
+    titleEn: "Create balance-paid order & fulfill",
     summary: "按 request_no 幂等防重，CAS 原子锁库存并扣余额秒发卡密；确定性发货失败自动全额退回余额。",
+    summaryEn: "Idempotent via request_no with atomic CAS stock lock and balance deduction. Deterministic delivery failures auto-refund in full to balance.",
     businessParams: [
-      { name: "shared_code", required: true, description: "商品对接代码（兼容 code）" },
-      { name: "num", required: true, description: "购买数量（1~50）" },
-      { name: "request_no", required: false, description: "下游唯一请求号（强烈建议必传，防重扣）" },
-      { name: "race", required: false, description: "多规格商品必填种类名" },
-      { name: "contact", required: false, description: "可选买家联系备注" },
+      { name: "shared_code", required: true, description: "商品对接代码（兼容 code）", descriptionEn: "Product code (also accepts code)" },
+      { name: "num", required: true, description: "购买数量（1~50）", descriptionEn: "Quantity (1–50)" },
+      { name: "request_no", required: false, description: "下游唯一请求号（强烈建议必传，防重扣）", descriptionEn: "Unique downstream request ID (strongly recommended to prevent duplicate charges)" },
+      { name: "race", required: false, description: "多规格商品必填种类名", descriptionEn: "Required variant name for multi-SKU products" },
+      { name: "contact", required: false, description: "可选买家联系备注", descriptionEn: "Optional buyer contact note" },
     ],
     responseExampleJson: JSON.stringify(
       {
@@ -283,7 +321,9 @@ export const LIVE_ACG_SHARED_ENDPOINTS: readonly AcgSharedEndpointDoc[] = [
     method: "POST",
     path: "/shared/commodity/query/{tradeNo}",
     title: "按平台订单号查单",
+    titleEn: "Query order by platform orderNo",
     summary: "严格校验商户归属，返回脱敏交付卡密与履约状态。",
+    summaryEn: "Verifies merchant ownership and returns sanitized delivered secrets and fulfillment status.",
     businessParams: [],
     responseExampleJson: JSON.stringify(
       {
@@ -307,9 +347,11 @@ export const LIVE_ACG_SHARED_ENDPOINTS: readonly AcgSharedEndpointDoc[] = [
     method: "POST",
     path: "/shared/commodity/queryByRequest",
     title: "按下游请求号查单",
+    titleEn: "Query order by downstream request_no",
     summary: "网络超时未拿到下单响应时，按原 request_no 安全找回订单避免重复下单。",
+    summaryEn: "Safely recovers an order after a network timeout using the original request_no to avoid duplicate purchases.",
     businessParams: [
-      { name: "request_no", required: true, description: "下单时传入的下游唯一请求号" },
+      { name: "request_no", required: true, description: "下单时传入的下游唯一请求号", descriptionEn: "Original unique downstream request_no passed at order creation" },
     ],
     responseExampleJson: JSON.stringify(
       {
@@ -337,22 +379,31 @@ export const API_NOT_PUBLIC_ENDPOINTS = [
     method: "POST",
     path: "/api/v1/orders/create",
     name: "REST v1 服务端余额自动扣费下单",
+    nameEn: "REST v1 Balance Auto-Order",
     status: "已公网在线 · 审核开通即可用",
+    statusEn: "Live · Available after approval",
     note: "已上线生产环境。完成商户 API 审核与公网出口 IP 加白后即可使用 Bearer 双头直接调用（支持 request_no 幂等防重与失败自动退余额）；异次元站长亦可直接使用 /shared/commodity/trade。",
+    noteEn: "Live in production. Once merchant approval and egress IP whitelisting are completed, call directly with Bearer dual headers (idempotent via request_no, auto-refund on deterministic failure). ACG-Faka operators can also use /shared/commodity/trade.",
   },
   {
     method: "POST",
     path: "/api/v1/upstream/*",
     name: "独角兽 (Dujiao-Next) 原生上游网关",
+    nameEn: "Dujiao-Next Native Upstream Gateway",
     status: "已公网在线 · 审核开通即可用",
+    statusEn: "Live · Available after approval",
     note: "HMAC-SHA256 签名上游网关（±300 秒时钟窗口）已上线生产环境。完成商户 API 审核与出口 IP 加白后即可接入 5 个原生上游接口。",
+    noteEn: "HMAC-SHA256 signed upstream gateway (±300s clock skew window) is live in production. All 5 native upstream endpoints are available after merchant approval and IP whitelisting.",
   },
   {
     method: "WEBHOOK",
     path: "order.delivered / order.refunded",
     name: "Webhook 异步回调推送",
+    nameEn: "Async Webhook Delivery",
     status: "已公网在线 · 控制台自助配置",
+    statusEn: "Live · Self-service at /account/api",
     note: "可在 /account/api 自助配置 HTTPS 回调地址与签名密钥，支持 order.delivered、order.refunded、webhook.test 事件及自动重试。",
+    noteEn: "Configure HTTPS callback URLs and signing secrets directly at /account/api. Supports order.delivered, order.refunded, and webhook.test events with automatic retries.",
   },
 ] as const;
 
@@ -369,41 +420,53 @@ export const API_CUSTOM_ONBOARDING_STEPS = [
     titleZh: "平台后台审核与凭证签发",
     titleEn: "Admin Review & Credential Issuance",
     detailZh: "平台管理员完成审核后启用商户权限；前往 /account/api 重置并保存一次性 AppID 与 AppSecret，先完成已开放 REST v1 连通校验。",
-    detailEn: "Once approved by admins, generate your AppID and one-time AppSecret at /account/api and verify live REST v1 access first.",
+    detailEn: "Once approved by admins, generate your AppID and one-time AppSecret at /account/api and verify live connectivity immediately.",
   },
   {
     step: "03",
-    titleZh: "联系客服 TG 评估并开通定制能力",
-    titleEn: "Contact Support Telegram to Enable Custom Protocols",
-    detailZh: "携带审核通过的 AppID、预计日单量与对接系统类型（如 Dujiao-Next 发卡网）联系官网在线客服或官方 Telegram 客服，评估开通定制下单/上游网关及出口 IP 加白。",
-    detailEn: "Share your approved AppID, expected daily volume, and target storefront system (e.g. Dujiao-Next) with Live Support / official Telegram support to activate custom protocols and IP whitelisting.",
+    titleZh: "全渠道 30 接口就绪 · 按需联系客服支持",
+    titleEn: "All 30 Endpoints Ready · Support On Demand",
+    detailZh: "审核通过并绑定公网出口 IP 后，即可直接调用全部 30 个生产接口（含异次元 /shared/*、REST v1、独角兽上游网关、全球手机/邮箱接码与自助 Webhook）；如需调整 IP 白名单或对接协助，请联系官网在线客服或官方 Telegram 客服。",
+    detailEn: "After approval and IP whitelisting, all 30 production endpoints (ACG-Faka /shared/*, REST v1, Dujiao-Next upstream, Phone/Email OTP APIs, and self-service Webhooks) are ready to call. Contact Live Support or official Telegram support for IP updates or integration help.",
   },
 ] as const;
 
 export const API_POLLING_RECOMMENDATIONS = [
   {
     scenario: "自动发货订单查询 (delivery_type = automatic)",
+    scenarioEn: "Automatic delivery order polling (delivery_type = automatic)",
     endpoint: "GET /api/v1/orders/{orderNo}",
     interval: "每 3 ~ 5 秒",
+    intervalEn: "Every 3–5s",
     stopRule: "status 进入 delivered / completed / cancelled / expired / refunded / failed 立即停止；单单建议最长轮询 2 分钟转人工核查。",
+    stopRuleEn: "Stop immediately when status hits delivered / completed / cancelled / expired / refunded / failed. Escalate to manual review after 2 minutes.",
   },
   {
     scenario: "人工 / 代充订单查询 (delivery_type = manual / shipping)",
+    scenarioEn: "Manual / shipping order polling (delivery_type = manual / shipping)",
     endpoint: "GET /api/v1/orders/{orderNo}",
     interval: "每 30 ~ 60 秒",
+    intervalEn: "Every 30–60s",
     stopRule: "切勿高频空轮询消耗 60 次/分商户配额；建议低频定时任务同步直至终态。",
+    stopRuleEn: "Avoid high-frequency empty polls that burn the 60/min merchant quota. Use a low-frequency cron until terminal status.",
   },
   {
     scenario: "商品目录、SKU 与库存同步",
+    scenarioEn: "Catalog, SKU & stock sync",
     endpoint: "GET /api/v1/products & /products/{identifier}",
     interval: "每 5 ~ 15 分钟",
+    intervalEn: "Every 5–15 min",
     stopRule: "优先分页拉取列表；仅对 has_skus === true 或变更商品增量拉取详情，避免并发突刺触发 429。",
+    stopRuleEn: "Paginate the list endpoint first; fetch detail endpoints only when has_skus === true or changed to avoid 429 bursts.",
   },
   {
     scenario: "API 邮箱接码短链取码",
+    scenarioEn: "Email OTP shortlink polling",
     endpoint: "GET /api/otp/{token}",
     interval: "每 3 秒（严格 > 2.5s 冷却）",
+    intervalEn: "Every 3s (strict > 2.5s cooldown)",
     stopRule: "status === \"done\" 或 HTTP 410 (status === \"expired\") 时立即停止；服务端对终态缓存 60 秒。",
+    stopRuleEn: "Stop immediately on status === \"done\" or HTTP 410 (status === \"expired\"). Terminal states are cached for 60s.",
   },
 ] as const;
 
@@ -486,8 +549,8 @@ export const DUJIAO_NEXT_SIGNING_SPEC = {
     {
       name: "Dujiao-Next-Api-Key",
       format: "string",
-      descriptionZh: "定制开通后签发的商户上游 API Key（与公开 REST v1 的 X-Merchant-Id 相互独立）。",
-      descriptionEn: "Custom-provisioned merchant upstream API key (separate from public REST v1 X-Merchant-Id).",
+      descriptionZh: "商户审核通过并加白 IP 后签发的上游 API Key（与 REST v1 的 X-Merchant-Id 相互独立）。",
+      descriptionEn: "Merchant upstream API key issued after approval & IP whitelisting (separate from REST v1 X-Merchant-Id).",
     },
     {
       name: "Dujiao-Next-Timestamp",
@@ -511,7 +574,7 @@ export const DUJIAO_NEXT_SIGNING_SPEC = {
 const EMPTY_BODY_MD5 = "d41d8cd98f00b204e9800998ecf8427e";
 
 /**
- * Dujiao-Next 1.0 canonical request signature (Custom-enabled gateway only)
+ * Dujiao-Next 1.0 canonical request signature (live upstream gateway)
  * sign_string = METHOD + "\\n" + PATH + "\\n" + TIMESTAMP + "\\n" + body_md5
  */
 export function signDujiaoNextRequest({ method, path, timestamp, rawBody = "", apiSecret }) {
@@ -564,7 +627,7 @@ export function verifyCallback({ apiKey, timestamp, signature, rawBody, expected
   );
 }`,
   phpExample: `<?php
-// Dujiao-Next 1.0 canonical request signature (Custom-enabled gateway only)
+// Dujiao-Next 1.0 canonical request signature (live upstream gateway)
 function signDujiaoNextRequest(
     string $method,
     string $pathWithQuery,
@@ -608,76 +671,114 @@ export const API_HARD_PITFALL_RULES: ApiPitfallRule[] = [
   {
     id: "dual-headers",
     title: "1. 必须同时携带双请求头，绝无 Cookie 降级",
+    titleEn: "1. Always send dual auth headers (no cookie fallback)",
     detail:
       "所有 /api/v1/* 接口强制要求同时携带 Authorization: Bearer <AppSecret> 与 X-Merchant-Id: <AppID>。缺少任意一项、使用旧密钥或仅携带浏览器会话均直接返回 401。",
+    detailEn:
+      "Every /api/v1/* endpoint requires both Authorization: Bearer <AppSecret> and X-Merchant-Id: <AppID>. Missing headers, revoked secrets, or browser-only cookies always return 401.",
   },
   {
     id: "naming-style",
     title: "2. 区分 camelCase 与 snake_case 响应风格",
+    titleEn: "2. Mind camelCase vs snake_case response styles",
     detail:
       "GET /api/v1/user/assets 的 data 字段使用 camelCase（如 userId、appId、accountStatus、ipWhitelistEnforced、rateLimit.limitPerMinute）；商品目录、详情与查单接口统一使用 snake_case（如 delivery_type、has_skus、order_no、payment_status）。",
+    detailEn:
+      "GET /api/v1/user/assets returns camelCase inside data (userId, appId, accountStatus, ipWhitelistEnforced, rateLimit.limitPerMinute); catalog, detail, and order endpoints use snake_case (delivery_type, has_skus, order_no, payment_status).",
   },
   {
     id: "timestamp-ms",
     title: "3. timestamp 为 13 位毫秒级 Unix 时间戳",
+    titleEn: "3. timestamp is 13-digit Unix milliseconds",
     detail:
       "全部 /api/v1/* 成功响应中的 timestamp 来自服务端 Date.now()（例如 1767225600000），请勿按 10 位秒级解析。",
+    detailEn:
+      "All /api/v1/* success responses emit server Date.now() timestamps (e.g. 1767225600000). Do not parse them as 10-digit Unix seconds.",
   },
   {
     id: "multi-sku-detail",
     title: "4. 多规格商品务必拉取详情同步 skus[]，禁止探测上游前缀",
+    titleEn: "4. Fetch detail endpoint for multi-SKU items; never probe upstream prefixes",
     detail:
       "列表接口已自动聚合多规格商品在售 SKU 库存与最低价；当 has_skus === true 时，必须调用 GET /api/v1/products/{identifier} 获取完整 skus[] 并以 sku.id (UUID) 为主键。禁止传内部上游前缀 slug（如 supplier-* 等非公开前缀），此类探测请求固定返回 404。",
+    detailEn:
+      "The list endpoint aggregates active SKU stock and lowest price. Whenever has_skus === true, call GET /api/v1/products/{identifier} to sync full skus[] keyed by sku.id (UUID). Internal upstream slug prefixes are rejected with 404.",
   },
   {
     id: "whitelist-three-states",
     title: "5. 牢记 IP 白名单三态与 Fail-Closed 拦截原则",
+    titleEn: "5. Respect the 3-state IP whitelist & fail-closed policy",
     detail:
       "态 A（已绑定有效 IP）：仅放行列表内公网 IPv4 单 IP / CIDR (/24~/32) 或 IPv6 单 IP / CIDR (/64~/128)；态 B（从未配置白名单 · Fail-Closed）：服务端强制要求至少绑定 1 条有效公网 IP / CIDR，未配置时直接返回 403；态 C（历史白名单被全部停用 · Fail-Closed）：拒绝全部调用返回 403。",
+    detailEn:
+      "State A (active IPs configured): only listed public IPv4 (/24–/32) or IPv6 (/64–/128) entries pass. State B (no whitelist configured · Fail-Closed): returns 403 until at least one valid public IP/CIDR is bound. State C (all entries disabled · Fail-Closed): rejects all calls with 403.",
   },
   {
     id: "security-redaction",
     title: "6. 重置密钥无过渡期，生产日志必须脱敏",
+    titleEn: "6. Secret rotation is immediate; redact production logs",
     detail:
       "在 /account/api 重置 AppSecret 会立刻作废旧密钥（无双密钥窗口）；生产日志与监控告警必须对 Authorization、AppSecret、cards[] 与 deliveries[].content 脱敏，严禁明文落盘。",
+    detailEn:
+      "Resetting AppSecret at /account/api immediately invalidates the old key (no grace window). Always redact Authorization, AppSecret, cards[], and deliveries[].content from logs and alerts.",
   },
 ];
 
 export const API_RATE_LIMIT_LAYERS: ApiRateLimitLayerDoc[] = [
   {
     layer: "第 1 层 · 目录同步 IP 防护",
+    layerEn: "Layer 1 · Catalog Sync IP Guard",
     policy: "v1_catalog_read_ip / v1_merchant_catalog_sync",
     quota: "600 次 / 分钟",
+    quotaEn: "600 req / min",
     scope: "按来源 IP / 商户维度统计",
+    scopeEn: "Per source IP / merchant",
     notes: "专为商品目录与 SKU 同步放宽，避免批量同步误触 429。",
+    notesEn: "Relaxed allowance for bulk catalog and SKU synchronization to avoid spurious 429s.",
   },
   {
     layer: "第 2 层 · B2B 下单独立 IP 防护",
+    layerEn: "Layer 2 · B2B Order Create IP Guard",
     policy: "v1_order_create_ip",
     quota: "120 次 / 分钟",
+    quotaEn: "120 req / min",
     scope: "按来源 IP 统计（独立于 C 端 12 次/分）",
+    scopeEn: "Per source IP (isolated from storefront 12/min)",
     notes: "覆盖 POST /api/v1/orders/create、/api/v1/temp-phone/orders、/api/v1/email-otp/orders，高于商户级 60/min 配额。",
+    notesEn: "Covers POST /api/v1/orders/create, /api/v1/temp-phone/orders, and /api/v1/email-otp/orders, above the 60/min merchant cap.",
   },
   {
     layer: "第 3 层 · 鉴权失败熔断",
+    layerEn: "Layer 3 · Auth Failure Circuit Breaker",
     policy: "v1_auth_fail",
     quota: "15 次 / 5 分钟",
+    quotaEn: "15 fails / 5 min",
     scope: "按来源 IP 共享计数（跨所有 AppID）",
+    scopeEn: "Shared per source IP across all AppIDs",
     notes: "无效 AppID 与错误 Secret 返回完全一致的 401 文案并共享同一 IP 失败桶，防止暴力枚举。",
+    notesEn: "Invalid AppID and wrong Secret return identical 401 responses and share one failure bucket to prevent enumeration.",
   },
   {
     layer: "第 4 层 · 商户级调用配额",
+    layerEn: "Layer 4 · Merchant Quota",
     policy: "v1_merchant_api",
     quota: "60 次 / 分钟",
+    quotaEn: "60 req / min",
     scope: "按商户 AppID 统计（跨全部出口 IP）",
+    scopeEn: "Per merchant AppID across all egress IPs",
     notes: "防止旋转多出口 IP 绕过限流；每次 200 响应头均附带 X-RateLimit-Limit / Remaining / Reset。",
+    notesEn: "Prevents IP-rotation bypass. Every 200 response includes X-RateLimit-Limit / Remaining / Reset headers.",
   },
   {
     layer: "独立短链 · OTP 接码限流",
+    layerEn: "Public Shortlinks · OTP Relay Limit",
     policy: "otp_proxy_ip / catalog_read",
     quota: "60 次 / 分钟 / IP（单码冷却 2.5s）",
+    quotaEn: "60 req / min / IP (2.5s cooldown per token)",
     scope: "仅作用于 GET /api/otp/{token} 与 GET /api/tg-code/{token}",
+    scopeEn: "Applies only to GET /api/otp/{token} and GET /api/tg-code/{token}",
     notes: "建议脚本每 3 秒轮询一次；已出码或已失效终态由服务端缓存 60 秒秒回。",
+    notesEn: "Poll every 3 seconds from scripts. Delivered or expired terminal states are cached for 60s.",
   },
 ];
 
@@ -686,43 +787,57 @@ export const API_ERROR_CODES: ApiErrorCodeDoc[] = [
     httpStatus: "400",
     bodyCode: "400",
     meaning: "请求参数不合法（如 page / limit / delivery_type / identifier / orderNo 格式错误）",
+    meaningEn: "Invalid request parameters (page / limit / delivery_type / identifier / orderNo format).",
     action: "检查查询参数范围（limit 1~200）及路径参数格式，切勿无修改重试。",
+    actionEn: "Validate query bounds (limit 1–200) and path formats before retrying.",
   },
   {
     httpStatus: "401",
     bodyCode: "401",
     meaning: "缺失双请求头、AppID 无效、商户已吊销或 AppSecret 错误",
+    meaningEn: "Missing dual auth headers, invalid AppID, revoked merchant, or wrong AppSecret.",
     action: "核对环境变量 JIANLIAN_APP_ID / JIANLIAN_APP_SECRET 是否最新（是否刚被重置）。",
+    actionEn: "Check that JIANLIAN_APP_ID and JIANLIAN_APP_SECRET match your latest active key.",
   },
   {
     httpStatus: "403",
     bodyCode: "403",
     meaning: "来源 IP 不在白名单、名下白名单被全部停用（fail-closed）或商户账号受限",
+    meaningEn: "Source IP not whitelisted, all whitelist entries disabled (fail-closed), or account restricted.",
     action: "核对服务器公网出口 IP 是否已加白，或联系在线客服确认白名单与账户状态。",
+    actionEn: "Verify your server egress IP is whitelisted, or contact Live Support to check account status.",
   },
   {
     httpStatus: "404",
     bodyCode: "404",
-    meaning: "商品不存在 / 已隐藏 / 使用上游前缀探测、订单不属于当前商户、或访问了未开放路由",
-    action: "确认商品 UUID / 脱敏 slug、订单归属，且未调用未公网开放的预约定制接口。",
+    meaning: "商品不存在 / 已隐藏 / 使用上游前缀探测、订单不属于当前商户、或访问了不存在的路由",
+    meaningEn: "Product not found/hidden/probed with upstream prefix, order not owned by merchant, or unknown route.",
+    action: "确认商品 UUID / 脱敏 slug、订单归属与请求路径拼写是否正确。",
+    actionEn: "Confirm product UUID/sanitized slug, order ownership, and exact request path.",
   },
   {
     httpStatus: "410",
     bodyCode: "status: \"expired\"",
     meaning: "仅 GET /api/otp/{token}：订单退款/取消（revoked）、超 7 天取码窗（poll_window_expired）或超 30 天有效期（link_expired）",
+    meaningEn: "GET /api/otp/{token} only: revoked (refunded/cancelled), poll_window_expired (>7d), or link_expired (>30d).",
     action: "立即停止轮询该接码链接，根据 reason 字段做业务标记。",
+    actionEn: "Stop polling immediately and update your local status according to the reason field.",
   },
   {
     httpStatus: "429",
     bodyCode: "429",
     meaning: "触发外层 IP、鉴权失败或商户 60 次/分限流（含 retryAfter 字段）",
+    meaningEn: "Rate limit triggered on IP, auth failure breaker, or 60/min merchant quota (includes retryAfter).",
     action: "严格读取 Retry-After 响应头（或 body.retryAfter）等待后再做带抖动的指数退避重试。",
+    actionEn: "Wait for Retry-After (or body.retryAfter) before retrying with jittered exponential backoff.",
   },
   {
     httpStatus: "500 / 503",
     bodyCode: "500 / 503",
     meaning: "服务端内部异常或依赖查询暂不可用",
+    meaningEn: "Internal server error or upstream dependency temporarily unavailable.",
     action: "对只读接口做有限次指数退避重试（建议最多 3 次，带超时控制），持续失败联系客服。",
+    actionEn: "Retry read-only endpoints with bounded exponential backoff (max 3 attempts); contact support if persistent.",
   },
 ];
 
@@ -732,19 +847,21 @@ export const LIVE_V1_ENDPOINTS: ApiEndpointDoc[] = [
     method: "GET",
     path: "/api/v1/user/assets",
     title: "查询商户资产、余额与限流配额",
+    titleEn: "Query merchant assets, balance & quota",
     summary: "校验双请求头与白名单连通性，读取商户当前 CNY 可用余额、账号状态、IP 白名单生效状态及分钟级限流余量。",
+    summaryEn: "Verifies dual auth headers and IP whitelist; returns available CNY balance, account status, whitelist enforcement, and remaining minute quota.",
     authMode: "merchant_bearer",
     namingStyle: "camelCase",
     responseFields: [
-      { name: "data.userId", type: "string (UUID)", required: true, description: "商户关联平台用户唯一 ID" },
-      { name: "data.email", type: "string | null", required: true, description: "商户注册邮箱" },
-      { name: "data.appId", type: "string | null", required: true, description: "商户专属 AppID（如 MCH_EXAMPLE001）" },
-      { name: "data.balance", type: "number", required: true, description: "当前可用账户余额（保留 2 位小数，CNY）" },
-      { name: "data.currency", type: "\"CNY\"", required: true, description: "固定结算币种 CNY" },
-      { name: "data.accountStatus", type: "string", required: true, description: "账户状态（正常为 \"active\"）" },
-      { name: "data.ipWhitelistEnforced", type: "boolean", required: true, description: "当前商户是否已启用 IP 白名单校验" },
-      { name: "data.rateLimit.limitPerMinute", type: "integer", required: true, description: "单商户每分钟最大请求数（默认 60）" },
-      { name: "data.rateLimit.remaining", type: "integer", required: true, description: "当前时间窗口剩余请求次数" },
+      { name: "data.userId", type: "string (UUID)", required: true, description: "商户关联平台用户唯一 ID", descriptionEn: "Unique platform user UUID linked to the merchant" },
+      { name: "data.email", type: "string | null", required: true, description: "商户注册邮箱", descriptionEn: "Registered merchant email" },
+      { name: "data.appId", type: "string | null", required: true, description: "商户专属 AppID（如 MCH_EXAMPLE001）", descriptionEn: "Merchant AppID (e.g. MCH_EXAMPLE001)" },
+      { name: "data.balance", type: "number", required: true, description: "当前可用账户余额（保留 2 位小数，CNY）", descriptionEn: "Available balance (2 decimals, CNY)" },
+      { name: "data.currency", type: "\"CNY\"", required: true, description: "固定结算币种 CNY", descriptionEn: "Fixed settlement currency CNY" },
+      { name: "data.accountStatus", type: "string", required: true, description: "账户状态（正常为 \"active\"）", descriptionEn: "Account status (\"active\" when healthy)" },
+      { name: "data.ipWhitelistEnforced", type: "boolean", required: true, description: "当前商户是否已启用 IP 白名单校验", descriptionEn: "Whether IP whitelist checks are enforced" },
+      { name: "data.rateLimit.limitPerMinute", type: "integer", required: true, description: "单商户每分钟最大请求数（默认 60）", descriptionEn: "Max requests per minute per merchant (default 60)" },
+      { name: "data.rateLimit.remaining", type: "integer", required: true, description: "当前时间窗口剩余请求次数", descriptionEn: "Remaining requests in the current window" },
     ],
     responseExampleJson: JSON.stringify(
       {
@@ -894,30 +1011,33 @@ echo "AppID: {$assets['appId']} Balance: {$assets['balance']} CNY\\n";`,
     method: "GET",
     path: "/api/v1/products",
     title: "获取在售商品目录（支持分页与筛选）",
+    titleEn: "List active product catalog (paginated)",
     summary:
       "返回已去上游化脱敏的在售商品目录。多规格商品已批量聚合真实在售 SKU 总库存与最低价；不传 page/limit 时向后兼容返回全量（最多 500 条）。",
+    summaryEn:
+      "Returns the sanitized product catalog. Multi-SKU items aggregate active SKU stock and lowest price. Omitting page/limit returns up to 500 items for backward compatibility.",
     authMode: "merchant_bearer",
     namingStyle: "snake_case",
     queryParams: [
-      { name: "page", type: "integer (≥ 1)", required: false, description: "页码（传入 page 或 limit 时开启分页模式）" },
-      { name: "limit", type: "integer (1..200)", required: false, description: "每页条数（上限 200；仅传 page 时默认 50；都不传默认 500）" },
-      { name: "delivery_type", type: "\"automatic\" | \"manual\" | \"shipping\"", required: false, description: "按商品交付类型筛选" },
-      { name: "include_sold_out", type: "\"1\" | \"true\"", required: false, description: "是否包含售罄（sold_out）商品，默认仅返回 active" },
+      { name: "page", type: "integer (≥ 1)", required: false, description: "页码（传入 page 或 limit 时开启分页模式）", descriptionEn: "Page number (enables pagination when page or limit is passed)" },
+      { name: "limit", type: "integer (1..200)", required: false, description: "每页条数（上限 200；仅传 page 时默认 50；都不传默认 500）", descriptionEn: "Items per page (max 200; defaults to 50 with page, or 500 without)" },
+      { name: "delivery_type", type: "\"automatic\" | \"manual\" | \"shipping\"", required: false, description: "按商品交付类型筛选", descriptionEn: "Filter by fulfillment delivery type" },
+      { name: "include_sold_out", type: "\"1\" | \"true\"", required: false, description: "是否包含售罄（sold_out）商品，默认仅返回 active", descriptionEn: "Include sold_out products (defaults to active only)" },
     ],
     responseFields: [
-      { name: "data[].id", type: "string (UUID)", required: true, description: "商品唯一 ID" },
-      { name: "data[].name", type: "string", required: true, description: "商品名称（已完成品牌脱敏）" },
-      { name: "data[].slug", type: "string", required: true, description: "标准化商品短标识（可用于查详情）" },
-      { name: "data[].price", type: "number", required: true, description: "CNY 售价（多规格商品自动取在售 SKU 最低价）" },
-      { name: "data[].original_price", type: "number | null", required: true, description: "划线参考原价（可为 null）" },
-      { name: "data[].currency", type: "\"CNY\"", required: true, description: "结算币种" },
-      { name: "data[].stock", type: "integer", required: true, description: "实时可售库存（多规格商品聚合全部 active SKU 库存）" },
-      { name: "data[].status", type: "\"active\" | \"sold_out\"", required: true, description: "商品状态" },
-      { name: "data[].delivery_type", type: "\"automatic\" | \"manual\" | \"shipping\"", required: true, description: "交付方式：自动发货 / 人工交付 / 实物物流" },
-      { name: "data[].has_skus", type: "boolean", required: true, description: "是否多规格；为 true 时请再调用详情接口同步 skus[]" },
-      { name: "data[].image_url", type: "string | null", required: true, description: "商品展示图完整 HTTPS URL（已剥离外部上游图床）" },
-      { name: "data[].description", type: "string | null", required: true, description: "商品简介（已剥离外部链接与上游词）" },
-      { name: "pagination", type: "object", required: true, description: "分页元数据：page、limit、total、total_pages、has_more" },
+      { name: "data[].id", type: "string (UUID)", required: true, description: "商品唯一 ID", descriptionEn: "Unique product UUID" },
+      { name: "data[].name", type: "string", required: true, description: "商品名称（已完成品牌脱敏）", descriptionEn: "Sanitized product title" },
+      { name: "data[].slug", type: "string", required: true, description: "标准化商品短标识（可用于查详情）", descriptionEn: "Normalized public slug usable for detail lookup" },
+      { name: "data[].price", type: "number", required: true, description: "CNY 售价（多规格商品自动取在售 SKU 最低价）", descriptionEn: "CNY price (lowest active SKU price for multi-SKU items)" },
+      { name: "data[].original_price", type: "number | null", required: true, description: "划线参考原价（可为 null）", descriptionEn: "Optional reference original price" },
+      { name: "data[].currency", type: "\"CNY\"", required: true, description: "结算币种", descriptionEn: "Settlement currency" },
+      { name: "data[].stock", type: "integer", required: true, description: "实时可售库存（多规格商品聚合全部 active SKU 库存）", descriptionEn: "Real-time sellable stock (sum of active SKUs)" },
+      { name: "data[].status", type: "\"active\" | \"sold_out\"", required: true, description: "商品状态", descriptionEn: "Product status" },
+      { name: "data[].delivery_type", type: "\"automatic\" | \"manual\" | \"shipping\"", required: true, description: "交付方式：自动发货 / 人工交付 / 实物物流", descriptionEn: "Fulfillment mode: automatic / manual / shipping" },
+      { name: "data[].has_skus", type: "boolean", required: true, description: "是否多规格；为 true 时请再调用详情接口同步 skus[]", descriptionEn: "True when multi-SKU; call detail endpoint to sync skus[]" },
+      { name: "data[].image_url", type: "string | null", required: true, description: "商品展示图完整 HTTPS URL（已剥离外部上游图床）", descriptionEn: "Sanitized HTTPS cover image URL" },
+      { name: "data[].description", type: "string | null", required: true, description: "商品简介（已剥离外部链接与上游词）", descriptionEn: "Sanitized product description" },
+      { name: "pagination", type: "object", required: true, description: "分页元数据：page、limit、total、total_pages、has_more", descriptionEn: "Pagination metadata: page, limit, total, total_pages, has_more" },
     ],
     responseExampleJson: JSON.stringify(
       {
@@ -986,23 +1106,26 @@ foreach ($resp["data"] as $product) {
     method: "GET",
     path: "/api/v1/products/{identifier}",
     title: "查询单个商品详情与全部子规格 SKU",
+    titleEn: "Get product details & full SKU variants",
     summary:
       "按商品 UUID 或脱敏 slug 获取详情与全部子规格 skus[]（含规格 ID、脱敏编码、实时售价与库存）。禁止使用原始上游前缀 slug 探测。",
+    summaryEn:
+      "Fetches product details and all skus[] by UUID or sanitized slug (ID, normalized code, live price, stock). Upstream slug prefixes return 404.",
     authMode: "merchant_bearer",
     namingStyle: "snake_case",
     pathParams: [
-      { name: "identifier", type: "string", required: true, description: "商品 UUID（推荐）或列表返回的脱敏 slug（最长 160 字符）" },
+      { name: "identifier", type: "string", required: true, description: "商品 UUID（推荐）或列表返回的脱敏 slug（最长 160 字符）", descriptionEn: "Product UUID (recommended) or sanitized slug from catalog (max 160 chars)" },
     ],
     responseFields: [
-      { name: "data.*", type: "B2bProduct", required: true, description: "包含与商品列表完全一致的主商品字段" },
-      { name: "data.skus[]", type: "array", required: true, description: "全部在售与售罄子规格列表（按 sort_order 升序）" },
-      { name: "data.skus[].id", type: "string (UUID)", required: true, description: "子规格唯一主键（强烈建议下游系统绑定此 ID）" },
-      { name: "data.skus[].sku_code", type: "string | null", required: true, description: "标准化平台规格编码（已替换上游前缀为 JL-*）" },
-      { name: "data.skus[].sku_title", type: "string", required: true, description: "规格名称（如 500 JPY）" },
-      { name: "data.skus[].price", type: "number", required: true, description: "该规格 CNY 单价" },
-      { name: "data.skus[].stock", type: "integer", required: true, description: "该规格实时库存（非 active 状态固定输出 0）" },
-      { name: "data.skus[].status", type: "\"active\" | \"sold_out\"", required: true, description: "子规格上架状态" },
-      { name: "data.skus[].sort_order", type: "integer", required: true, description: "展示排序权重" },
+      { name: "data.*", type: "B2bProduct", required: true, description: "包含与商品列表完全一致的主商品字段", descriptionEn: "Same core product fields as the catalog list response" },
+      { name: "data.skus[]", type: "array", required: true, description: "全部在售与售罄子规格列表（按 sort_order 升序）", descriptionEn: "All active and sold_out variants ordered by sort_order ASC" },
+      { name: "data.skus[].id", type: "string (UUID)", required: true, description: "子规格唯一主键（强烈建议下游系统绑定此 ID）", descriptionEn: "Unique SKU UUID (recommended downstream binding key)" },
+      { name: "data.skus[].sku_code", type: "string | null", required: true, description: "标准化平台规格编码（已替换上游前缀为 JL-*）", descriptionEn: "Normalized platform SKU code (JL-*)" },
+      { name: "data.skus[].sku_title", type: "string", required: true, description: "规格名称（如 500 JPY）", descriptionEn: "Variant display title (e.g. 500 JPY)" },
+      { name: "data.skus[].price", type: "number", required: true, description: "该规格 CNY 单价", descriptionEn: "Unit price in CNY" },
+      { name: "data.skus[].stock", type: "integer", required: true, description: "该规格实时库存（非 active 状态固定输出 0）", descriptionEn: "Real-time stock (guaranteed 0 when not active)" },
+      { name: "data.skus[].status", type: "\"active\" | \"sold_out\"", required: true, description: "子规格上架状态", descriptionEn: "Variant availability status" },
+      { name: "data.skus[].sort_order", type: "integer", required: true, description: "展示排序权重", descriptionEn: "Display sort order" },
     ],
     responseExampleJson: JSON.stringify(
       {
@@ -1074,26 +1197,29 @@ foreach ($detail["skus"] ?? [] as $sku) {
     method: "GET",
     path: "/api/v1/orders/{orderNo}",
     title: "查询订单履约状态、已交付卡密与实物物流",
+    titleEn: "Query order status, cards & logistics",
     summary:
       "按平台订单号（兼容大小写）查询本商户订单明细、已交付数字卡密与实物物流单号。仅在已支付或部分退款且未取消/未全额退款时返回交付凭据。",
+    summaryEn:
+      "Looks up a merchant-owned order by orderNo (case-insensitive), returning sanitized cards and tracking info only when paid/partially_refunded and not blocked.",
     authMode: "merchant_bearer",
     namingStyle: "snake_case",
     pathParams: [
-      { name: "orderNo", type: "string", required: true, description: "平台订单号（如 JL202601010000000001，最长 80 字符，支持小写自动匹配大写）" },
+      { name: "orderNo", type: "string", required: true, description: "平台订单号（如 JL202601010000000001，最长 80 字符，支持小写自动匹配大写）", descriptionEn: "Platform order number (e.g. JL202601010000000001, max 80 chars, case-insensitive)" },
     ],
     responseFields: [
-      { name: "data.id", type: "string (UUID)", required: true, description: "平台订单唯一 ID" },
-      { name: "data.order_no", type: "string", required: true, description: "平台订单编号" },
-      { name: "data.status", type: "string", required: true, description: "订单状态：pending_payment / paid / processing / delivered / completed / cancelled / expired / refunded / failed" },
-      { name: "data.payment_status", type: "string", required: true, description: "支付状态：unpaid / paid / partially_refunded / refunded" },
-      { name: "data.fulfillment_status", type: "string", required: true, description: "履约状态：pending / processing / delivered / failed" },
-      { name: "data.total_amount", type: "number", required: true, description: "订单实付总额（CNY）" },
-      { name: "data.currency", type: "string", required: true, description: "结算币种（默认 CNY）" },
-      { name: "data.paid_at / created_at / updated_at", type: "string (ISO-8601) | null", required: true, description: "支付、创建与更新时间（带时区）" },
-      { name: "data.items[]", type: "array", required: true, description: "订单商品明细（含 product_id、sku_id、product_name、sku_title、quantity、unit_price、line_total、delivery_type、delivery_status）" },
-      { name: "data.cards[]", type: "string[]", required: true, description: "已交付卡密内容数组（已二次清洗剥离上游链接与品牌词；阻断状态固定返回 []）" },
-      { name: "data.deliveries[]", type: "array", required: true, description: "逐条交付记录（id、order_item_id、delivery_status、content、delivery_note、delivered_at）" },
-      { name: "data.logistics", type: "object | null", required: true, description: "实物发货物流（carrier、tracking_no、shipped_at、shipping_note），不含收件人手机号与地址 PII" },
+      { name: "data.id", type: "string (UUID)", required: true, description: "平台订单唯一 ID", descriptionEn: "Unique order UUID" },
+      { name: "data.order_no", type: "string", required: true, description: "平台订单编号", descriptionEn: "Platform order number" },
+      { name: "data.status", type: "string", required: true, description: "订单状态：pending_payment / paid / processing / delivered / completed / cancelled / expired / refunded / failed", descriptionEn: "Order status: pending_payment / paid / processing / delivered / completed / cancelled / expired / refunded / failed" },
+      { name: "data.payment_status", type: "string", required: true, description: "支付状态：unpaid / paid / partially_refunded / refunded", descriptionEn: "Payment status: unpaid / paid / partially_refunded / refunded" },
+      { name: "data.fulfillment_status", type: "string", required: true, description: "履约状态：pending / processing / delivered / failed", descriptionEn: "Fulfillment status: pending / processing / delivered / failed" },
+      { name: "data.total_amount", type: "number", required: true, description: "订单实付总额（CNY）", descriptionEn: "Total paid amount (CNY)" },
+      { name: "data.currency", type: "string", required: true, description: "结算币种（默认 CNY）", descriptionEn: "Settlement currency (CNY)" },
+      { name: "data.paid_at / created_at / updated_at", type: "string (ISO-8601) | null", required: true, description: "支付、创建与更新时间（带时区）", descriptionEn: "Paid, created, and updated ISO-8601 timestamps" },
+      { name: "data.items[]", type: "array", required: true, description: "订单商品明细（含 product_id、sku_id、product_name、sku_title、quantity、unit_price、line_total、delivery_type、delivery_status）", descriptionEn: "Order line items (product_id, sku_id, product_name, sku_title, quantity, unit_price, line_total, delivery_type, delivery_status)" },
+      { name: "data.cards[]", type: "string[]", required: true, description: "已交付卡密内容数组（已二次清洗剥离上游链接与品牌词；阻断状态固定返回 []）", descriptionEn: "Sanitized delivered card array (always [] for blocked statuses)" },
+      { name: "data.deliveries[]", type: "array", required: true, description: "逐条交付记录（id、order_item_id、delivery_status、content、delivery_note、delivered_at）", descriptionEn: "Per-item delivery records (id, order_item_id, delivery_status, content, delivery_note, delivered_at)" },
+      { name: "data.logistics", type: "object | null", required: true, description: "实物发货物流（carrier、tracking_no、shipped_at、shipping_note），不含收件人手机号与地址 PII", descriptionEn: "Shipping tracking info (carrier, tracking_no, shipped_at, shipping_note) with no recipient PII" },
     ],
     responseExampleJson: JSON.stringify(
       {
@@ -1143,6 +1269,7 @@ foreach ($detail["skus"] ?? [] as $sku) {
       2
     ),
     secondaryResponseTitle: "实物物流商品（delivery_type = \"shipping\"）发货后的 logistics 结构示例",
+    secondaryResponseTitleEn: "Example logistics object after shipping (delivery_type = \"shipping\")",
     secondaryResponseExampleJson: JSON.stringify(
       {
         carrier: "顺丰速运",
@@ -1182,26 +1309,29 @@ export const OTP_PROXY_ENDPOINT: ApiEndpointDoc = {
   method: "GET",
   path: "/api/otp/{token}",
   title: "API 邮箱接码短链取码（免鉴权）",
+  titleEn: "Email OTP proxy shortlink (public token)",
   summary:
     "在「API 接码专区」购买原生 Gmail 后，每条邮箱附带独立高熵短链。支持标准 JSON 与 ?format=text 纯文本模式，内置 2.5s 防刷冷却与 60s 终态缓存。",
+  summaryEn:
+    "Each mailbox purchased in Email OTP includes a high-entropy public shortlink. Supports JSON and ?format=text plain mode with a 2.5s cooldown and 60s terminal cache.",
   authMode: "public_token",
   namingStyle: "snake_case",
   pathParams: [
-    { name: "token", type: "string (24..64 hex)", required: true, description: "发货行中的公开接码凭证（常规 32 位十六进制字符串）" },
+    { name: "token", type: "string (24..64 hex)", required: true, description: "发货行中的公开接码凭证（常规 32 位十六进制字符串）", descriptionEn: "Public OTP token from order delivery (typically 32 hex chars)" },
   ],
   queryParams: [
-    { name: "format", type: "\"text\"", required: false, description: "传入 format=text 时返回 text/plain：已出码直接返回验证码，等待中返回 WAITING，失效返回 EXPIRED" },
+    { name: "format", type: "\"text\"", required: false, description: "传入 format=text 时返回 text/plain：已出码直接返回验证码，等待中返回 WAITING，失效返回 EXPIRED", descriptionEn: "Pass format=text for text/plain output: raw code when done, WAITING, or EXPIRED" },
   ],
   responseFields: [
-    { name: "ok", type: "boolean", required: true, description: "waiting / done 时为 true；expired / invalid / not_found / error 时为 false" },
-    { name: "status", type: "\"waiting\" | \"done\" | \"expired\" | \"invalid\" | \"not_found\" | \"error\"", required: true, description: "当前取码状态（注意等待中为 \"waiting\"，纯文本模式为 \"WAITING\"）" },
-    { name: "email", type: "string", required: false, description: "分配的原生 Gmail 邮箱地址" },
-    { name: "service", type: "string", required: false, description: "接码服务名称（如 Claude、OpenAI、AnyMail）" },
-    { name: "code", type: "string", required: false, description: "提取到的验证码（仅 status === \"done\" 时返回）" },
-    { name: "received_at", type: "string (ISO-8601)", required: false, description: "首次收到验证码的 UTC 时间（仅 status === \"done\" 时返回）" },
-    { name: "subject / from / snippet / verify_url", type: "string (optional)", required: false, description: "收件箱型项目（如 AnyMail）在 JSON 模式下可选附带最新邮件主题、发件人、摘要与验证链接" },
-    { name: "reason", type: "\"revoked\" | \"poll_window_expired\" | \"link_expired\"", required: false, description: "HTTP 410 expired 时的具体失效原因：订单退款/取消、超过 7 天取码窗口、超过 30 天链接有效期" },
-    { name: "message", type: "string", required: false, description: "面向调用方的中文状态或失败说明" },
+    { name: "ok", type: "boolean", required: true, description: "waiting / done 时为 true；expired / invalid / not_found / error 时为 false", descriptionEn: "true for waiting/done; false for expired/invalid/not_found/error" },
+    { name: "status", type: "\"waiting\" | \"done\" | \"expired\" | \"invalid\" | \"not_found\" | \"error\"", required: true, description: "当前取码状态（注意等待中为 \"waiting\"，纯文本模式为 \"WAITING\"）", descriptionEn: "Current polling status (\"waiting\" in JSON, \"WAITING\" in plain text)" },
+    { name: "email", type: "string", required: false, description: "分配的原生 Gmail 邮箱地址", descriptionEn: "Assigned mailbox email address" },
+    { name: "service", type: "string", required: false, description: "接码服务名称（如 Claude、OpenAI、AnyMail）", descriptionEn: "Target OTP service (e.g. Claude, OpenAI, AnyMail)" },
+    { name: "code", type: "string", required: false, description: "提取到的验证码（仅 status === \"done\" 时返回）", descriptionEn: "Extracted verification code (present only when status === \"done\")" },
+    { name: "received_at", type: "string (ISO-8601)", required: false, description: "首次收到验证码的 UTC 时间（仅 status === \"done\" 时返回）", descriptionEn: "UTC time when the code was first received" },
+    { name: "subject / from / snippet / verify_url", type: "string (optional)", required: false, description: "收件箱型项目（如 AnyMail）在 JSON 模式下可选附带最新邮件主题、发件人、摘要与验证链接", descriptionEn: "Optional latest email subject, sender, snippet, and verify URL for inbox-style services" },
+    { name: "reason", type: "\"revoked\" | \"poll_window_expired\" | \"link_expired\"", required: false, description: "HTTP 410 expired 时的具体失效原因：订单退款/取消、超过 7 天取码窗口、超过 30 天链接有效期", descriptionEn: "Reason for HTTP 410 expired: revoked, poll_window_expired (>7d), or link_expired (>30d)" },
+    { name: "message", type: "string", required: false, description: "面向调用方的中文状态或失败说明", descriptionEn: "Human-readable status or error message" },
   ],
   responseExampleJson: JSON.stringify(
     {
@@ -1220,6 +1350,7 @@ export const OTP_PROXY_ENDPOINT: ApiEndpointDoc = {
     2
   ),
   secondaryResponseTitle: "等待中（HTTP 200）与已失效（HTTP 410）响应示例",
+  secondaryResponseTitleEn: "Waiting (HTTP 200) and expired (HTTP 410) examples",
   secondaryResponseExampleJson: JSON.stringify(
     {
       waiting_example: {
@@ -1323,26 +1454,38 @@ export const DELIVERY_TYPE_GUIDE = [
   {
     type: "automatic",
     label: "automatic · 自动秒发",
+    labelEn: "automatic · Instant delivery",
     badge: "卡密 / 礼品卡 / 成品账号",
+    badgeEn: "Codes / Gift Cards / Accounts",
     flow: "paid → delivered / completed",
     extraction: "读取 data.cards[] 或 data.deliveries[].content，已完成去上游链接与品牌脱敏。",
+    extractionEn: "Read data.cards[] or data.deliveries[].content (sanitized of upstream links and brand words).",
     advice: "下单支付后通常数秒内出货；若暂为 processing，每 3~5 秒轮询 GET /api/v1/orders/{orderNo}。",
+    adviceEn: "Usually fulfilled in seconds. If still processing, poll GET /api/v1/orders/{orderNo} every 3–5s.",
   },
   {
     type: "manual",
     label: "manual · 人工 / 代充交付",
+    labelEn: "manual · Operator fulfillment",
     badge: "AI 会员代充 / 定制开通",
+    badgeEn: "Top-ups / Assisted activation",
     flow: "paid → processing → delivered / completed",
     extraction: "人工交付完成后在 data.deliveries[] 返回交付结果与 delivery_note 说明。",
+    extractionEn: "Results and delivery_note appear in data.deliveries[] once fulfilled by operators.",
     advice: "切勿因短时未出货重复下单；建议使用低频轮询（30~60 秒）直至 status 进入终态。",
+    adviceEn: "Never reorder while pending. Poll at low frequency (30–60s) until status reaches a terminal state.",
   },
   {
     type: "shipping",
     label: "shipping · 实物物流寄送",
+    labelEn: "shipping · Physical logistics",
     badge: "海外实体 SIM 卡 / 硬件",
+    badgeEn: "Physical SIM cards / Hardware",
     flow: "paid → processing → delivered / completed",
     extraction: "寄出后读取 data.logistics（carrier、tracking_no、shipped_at、shipping_note），绝不泄露收件人敏感 PII。",
+    extractionEn: "Read data.logistics (carrier, tracking_no, shipped_at, shipping_note) with zero recipient PII.",
     advice: "未发货前 logistics 为 null；发货后可直接把运单号同步给下游客户追踪物流。",
+    adviceEn: "logistics is null before dispatch; once shipped, sync tracking_no to your buyer.",
   },
 ] as const;
 
@@ -1353,6 +1496,7 @@ export const LIVE_BATCH10_ENDPOINTS = [
     path: "/api/v1/orders",
     tag: "Merchant REST v1",
     summary: "批量分页查询当前商户订单列表（支持按状态、支付状态、订单号、时间范围筛选）",
+    summaryEn: "Paginated merchant order list with status, payment_status, order_no, and date filters",
     auth: "merchant_bearer" as const,
     params: [
       { name: "page", in: "query", description: "页码（1..1000，默认 1）" },
@@ -1394,6 +1538,7 @@ export const LIVE_BATCH10_ENDPOINTS = [
     path: "/api/v1/orders/create",
     tag: "Merchant REST v1",
     summary: "REST 自动扣站内余额下单（幂等防重扣、限 1~50 件、仅自动发货白标商品、失败自动退余额）",
+    summaryEn: "Idempotent balance-paid REST order creation (qty 1–50, auto/controlled products, auto-refund on deterministic failure)",
     auth: "merchant_bearer" as const,
     params: [
       { name: "product_id", in: "body", description: "商品 UUID 或 slug（必填）" },
@@ -1425,6 +1570,7 @@ export const LIVE_BATCH10_ENDPOINTS = [
     path: "/api/v1/upstream/ping",
     tag: "Dujiao-Next 1.0 Upstream",
     summary: "独角兽 Dujiao-Next 1.0 连通性校验与余额查询（HMAC-SHA256 签名）",
+    summaryEn: "Dujiao-Next 1.0 connectivity check & balance query (HMAC-SHA256 signed)",
     auth: "dujiao_hmac" as const,
     params: [],
     example: {
@@ -1442,6 +1588,7 @@ export const LIVE_BATCH10_ENDPOINTS = [
     path: "/api/v1/upstream/products",
     tag: "Dujiao-Next 1.0 Upstream",
     summary: "拉取独角兽原生自动发货商品目录（与异次元共用同一白标商品池）",
+    summaryEn: "Fetch Dujiao-Next native automatic-delivery product catalog",
     auth: "dujiao_hmac" as const,
     params: [
       { name: "page", in: "query", description: "页码（默认 1）" },
@@ -1461,6 +1608,7 @@ export const LIVE_BATCH10_ENDPOINTS = [
     path: "/api/v1/upstream/products/{id}",
     tag: "Dujiao-Next 1.0 Upstream",
     summary: "获取单个独角兽上游商品详情与 SKU 列表",
+    summaryEn: "Get single Dujiao-Next upstream product details and SKU list",
     auth: "dujiao_hmac" as const,
     params: [{ name: "id", in: "path", description: "稳定整数商品 ID 或商品 UUID/slug" }],
     example: {
@@ -1474,6 +1622,7 @@ export const LIVE_BATCH10_ENDPOINTS = [
     path: "/api/v1/upstream/orders",
     tag: "Dujiao-Next 1.0 Upstream",
     summary: "独角兽原生扣余额自动下单（支持可选 HTTPS callback_url，严防 SSRF）",
+    summaryEn: "Dujiao-Next native balance order creation (optional HTTPS callback_url with SSRF protection)",
     auth: "dujiao_hmac" as const,
     params: [
       { name: "sku_id", in: "body", description: "稳定整数 SKU ID（必填）" },
@@ -1499,6 +1648,7 @@ export const LIVE_BATCH10_ENDPOINTS = [
     path: "/api/v1/upstream/orders/{id}",
     tag: "Dujiao-Next 1.0 Upstream",
     summary: "按 order_no / downstream_order_no / 稳定整数 order_id 查询独角兽上游订单",
+    summaryEn: "Query Dujiao-Next upstream order by order_no, downstream_order_no, or integer order_id",
     auth: "dujiao_hmac" as const,
     params: [{ name: "id", in: "path", description: "order_no、downstream_order_no 或整数 order_id" }],
     example: {
@@ -1515,6 +1665,7 @@ export const LIVE_BATCH11_OTP_ENDPOINTS = [
     path: "/api/v1/temp-phone/catalog",
     tag: "Global Phone OTP API",
     summary: "获取全球手机接码实时报价、库存与接码成功率（白标脱敏，并发上限 50）",
+    summaryEn: "Live global phone OTP quotes, stock & success rates (white-label, max 50 concurrent)",
     auth: "merchant_bearer" as const,
     example: {
       code: 200,
@@ -1528,6 +1679,7 @@ export const LIVE_BATCH11_OTP_ENDPOINTS = [
     path: "/api/v1/temp-phone/orders",
     tag: "Global Phone OTP API",
     summary: "分页查询当前商户的全球手机接码订单列表（支持按状态筛选）",
+    summaryEn: "Paginated global phone OTP orders for the current merchant (status filterable)",
     auth: "merchant_bearer" as const,
     example: {
       code: 200,
@@ -1541,6 +1693,7 @@ export const LIVE_BATCH11_OTP_ENDPOINTS = [
     path: "/api/v1/temp-phone/orders",
     tag: "Global Phone OTP API",
     summary: "余额实时买号（单商户并发上限 50 个、幂等防重扣、无号自动全额退余额）",
+    summaryEn: "Buy phone OTP number from balance (max 50 active, idempotent, auto-refund if unavailable)",
     auth: "merchant_bearer" as const,
     example: {
       code: 200,
@@ -1554,6 +1707,7 @@ export const LIVE_BATCH11_OTP_ENDPOINTS = [
     path: "/api/v1/temp-phone/orders/{id}",
     tag: "Global Phone OTP API",
     summary: "轮询同步单笔全球手机接码最新短信与验证码（带 2.5s 缓存与超时自动退款）",
+    summaryEn: "Poll latest SMS & code for a phone OTP order (2.5s cache & timeout auto-refund)",
     auth: "merchant_bearer" as const,
     example: {
       code: 200,
@@ -1567,6 +1721,7 @@ export const LIVE_BATCH11_OTP_ENDPOINTS = [
     path: "/api/v1/temp-phone/orders/{id}/cancel",
     tag: "Global Phone OTP API",
     summary: "取消尚未收到短信的号码并原子全额退回站内余额（已收短信或已完结严格拒绝）",
+    summaryEn: "Cancel a pending phone OTP number and atomically refund balance (rejected if SMS received)",
     auth: "merchant_bearer" as const,
     example: {
       code: 200,
@@ -1580,6 +1735,7 @@ export const LIVE_BATCH11_OTP_ENDPOINTS = [
     path: "/api/v1/email-otp/catalog",
     tag: "Email OTP API",
     summary: "获取邮箱接码服务实时库存与 CNY 售价目录（白标脱敏）",
+    summaryEn: "Fetch email OTP services with real-time stock and CNY pricing (white-label)",
     auth: "merchant_bearer" as const,
     example: {
       code: 200,
@@ -1593,6 +1749,7 @@ export const LIVE_BATCH11_OTP_ENDPOINTS = [
     path: "/api/v1/email-otp/orders",
     tag: "Email OTP API",
     summary: "余额采购邮箱接码（严格整数 1~50 件、幂等防重扣、失败自动全额退余额）",
+    summaryEn: "Purchase email OTP mailboxes from balance (qty 1–50, idempotent, auto-refund on failure)",
     auth: "merchant_bearer" as const,
     example: {
       code: 200,
@@ -2321,7 +2478,7 @@ export function buildAiIntegrationMarkdown(): string {
       (m) => `| \`${m.jianlianField}\` | \`${m.sourceEndpoint}\` | \`${m.dujiaoTarget}\` | ${m.noteZh} / ${m.noteEn} |`
     ),
     "",
-    "### Dujiao-Next Native Upstream Signature Specification (After Custom Activation)",
+    "### Dujiao-Next Native Upstream Signature Specification (Live)",
     "- Required headers: `Dujiao-Next-Api-Key`, `Dujiao-Next-Timestamp` (10-digit Unix seconds, ±300s max skew), `Dujiao-Next-Signature` (64-char lowercase hex HMAC-SHA256).",
     `- Empty body MD5 constant: \`${DUJIAO_NEXT_SIGNING_SPEC.emptyBodyMd5}\`.`,
     "- Canonical string: `METHOD\\nPATH\\nTIMESTAMP\\nbody_md5` (`METHOD` uppercase, `PATH` without query string, `body_md5 = lowercase_hex(MD5(rawBodyBytes))`).",

@@ -4,7 +4,14 @@ import { useTicketReceipts } from "@/hooks/use-ticket-receipts";
 import { isUnreadMessage } from "@/lib/tickets/types";
 
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  buildGuestLoginUrl,
+  clearGuestDraft,
+  GUEST_DRAFT_KEYS,
+  loadGuestDraft,
+  saveGuestDraft,
+} from "@/lib/browser/guest-draft.mjs";
 import {
   AlertCircle,
   AlertTriangle,
@@ -278,10 +285,14 @@ export default function TicketsCenterClient() {
     };
   }, [typeDropdownOpen, priorityDropdownOpen]);
 
+  const router = useRouter();
+  const pathname = usePathname();
   // 用户登录信息
   const [userEmail, setUserEmail] = useState<string>("");
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [ticketsLoading, setTicketsLoading] = useState<boolean>(true);
+  const [restoredAttachmentNotice, setRestoredAttachmentNotice] = useState<boolean>(false);
+  const guestDraftRestoredRef = useRef<boolean>(false);
   const [listLoadError, setListLoadError] = useState<string>("");
   const [ticketsReadyKey, setTicketsReadyKey] = useState<number>(0);
   const [isDraggingNewTicketFiles, setIsDraggingNewTicketFiles] = useState<boolean>(false);
@@ -575,12 +586,61 @@ export default function TicketsCenterClient() {
     e.target.value = "";
   };
 
+  const redirectGuestToLogin = useCallback(() => {
+    saveGuestDraft(GUEST_DRAFT_KEYS.TICKET, {
+      type: formData.type,
+      priority: formData.priority,
+      orderNo: formData.orderNo,
+      email: formData.email,
+      title: formData.title,
+      description: formData.description,
+      hadAttachments: formData.images.length > 0 || formData.attachments.length > 0,
+    });
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    toast.info("已暂存工单草稿，登录后自动恢复");
+    router.push(buildGuestLoginUrl(pathname || "/tickets", search, { compose: "1" }));
+  }, [formData, pathname, router]);
+
+  // 登录后自动恢复游客暂存的工单草稿
+  useEffect(() => {
+    if (ticketsLoading || !isAuthenticated || guestDraftRestoredRef.current) return;
+    guestDraftRestoredRef.current = true;
+    const draft = loadGuestDraft<{
+      type?: TicketType;
+      priority?: TicketPriority;
+      orderNo?: string;
+      email?: string;
+      title?: string;
+      description?: string;
+      hadAttachments?: boolean;
+    }>(GUEST_DRAFT_KEYS.TICKET);
+    if (!draft) return;
+
+    setIsCreating(true);
+    setSelectedTicketId(null);
+    setFormData((prev) => ({
+      ...prev,
+      type: draft.type ?? prev.type,
+      priority: draft.priority ?? prev.priority,
+      orderNo: typeof draft.orderNo === "string" ? draft.orderNo : prev.orderNo,
+      email: typeof draft.email === "string" && draft.email.trim() ? draft.email : prev.email,
+      title: typeof draft.title === "string" ? draft.title : prev.title,
+      description: typeof draft.description === "string" ? draft.description : prev.description,
+    }));
+    if (draft.hadAttachments) {
+      setRestoredAttachmentNotice(true);
+      toast.info("已恢复工单内容，请重新选择图片或附件后再提交", { duration: 6000 });
+    } else {
+      toast.success("已恢复登录前暂存的工单草稿");
+    }
+  }, [isAuthenticated, ticketsLoading]);
+
   // 提交新建工单（写入服务端数据库，多端实时同步）
   const handleSubmitTicket = async (e: FormEvent) => {
     e.preventDefault();
     if (submitting) return;
     if (!isAuthenticated) {
-      toast.error("请先登录账号后再提交工单");
+      redirectGuestToLogin();
       return;
     }
     const trimmedDesc = formData.description.trim();
@@ -622,6 +682,8 @@ export default function TicketsCenterClient() {
       broadcastTicketsSync(payload.tickets);
       window.dispatchEvent(new Event("jianlian-admin-badges-updated"));
 
+      clearGuestDraft(GUEST_DRAFT_KEYS.TICKET);
+      setRestoredAttachmentNotice(false);
       // 重置表单
       setFormData({
         type: "order",
@@ -785,10 +847,17 @@ export default function TicketsCenterClient() {
                 <strong className="text-orange-600 font-bold">24 小时内回复</strong>
                 ，紧急问题请联系 Telegram 在线客服加急处理。
               </p>
-              {!isAuthenticated ? (
-                <p className="text-[11px] leading-5 text-amber-800">
-                  提示：游客账号暂不支持直接提交工单。请先登录正式账号后提交，回复将在此处实时展示；已下单游客可通过「订单查询」核验订单，或直接联系右下角在线客服 / Telegram 客服处理。
-                </p>
+              {!ticketsLoading && !isAuthenticated ? (
+                <div className="mt-1 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200/90 bg-amber-50/80 px-3 py-1.5 text-[11px] leading-5 text-amber-900">
+                  <span>提示：提交工单需先登录正式账号，点击登录将自动暂存当前已填内容（已下单游客也可在订单查询页核验订单）。</span>
+                  <button
+                    type="button"
+                    onClick={redirectGuestToLogin}
+                    className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-0.5 text-[11px] font-bold text-white transition hover:bg-amber-700 cursor-pointer"
+                  >
+                    去登录
+                  </button>
+                </div>
               ) : null}
             </div>
 
@@ -1097,6 +1166,7 @@ export default function TicketsCenterClient() {
                 {isCreating ? (
                   /* 新建工单表单（简洁清爽，无多余小字） */
                   <form
+                    noValidate={!isAuthenticated}
                     onSubmit={handleSubmitTicket}
                     onPaste={(e) =>
                       handlePasteImages(e, (nextOrUpdater) =>
@@ -1147,6 +1217,30 @@ export default function TicketsCenterClient() {
                         <p className="text-xs text-muted-foreground">客服专员将在 24 小时内核验回复，紧急情况请联系 Telegram 客服</p>
                       </div>
                     </div>
+                    {!ticketsLoading && !isAuthenticated ? (
+                      <div className="mt-3 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/85 px-3 py-2 text-xs text-amber-900">
+                        <span>提交工单需先登录，当前填写内容将在点击登录或提交时自动暂存</span>
+                        <button
+                          type="button"
+                          onClick={redirectGuestToLogin}
+                          className="shrink-0 rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-bold text-white transition hover:bg-amber-700 cursor-pointer"
+                        >
+                          去登录并保留草稿
+                        </button>
+                      </div>
+                    ) : null}
+                    {restoredAttachmentNotice ? (
+                      <div className="mt-3 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-sky-200/90 bg-sky-50/85 px-3 py-2 text-xs text-sky-900">
+                        <span>已恢复工单内容，请重新选择图片或附件后再提交</span>
+                        <button
+                          type="button"
+                          onClick={() => setRestoredAttachmentNotice(false)}
+                          className="shrink-0 text-[11px] font-semibold text-sky-700 hover:underline cursor-pointer"
+                        >
+                          知道了
+                        </button>
+                      </div>
+                    ) : null}
 
                     <div className="flex-1 space-y-3.5 overflow-y-auto px-1 py-3 text-xs">
                       {/* 问题类型与优先级 */}

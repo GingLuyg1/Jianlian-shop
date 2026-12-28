@@ -13,5 +13,5 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default function EnApiDocsPage() {
-  return <ApiDocsClient />;
+  return <ApiDocsClient initialLocale="en" />;
 }

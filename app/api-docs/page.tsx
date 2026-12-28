@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function ApiDocsPage() {
-  return <ApiDocsClient />;
+  return <ApiDocsClient initialLocale="zh-CN" />;
 }

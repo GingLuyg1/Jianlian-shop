@@ -378,9 +378,9 @@ test("[Dujiao-Next Guide & Custom Boundaries] verifies live vs custom separation
   assert.match(specSrc, /export const API_CUSTOM_ONBOARDING_STEPS/);
   assert.match(specSrc, /export const API_POLLING_RECOMMENDATIONS/);
   assert.match(specSrc, /官网提交 API 商户申请/);
-  assert.match(specSrc, /联系客服 TG/);
+  assert.match(specSrc, /联系官网在线客服或官方 Telegram 客服/);
   assert.match(docsClient, /已开放接口 · Live/);
-  assert.match(docsClient, /定制开通能力/);
+  assert.match(docsClient, /高阶分销与自动化能力/);
   assert.match(docsClient, /API_CUSTOM_ONBOARDING_STEPS/);
   assert.match(docsClient, /API_POLLING_RECOMMENDATIONS/);
 

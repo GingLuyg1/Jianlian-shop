@@ -2,7 +2,14 @@
 
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  buildGuestLoginUrl,
+  clearGuestDraft,
+  GUEST_DRAFT_KEYS,
+  loadGuestDraft,
+  saveGuestDraft,
+} from "@/lib/browser/guest-draft.mjs";
 import {
   ArrowRight,
   BookOpen,
@@ -196,9 +203,12 @@ function downloadTxtFile(filename: string, content: string) {
 
 export default function ApiOtpWorkspaceClient() {
   const router = useRouter();
+  const pathname = usePathname();
   const { user, balance } = usePublicAuthProfile();
   const isGuestUser = !user || isGuestAuthUser(user);
   const { isMobile } = useMobileStorefront();
+  const guestDraftRestoredRef = useRef(false);
+  const guestDraftPendingQtyRef = useRef<number | null>(null);
   const [mobileCheckoutOpen, setMobileCheckoutOpen] = useState(false);
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [mobileOrderDetailOpen, setMobileOrderDetailOpen] = useState(false);
@@ -375,11 +385,24 @@ export default function ApiOtpWorkspaceClient() {
       setAvailableCountFromServer(snap.availableCount);
       setUpstreamBalanceOk(snap.upstreamBalanceOk !== false);
       setCatalogLoading(false);
-      setSelectedCode((curr) =>
-        snap.items.length > 0 && !snap.items.some((i) => i.code === curr)
-          ? snap.items[0].code
-          : curr
-      );
+      setSelectedCode((curr) => {
+        const nextCode =
+          snap.items.length > 0 && !snap.items.some((i) => i.code === curr)
+            ? snap.items[0].code
+            : curr;
+        const targetItem = snap.items.find((i) => i.code === nextCode);
+        if (targetItem && targetItem.stock > 0) {
+          const maxQty = Math.min(200, targetItem.stock);
+          const pendingQty = guestDraftPendingQtyRef.current;
+          if (pendingQty !== null) {
+            guestDraftPendingQtyRef.current = null;
+            setQuantity(Math.max(1, Math.min(maxQty, Math.floor(pendingQty))));
+          } else {
+            setQuantity((q) => (q > 0 ? Math.min(q, maxQty) : 1));
+          }
+        }
+        return nextCode;
+      });
     };
 
     const syncCatalog = async (force: boolean) => {
@@ -675,10 +698,14 @@ export default function ApiOtpWorkspaceClient() {
     return selectedService.stock > 0 ? Math.min(200, selectedService.stock) : 0;
   }, [selectedService]);
 
-  const handleSelectService = useCallback((code: string) => {
-    setSelectedCode(code);
-    setQuantity(0);
-  }, []);
+  const handleSelectService = useCallback(
+    (code: string) => {
+      setSelectedCode(code);
+      const target = catalog.find((i) => i.code === code);
+      setQuantity(target && target.stock > 0 ? 1 : 0);
+    },
+    [catalog]
+  );
 
   const handleMobileSelectService = useCallback((item: ApiOtpCatalogItem) => {
     setSelectedCode(item.code);
@@ -719,7 +746,7 @@ export default function ApiOtpWorkspaceClient() {
         return [...prev, { code: item.code, quantity: cleanQty }];
       });
       if (options?.resetRightQty) {
-        setQuantity(0);
+        setQuantity(item.stock > 0 ? 1 : 0);
       }
       toast.success(`已将 ${item.name} × ${cleanQty} 加入购物车`);
     },
@@ -799,6 +826,60 @@ export default function ApiOtpWorkspaceClient() {
     cartTotalQty,
   ]);
 
+  const redirectGuestToLogin = useCallback(() => {
+    saveGuestDraft(GUEST_DRAFT_KEYS.API_OTP, {
+      selectedCode,
+      quantity,
+      separator,
+      paymentMethod,
+      contactEmail,
+      agreedToTerms,
+    });
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    toast.info("已为您暂存选购配置，登录后自动恢复");
+    router.push(buildGuestLoginUrl(pathname || "/api-otp", search));
+  }, [agreedToTerms, contactEmail, pathname, paymentMethod, quantity, router, selectedCode, separator]);
+
+  // Restore saved guest selection once logged in and catalog is ready
+  useEffect(() => {
+    if (!user || isGuestUser || guestDraftRestoredRef.current || catalog.length === 0) return;
+    guestDraftRestoredRef.current = true;
+    const draft = loadGuestDraft<{
+      selectedCode?: string;
+      quantity?: number;
+      separator?: "----" | ":" | "|" | ",";
+      paymentMethod?: PaymentMethodCode;
+      contactEmail?: string;
+      agreedToTerms?: boolean;
+    }>(GUEST_DRAFT_KEYS.API_OTP);
+    if (!draft) return;
+
+    const matched = draft.selectedCode ? catalog.find((item) => item.code === draft.selectedCode) : null;
+    if (matched) {
+      setSelectedCode(matched.code);
+      if (matched.stock > 0 && typeof draft.quantity === "number" && Number.isFinite(draft.quantity)) {
+        const clamped = Math.max(1, Math.min(Math.min(200, matched.stock), Math.floor(draft.quantity)));
+        guestDraftPendingQtyRef.current = clamped;
+        setQuantity(clamped);
+      }
+    }
+    if (draft.separator && ["----", ":", "|", ","].includes(draft.separator)) {
+      setSeparator(draft.separator);
+    }
+    if (draft.paymentMethod) {
+      userPickedPaymentRef.current = true;
+      setPaymentMethod(draft.paymentMethod);
+    }
+    if (typeof draft.contactEmail === "string" && draft.contactEmail.trim()) {
+      emailAutoFilledRef.current = true;
+      setContactEmail(draft.contactEmail.trim());
+    }
+    if (typeof draft.agreedToTerms === "boolean") {
+      setAgreedToTerms(draft.agreedToTerms);
+    }
+    toast.success("已恢复登录前的选购配置");
+  }, [catalog, isGuestUser, user]);
+
   async function handleCheckoutSubmit() {
     if (submittingRef.current || submitting) return;
     if (checkoutLines.length === 0 || checkoutTotalQty <= 0) {
@@ -806,8 +887,7 @@ export default function ApiOtpWorkspaceClient() {
       return;
     }
     if (!user) {
-      toast.info("请先登录后再下单购买 API 接码邮箱");
-      router.push(`/login?redirect=${encodeURIComponent("/api-otp")}`);
+      redirectGuestToLogin();
       return;
     }
     if (isGuestUser && paymentMethod === "balance") {
@@ -963,11 +1043,12 @@ export default function ApiOtpWorkspaceClient() {
         return;
       }
 
+      clearGuestDraft(GUEST_DRAFT_KEYS.API_OTP);
       if (usedCart) {
         setCartItems([]);
         setCartOpen(false);
       } else {
-        setQuantity(0);
+        setQuantity(selectedService && selectedService.stock > 0 ? 1 : 0);
       }
       setMobileCheckoutOpen(false);
 
@@ -2513,6 +2594,18 @@ export default function ApiOtpWorkspaceClient() {
               {selectedService ? (
                 <>
                   {/* 顶部选中项目磨砂内嵌卡 */}
+                  {!user ? (
+                    <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/85 px-3 py-2 text-[11.5px] text-amber-900">
+                      <span className="truncate">登录后即可结算，当前所选项目与数量将自动保留</span>
+                      <button
+                        type="button"
+                        onClick={redirectGuestToLogin}
+                        className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-amber-700 cursor-pointer"
+                      >
+                        去登录
+                      </button>
+                    </div>
+                  ) : null}
                   <div className={cn(glass.inset, "flex shrink-0 items-center gap-3 rounded-2xl px-3.5 py-2.5")}>
                     <TempPhoneAppLogo
                       code={selectedService.code}

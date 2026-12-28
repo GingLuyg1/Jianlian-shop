@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  buildGuestLoginUrl,
+  clearGuestDraft,
+  GUEST_DRAFT_KEYS,
+  loadGuestDraft,
+  saveGuestDraft,
+} from "@/lib/browser/guest-draft.mjs";
 import {
   ArrowRight,
   CheckCircle2,
@@ -309,10 +316,13 @@ function RatePill({ rate }: { rate: number | null }) {
 
 export default function TempPhoneWorkspaceClient() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user, balance, authReady } = usePublicAuthProfile();
   const { isMobile } = useMobileStorefront();
   const isLoggedIn = Boolean(user && !isGuestAuthUser(user));
+  const guestDraftRestoredRef = useRef(false);
+  const pendingDraftOfferKeyRef = useRef<string | null>(null);
 
   const initialTab = searchParams?.get("tab") === "workbench" ? "workbench" : "buy";
   const [activeTab, setActiveTab] = useState<"buy" | "workbench">(initialTab);
@@ -429,10 +439,19 @@ export default function TempPhoneWorkspaceClient() {
       const nextOffers = payload && Array.isArray(payload.offers) ? payload.offers : [];
       setOffers(nextOffers);
       setChannelReady(payload?.autoPurchaseReady !== false);
-      const firstOffer = nextOffers.find((o) => o.stock > 0) ?? nextOffers[0] ?? null;
-      setSelectedOfferKey(
-        firstOffer ? `${firstOffer.country}:${firstOffer.operator}:${firstOffer.product}` : ""
-      );
+      const pendingKey = pendingDraftOfferKeyRef.current;
+      const matchedDraftOffer = pendingKey
+        ? nextOffers.find((o) => `${o.country}:${o.operator}:${o.product}` === pendingKey)
+        : null;
+      if (matchedDraftOffer) {
+        pendingDraftOfferKeyRef.current = null;
+        setSelectedOfferKey(pendingKey!);
+      } else {
+        const firstOffer = nextOffers.find((o) => o.stock > 0) ?? nextOffers[0] ?? null;
+        setSelectedOfferKey(
+          firstOffer ? `${firstOffer.country}:${firstOffer.operator}:${firstOffer.product}` : ""
+        );
+      }
       setOfferBatchKey((k) => k + 1);
     } catch (err) {
       if (seq !== catalogSeqRef.current) return;
@@ -754,10 +773,82 @@ export default function TempPhoneWorkspaceClient() {
       availableBalance < selectedOffer.sellPriceCny
   );
 
+  const redirectGuestToLogin = useCallback(() => {
+    saveGuestDraft(GUEST_DRAFT_KEYS.TEMP_PHONE, {
+      selectedProduct,
+      appCategory,
+      appSearch,
+      selectedOfferKey,
+      countrySearch,
+      sortMode,
+      paymentMethod,
+      contactEmail,
+      agreementAccepted,
+    });
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    toast.info("请先登录后再使用全球接码，已选通道将自动保留");
+    router.push(buildGuestLoginUrl(pathname || "/temp-phone", search));
+  }, [
+    agreementAccepted,
+    appCategory,
+    appSearch,
+    contactEmail,
+    countrySearch,
+    pathname,
+    paymentMethod,
+    router,
+    selectedOfferKey,
+    selectedProduct,
+    sortMode,
+  ]);
+
+  // Restore saved guest channel/filter selections once logged in
+  useEffect(() => {
+    if (!authReady || !isLoggedIn || guestDraftRestoredRef.current) return;
+    guestDraftRestoredRef.current = true;
+    const draft = loadGuestDraft<{
+      selectedProduct?: string;
+      appCategory?: AppCategoryFilter;
+      appSearch?: string;
+      selectedOfferKey?: string;
+      countrySearch?: string;
+      sortMode?: SortMode;
+      paymentMethod?: PaymentMethodCode;
+      contactEmail?: string;
+      agreementAccepted?: boolean;
+    }>(GUEST_DRAFT_KEYS.TEMP_PHONE);
+    if (!draft) return;
+
+    if (typeof draft.selectedOfferKey === "string" && draft.selectedOfferKey.trim()) {
+      pendingDraftOfferKeyRef.current = draft.selectedOfferKey.trim();
+      setSelectedOfferKey(draft.selectedOfferKey.trim());
+    }
+    if (typeof draft.selectedProduct === "string" && draft.selectedProduct.trim()) {
+      setSelectedProduct(draft.selectedProduct.trim());
+    }
+    if (draft.appCategory) setAppCategory(draft.appCategory);
+    if (typeof draft.appSearch === "string") setAppSearch(draft.appSearch);
+    if (typeof draft.countrySearch === "string") setCountrySearch(draft.countrySearch);
+    if (draft.sortMode) setSortMode(draft.sortMode);
+    if (draft.paymentMethod) setPaymentMethod(draft.paymentMethod);
+    if (typeof draft.contactEmail === "string" && draft.contactEmail.trim()) {
+      emailAutoFilledRef.current = true;
+      setContactEmail(draft.contactEmail.trim());
+    }
+    if (typeof draft.agreementAccepted === "boolean") {
+      setAgreementAccepted(draft.agreementAccepted);
+    }
+    toast.success("已恢复登录前所选接码通道");
+  }, [authReady, isLoggedIn]);
+
   const handleCheckout = async () => {
     if (submittingRef.current || submitting || catalogLoading) return;
     if (!selectedOffer || selectedOffer.stock <= 0) {
       toast.warning("请选择一个当前有库存的国家/运营商通道");
+      return;
+    }
+    if (!isLoggedIn) {
+      redirectGuestToLogin();
       return;
     }
     const cleanEmail = contactEmail.trim();
@@ -768,12 +859,6 @@ export default function TempPhoneWorkspaceClient() {
       return;
     }
     setEmailError(false);
-
-    if (!isLoggedIn) {
-      toast.info("请先登录后再使用全球接码（未收码将自动全额退回站内余额）");
-      router.push(`/login?redirect=${encodeURIComponent("/temp-phone")}`);
-      return;
-    }
 
     if (!agreementAccepted) {
       setAgreementError(true);
@@ -854,6 +939,7 @@ export default function TempPhoneWorkspaceClient() {
       checkoutIdempotencyRef.current = null;
 
       if (paymentMethod === "balance") {
+        clearGuestDraft(GUEST_DRAFT_KEYS.TEMP_PHONE);
         notifyAccountBalanceUpdated();
         setMobileCheckoutOpen(false);
         if (payload?.activation) {
@@ -1656,6 +1742,18 @@ export default function TempPhoneWorkspaceClient() {
                   ) : null}
 
                   <div className="space-y-3 rounded-2xl border border-[#ebd8c7] bg-white p-3.5 shadow-sm">
+                    {authReady && !isLoggedIn ? (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/85 px-3 py-2 text-[11.5px] text-amber-900">
+                        <span className="truncate">全球接码需先登录（未收码自动退余额），已选通道将自动保留</span>
+                        <button
+                          type="button"
+                          onClick={redirectGuestToLogin}
+                          className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-amber-700 cursor-pointer"
+                        >
+                          去登录
+                        </button>
+                      </div>
+                    ) : null}
                     <div className="space-y-1.5">
                       <label className="text-xs font-extrabold text-[#17120E]">支付方式</label>
                       <PaymentMethodSelect
