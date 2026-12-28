@@ -501,6 +501,39 @@ export async function PATCH(request: Request) {
   const service = getSupabaseServiceRoleClient();
   if (!service) return jsonError("缺少服务端数据库权限配置", 503);
 
+  const action = typeof parsed.data.action === "string" ? parsed.data.action.trim() : "";
+  if (action === "disable_batch") {
+    const batchLabel = String(parsed.data.batchLabel ?? parsed.data.batch_label ?? "").trim().slice(0, 80);
+    if (!batchLabel) return jsonError("请指定要作废的优惠券批次标签");
+
+    const { data: disabledRows, error: batchErr } = await service
+      .from("coupons")
+      .update({ status: "disabled", updated_at: new Date().toISOString() })
+      .eq("batch_label", batchLabel)
+      .eq("status", "active")
+      .select("id");
+
+    if (batchErr) return jsonError("按批次作废优惠券失败", 500);
+
+    const disabledCount = Array.isArray(disabledRows) ? disabledRows.length : 0;
+    invalidateServerCache("admin_coupons_summary");
+
+    await writeAdminAuditLog({
+      request,
+      admin: { id: admin.user.id, email: admin.user.email ?? null },
+      module: "orders",
+      action: "disable_coupon_batch",
+      targetType: "coupon_batch",
+      targetId: batchLabel,
+      targetLabel: batchLabel,
+      result: "success",
+      beforeSummary: { batchLabel, previousStatus: "active" },
+      afterSummary: { status: "disabled", disabledCount },
+    });
+
+    return NextResponse.json({ ok: true, batchLabel, disabledCount });
+  }
+
   const id = String(parsed.data.id ?? "").trim();
   const nextStatus = typeof parsed.data.status === "string" ? parsed.data.status.trim() : undefined;
   const note = typeof parsed.data.note === "string" ? parsed.data.note.trim().slice(0, 240) : undefined;

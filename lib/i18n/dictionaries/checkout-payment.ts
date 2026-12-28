@@ -35,6 +35,7 @@ export const CHECKOUT_PAYMENT_EN_MAP: Record<string, string> = {
   "不含手续费 · 登录正式账号后可按消费记录逐步提升额度": "Excl. fees · Sign in to unlock higher limits based on order history",
   "· 登录正式账号后可按消费记录逐步提升额度": "· Sign in to unlock higher limits based on order history",
   "人民币结算（汇率显示仅供参考）": "Settled in CNY (converted display is for reference only)",
+  "暂时售罄？可催补货或咨询同类现货": "Out of stock? Ask support for restock or alternatives",
   "当前金额已超过单笔法币上限": "Order exceeds single fiat payment limit",
   "（不含手续费），请": " (excl. fees). Please ",
   "切换余额 / USDT 支付或拆单下单。": "switch to Balance / USDT or split your order.",

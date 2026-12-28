@@ -59,6 +59,7 @@ type RefundRow = {
 
 const STATUS_OPTIONS = [
   { value: "all", label: "全部状态" },
+  { value: "requested", label: "待审核" },
   { value: "succeeded", label: "已完成" },
   { value: "in_flight", label: "处理中 / 待核实" },
   { value: "processing", label: "处理中" },

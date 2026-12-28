@@ -62,10 +62,10 @@ function defaultProvider(
 
 function providerLabel(provider: PaymentProviderCode) {
   return {
-    liuhaoyi: "六号易",
+    liuhaoyi: "六号易（已停用，仅历史只读）",
     snpay: "德云付",
     generic_api: "通用接口",
-    binance: "币安接口",
+    binance: "币安接口（已停用，仅历史只读）",
     crypto_address: "链上收款地址",
   }[provider];
 }
@@ -565,7 +565,7 @@ export default function PaymentSettingsPanel() {
                 <Field label="最低金额">
                   <Input
                     inputMode="decimal"
-                    disabled={channel.channel === "alipay" || channel.channel === "wechat"}
+                    disabled={channel.channel === "alipay" || channel.channel === "wechat" || channel.channel === "alipay_invoice"}
                     value={numericDrafts[channel.channel]?.minimum_amount ?? ""}
                     onChange={(event) => {
                       updateNumericDraft(
@@ -580,7 +580,7 @@ export default function PaymentSettingsPanel() {
                       );
                     }}
                   />
-                  {(channel.channel === "alipay" || channel.channel === "wechat") && (
+                  {(channel.channel === "alipay" || channel.channel === "wechat" || channel.channel === "alipay_invoice") && (
                     <span className="block text-[11px] leading-4 text-slate-500">
                       法币渠道限额由风控信任额度控制，此处不生效
                     </span>
@@ -590,7 +590,7 @@ export default function PaymentSettingsPanel() {
                 <Field label="最高金额">
                   <Input
                     inputMode="decimal"
-                    disabled={channel.channel === "alipay" || channel.channel === "wechat"}
+                    disabled={channel.channel === "alipay" || channel.channel === "wechat" || channel.channel === "alipay_invoice"}
                     value={numericDrafts[channel.channel]?.maximum_amount ?? ""}
                     onChange={(event) =>
                       updateNumericDraft(
@@ -600,7 +600,7 @@ export default function PaymentSettingsPanel() {
                       )
                     }
                   />
-                  {(channel.channel === "alipay" || channel.channel === "wechat") && (
+                  {(channel.channel === "alipay" || channel.channel === "wechat" || channel.channel === "alipay_invoice") && (
                     <span className="block text-[11px] leading-4 text-slate-500">
                       由风控信任额度控制（不可在此覆盖）
                     </span>
@@ -645,6 +645,7 @@ export default function PaymentSettingsPanel() {
                     disabled={
                       channel.channel === "alipay"
                       || channel.channel === "wechat"
+                      || channel.channel === "alipay_invoice"
                     }
                     onChange={(event) =>
                       updateChannel(channel.channel, {
@@ -697,6 +698,11 @@ export default function PaymentSettingsPanel() {
                       {channel.channel === "usdt_bep20" && (
                         <span className="block text-[11px] leading-4 text-amber-700">
                           仅影响充值页展示；订单 BEP20 收款地址读取服务器环境变量
+                        </span>
+                      )}
+                      {channel.channel === "usdt_trc20" && (
+                        <span className="block text-[11px] leading-4 text-amber-700">
+                          仅影响充值页展示；订单 TRC20 收款地址优先读取服务器环境变量 TRON_RECEIVE_ADDRESS
                         </span>
                       )}
                     </Field>

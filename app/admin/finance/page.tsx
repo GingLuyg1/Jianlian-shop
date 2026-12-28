@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   BarChart3,
   ExternalLink,
   Landmark,
@@ -831,6 +832,15 @@ export default function AdminFinancePage() {
           </DialogHeader>
 
           <div className="space-y-3 py-1">
+            <div
+              data-testid="finance-fee-config-readonly-disclaimer"
+              className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/85 px-3 py-2 text-xs text-amber-900"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div className="leading-relaxed">
+                <strong>仅用于财务报表估算口径：</strong>此处费率配置不会修改前台收银台实际向客户收取的手续费（实际收银台费率由支付政策常量控制）。
+              </div>
+            </div>
             <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
               <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
               <div className="leading-relaxed">

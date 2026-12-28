@@ -74,7 +74,9 @@ export function useAdminDashboard() {
         if (!cancelled && counts) {
           setTicketCounts(counts);
         }
-      } catch {}
+      } catch (err) {
+        console.warn("[AdminDashboard] ticket summary fetch failed", err);
+      }
     };
     void syncTickets(false);
     const onRefresh = () => {

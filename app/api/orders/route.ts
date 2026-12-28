@@ -9,6 +9,7 @@ import {
 import { freezeBitrefillOrderBinding } from "@/lib/providers/bitrefill/live-fulfillment";
 
 import { checkOrderProductAvailability } from "@/lib/catalog/order-product-visibility.mjs";
+import { evaluateCouponCostFloor, extractKnownUnitCostCny } from "@/lib/coupons/coupon-cost-floor.mjs";
 import { syncSharedSkuCodeInventory } from "@/lib/products/sku-summary";
 import { getOrderErrorMessage, listUserOrders } from "@/lib/orders/order-queries";
 import { loadAuthorizedOrderReceiptSplits } from "@/lib/orders/receipt-split-server";
@@ -785,19 +786,38 @@ export async function POST(request: Request) {
     }
 
     const priceResultForPreflight = resolvedSkuId
-      ? await trustedReader.from("product_skus").select("price").eq("id", resolvedSkuId).eq("product_id", productId).eq("status", "active").maybeSingle()
-      : await trustedReader.from("products").select("price").eq("id", productId).eq("status", "active").maybeSingle();
+      ? await trustedReader.from("product_skus").select("price,metadata").eq("id", resolvedSkuId).eq("product_id", productId).eq("status", "active").maybeSingle()
+      : await trustedReader.from("products").select("price,metadata").eq("id", productId).eq("status", "active").maybeSingle();
 
     const eligiblePreflightDiscount = (rawPrincipal: number) =>
       rawPrincipal >= precheckedCouponMinOrder ? precheckedCouponDiscount : 0;
 
     if (priceResultForPreflight.data) {
       const rawPrincipal = Number(onlineOrderPrincipal(priceResultForPreflight.data.price, quantity));
+      const appliedDiscount = eligiblePreflightDiscount(rawPrincipal);
+      if (appliedDiscount > 0) {
+        const unitCostCny = extractKnownUnitCostCny((priceResultForPreflight.data as { metadata?: unknown }).metadata);
+        const costFloor = evaluateCouponCostFloor({
+          unitPriceCny: priceResultForPreflight.data.price,
+          quantity,
+          couponDiscountCny: appliedDiscount,
+          unitCostCny,
+        });
+        if (!costFloor.allowed) {
+          return NextResponse.json(
+            {
+              error: "该优惠券折后价低于商品成本底线，暂不可用于此商品，请取消用券或更换商品",
+              code: "COUPON_BELOW_COST_FLOOR",
+            },
+            { status: 400 }
+          );
+        }
+      }
       if (Number.isFinite(rawPrincipal) && rawPrincipal > 0) {
         const computed = computeOrderAmountsWithAddons({
           unitPrice: priceResultForPreflight.data.price,
           quantity,
-          discountAmount: eligiblePreflightDiscount(rawPrincipal),
+          discountAmount: appliedDiscount,
           addonUnitPrices: precheckedAddonUnitPrices,
         });
         riskOrderAmount = computed.totalAmount;

@@ -25,7 +25,7 @@ export const supplierUiRegistry: readonly SupplierUiDefinition[] = [
   {
     code: "bitrefill",
     name: "Bitrefill",
-    capabilities: ["余额读取", "商品目录", "商品详情", "生产采购代码已接入（发布门禁关闭）", "独立目录后台"],
+    capabilities: ["余额读取", "商品目录", "商品详情", "生产采购代码已接入（受服务端门禁控制）", "独立目录后台"],
     adminEndpoint: "/api/admin/suppliers/bitrefill",
     supportsProducts: true,
   },

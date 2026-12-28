@@ -10,6 +10,7 @@ import {
 } from "./client";
 import { zeroSupplierSummary } from "../core/supplier-router-core.mjs";
 import { resolveEffectivePaidUnitCny } from "../core/effective-paid-unit.mjs";
+import { autoRefundOrderToBalance } from "@/lib/orders/auto-refund-to-balance";
 import {
   isSupplierInsufficientBalanceError,
   notifySupplierInsufficientBalance,
@@ -335,6 +336,19 @@ export async function fulfillXingxuanOrderWithSupabase(
             supplierTotalPrice: null,
             supplierUnitPrice: null,
           });
+          if (items.length === 1 && Number(order.total_amount ?? 0) > 0) {
+            try {
+              await autoRefundOrderToBalance(service, {
+                orderId,
+                amount: Number(order.total_amount),
+                requestId: `AUTO-COST-RF:${orderId}:${orderItemId}`,
+                reason: "星选AI 成本护栏拦截（XINGXUAN_COST_CAP_UNAVAILABLE），整单未发货自动退回站内余额",
+                userVisibleNote: "因通道价格波动触发防亏保护，订单未发货，实付金额已自动全额退回您的站内余额",
+              });
+            } catch (refundErr) {
+              console.warn("[Xingxuan] auto-refund after cost cap block failed", { orderId, orderItemId, refundErr });
+            }
+          }
           summary.failed += 1;
           summary.lastErrorCode = "XINGXUAN_COST_CAP_UNAVAILABLE";
           continue;
@@ -372,6 +386,19 @@ export async function fulfillXingxuanOrderWithSupabase(
             supplierTotalPrice: null,
             supplierUnitPrice: realtimeUnitCost,
           });
+          if (items.length === 1 && Number(order.total_amount ?? 0) > 0) {
+            try {
+              await autoRefundOrderToBalance(service, {
+                orderId,
+                amount: Number(order.total_amount),
+                requestId: `AUTO-COST-RF:${orderId}:${orderItemId}`,
+                reason: `星选AI 成本护栏拦截（${costErrCode}），整单未发货自动退回站内余额`,
+                userVisibleNote: "因通道实时成本变动触发防亏保护，订单未发货，实付金额已自动全额退回您的站内余额",
+              });
+            } catch (refundErr) {
+              console.warn("[Xingxuan] auto-refund after cost cap block failed", { orderId, orderItemId, refundErr });
+            }
+          }
           summary.failed += 1;
           summary.lastErrorCode = costErrCode;
           continue;

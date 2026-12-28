@@ -12,6 +12,7 @@ import TurnstileWidget from "@/components/security/TurnstileWidget";
 import { isClaudeManualVerificationProduct } from "@/lib/products/claude-manual-catalog.mjs";
 import { isMuseInviteBoostProduct } from "@/lib/products/detail-matchers";
 import { expectedSiteFeeRateForChannel, isOnlineFiatChannel } from "@/lib/payments/online-payment-policy.mjs";
+import { openPublicSupport } from "@/lib/support/open-public-support";
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { CheckoutState } from "@/hooks/checkout/useCheckoutState";
@@ -102,6 +103,7 @@ export function CheckoutPurchasePanel({
     maxOrderQuantity,
     applyQuantityChange,
     isShippingProduct,
+    isPurchasable,
     selectedPaymentChannel,
     selectedPaymentUnavailable,
     orderAmount,
@@ -605,6 +607,21 @@ export function CheckoutPurchasePanel({
                 </span>
               </Button>
             </div>
+            {!pendingBalanceOrder && !isPurchasable && !productLoading ? (
+              <div
+                data-testid="checkout-soldout-support-cta"
+                className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-orange-200/80 bg-orange-50/65 px-2.5 py-1.5 text-[11.5px] text-slate-700"
+              >
+                <span className="min-w-0 truncate">暂时售罄？可催补货或咨询同类现货</span>
+                <button
+                  type="button"
+                  onClick={() => openPublicSupport()}
+                  className="shrink-0 whitespace-nowrap font-semibold text-primary underline underline-offset-2 hover:text-orange-700"
+                >
+                  联系客服
+                </button>
+              </div>
+            ) : null}
             {isOnlineFiatChannel(paymentMethod) ? (
               <p
                 data-testid="checkout-cny-settlement-note"

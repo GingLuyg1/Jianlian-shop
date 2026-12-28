@@ -173,6 +173,35 @@ export default function AdminCouponsPage() {
 
   // Newly generated codes export dialog
   const [generatedCodes, setGeneratedCodes] = useState<{ title: string; codes: string[] } | null>(null);
+  const [batchDisableTarget, setBatchDisableTarget] = useState<string | null>(null);
+  const [batchDisabling, setBatchDisabling] = useState(false);
+
+  const handleDisableBatch = async (batchLabel: string) => {
+    if (batchDisabling) return;
+    setBatchDisabling(true);
+    try {
+      const res = await fetch("/api/admin/coupons", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "disable_batch", batchLabel }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        disabledCount?: number;
+        error?: string;
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error || "按批次作废优惠券失败");
+      }
+      toast.success(`已停用批次「${batchLabel}」下 ${payload.disabledCount ?? 0} 张可用优惠券`);
+      setBatchDisableTarget(null);
+      await loadCoupons();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "按批次作废优惠券失败");
+    } finally {
+      setBatchDisabling(false);
+    }
+  };
 
   const loadCoupons = useCallback(async () => {
     setLoading(true);
@@ -504,6 +533,20 @@ export default function AdminCouponsPage() {
                   ))}
                 </SelectContent>
               </Select>
+              {batchFilter !== "all" ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  data-testid="coupons-disable-batch-btn"
+                  disabled={batchDisabling}
+                  className="h-9 text-xs"
+                  onClick={() => setBatchDisableTarget(batchFilter)}
+                >
+                  {batchDisabling ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                  一键作废本批次
+                </Button>
+              ) : null}
               <Button
                 variant="outline"
                 size="sm"
@@ -818,6 +861,29 @@ export default function AdminCouponsPage() {
             >
               <Copy className="mr-1.5 h-4 w-4" />
               一键复制全部
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(batchDisableTarget)} onOpenChange={(open) => { if (!open && !batchDisabling) setBatchDisableTarget(null); }}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>确认作废整批优惠券？</DialogTitle>
+            <DialogDescription>
+              将立即停用批次「{batchDisableTarget}」下所有可用中（active）的优惠券；已核销记录不受影响，且会写入管理员审计日志。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchDisableTarget(null)} disabled={batchDisabling}>取消</Button>
+            <Button
+              variant="destructive"
+              data-testid="coupons-disable-batch-confirm-btn"
+              disabled={batchDisabling || !batchDisableTarget}
+              onClick={() => { if (batchDisableTarget) void handleDisableBatch(batchDisableTarget); }}
+            >
+              {batchDisabling ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
+              确认一键作废
             </Button>
           </DialogFooter>
         </DialogContent>
