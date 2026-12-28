@@ -44,10 +44,7 @@ export default async function EnAiMembershipPage({ searchParams }: EnAiMembershi
   const isThinFilter =
     Boolean(categoryParam) && (!ssrData.matchedFilterParam || jsonLdProducts.length < 2);
 
-  const canonicalPath =
-    categoryParam && !isThinFilter && ssrData.activeCategory?.slug
-      ? `/en/products/ai-membership?category=${encodeURIComponent(ssrData.activeCategory.slug)}`
-      : "/en/products/ai-membership";
+  const canonicalPath = "/en/products/ai-membership";
 
   const translatedActiveCategoryName = ssrData.activeCategory?.name
     ? translateSeoTextToEnglish(ssrData.activeCategory.name) || ssrData.activeCategory.name

@@ -44,10 +44,7 @@ export default async function EnGiftCardsPage({ searchParams }: EnGiftCardsPageP
   const isThinFilter =
     Boolean(categoryParam) && (!ssrData.matchedFilterParam || jsonLdProducts.length < 2);
 
-  const canonicalPath =
-    categoryParam && !isThinFilter && ssrData.activeCategory?.slug
-      ? `/en/products/gift-cards?category=${encodeURIComponent(ssrData.activeCategory.slug)}`
-      : "/en/products/gift-cards";
+  const canonicalPath = "/en/products/gift-cards";
 
   const translatedActiveCategoryName = ssrData.activeCategory?.name
     ? translateSeoTextToEnglish(ssrData.activeCategory.name) || ssrData.activeCategory.name

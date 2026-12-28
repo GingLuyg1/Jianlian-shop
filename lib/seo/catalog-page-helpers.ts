@@ -186,7 +186,6 @@ export async function buildCoreCategoryPageMetadata(input: {
   const basePath = isEn ? copy.enPath : copy.path;
   const baseTitle = isEn ? copy.titleEn : copy.titleZh;
   const baseDescription = isEn ? copy.descriptionEn : copy.descriptionZh;
-  const queryParam = copy.queryParam ?? "category";
 
   const isFiltered = Boolean(filterParam);
   const ssrData = isFiltered ? await loadCategoryMallSsrData(catalogKey, filterParam) : null;
@@ -212,9 +211,6 @@ export async function buildCoreCategoryPageMetadata(input: {
   }
 
   const categoryName = ssrData?.activeCategory?.name || filterParam;
-  const canonicalSlug = ssrData?.activeCategory?.slug || filterParam;
-  const encodedSlug = encodeURIComponent(canonicalSlug);
-  const canonicalPath = `${basePath}?${queryParam}=${encodedSlug}`;
   const filteredCopy = buildFilteredCategoryMetadataCopy({
     catalogKey,
     categoryName,
@@ -222,20 +218,24 @@ export async function buildCoreCategoryPageMetadata(input: {
     translateText: locale === "en" ? translateSeoTextToEnglish : undefined,
   });
 
+  // Always canonicalize filtered parameter views (?category= / ?country=) to the clean
+  // parent category URL and mark noindex,follow to prevent Google duplicate-canonical conflicts.
   const base = buildPageMetadata({
     title: filteredCopy.title,
     description: filteredCopy.description,
-    path: canonicalPath,
+    path: basePath,
     locale,
     alternatePaths: {
-      zhPath: `${copy.path}?${queryParam}=${encodedSlug}`,
-      enPath: `${copy.enPath}?${queryParam}=${encodedSlug}`,
+      zhPath: copy.path,
+      enPath: copy.enPath,
     },
+    noIndex: true,
   });
 
   return {
     ...base,
     title: { absolute: filteredCopy.title },
+    robots: { index: false, follow: true },
     openGraph: base.openGraph ? { ...base.openGraph, title: filteredCopy.title } : undefined,
     twitter: base.twitter ? { ...base.twitter, title: filteredCopy.title } : undefined,
   };

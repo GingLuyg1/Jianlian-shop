@@ -39,10 +39,7 @@ export default async function GiftCardsPage({ searchParams }: GiftCardsPageProps
   const isThinFilter =
     Boolean(categoryParam) && (!ssrData.matchedFilterParam || jsonLdProducts.length < 2);
 
-  const canonicalPath =
-    categoryParam && !isThinFilter && ssrData.activeCategory?.slug
-      ? `/products/gift-cards?category=${encodeURIComponent(ssrData.activeCategory.slug)}`
-      : "/products/gift-cards";
+  const canonicalPath = "/products/gift-cards";
 
   const jsonLd = buildCategoryCollectionJsonLd({
     catalogKey: "gift-cards",

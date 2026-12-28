@@ -42,10 +42,7 @@ export default async function EnDigitalAccountsPage({ searchParams }: EnDigitalA
   const isThinFilter =
     Boolean(categoryParam) && (!ssrData.matchedFilterParam || jsonLdProducts.length < 2);
 
-  const canonicalPath =
-    categoryParam && !isThinFilter && ssrData.activeCategory?.slug
-      ? `/en/products/digital-accounts?category=${encodeURIComponent(ssrData.activeCategory.slug)}`
-      : "/en/products/digital-accounts";
+  const canonicalPath = "/en/products/digital-accounts";
 
   const translatedActiveCategoryName = ssrData.activeCategory?.name
     ? translateSeoTextToEnglish(ssrData.activeCategory.name) || ssrData.activeCategory.name

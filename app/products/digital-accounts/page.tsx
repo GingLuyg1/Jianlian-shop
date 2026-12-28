@@ -37,10 +37,7 @@ export default async function DigitalAccountsPage({ searchParams }: DigitalAccou
   const isThinFilter =
     Boolean(categoryParam) && (!ssrData.matchedFilterParam || jsonLdProducts.length < 2);
 
-  const canonicalPath =
-    categoryParam && !isThinFilter && ssrData.activeCategory?.slug
-      ? `/products/digital-accounts?category=${encodeURIComponent(ssrData.activeCategory.slug)}`
-      : "/products/digital-accounts";
+  const canonicalPath = "/products/digital-accounts";
 
   const jsonLd = buildCategoryCollectionJsonLd({
     catalogKey: "digital-accounts",

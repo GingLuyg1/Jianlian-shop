@@ -44,10 +44,7 @@ export default async function EnSimCardsPage({ searchParams }: EnSimCardsPagePro
   const isThinFilter =
     Boolean(countryParam) && (!ssrData.matchedFilterParam || jsonLdProducts.length < 2);
 
-  const canonicalPath =
-    countryParam && !isThinFilter && ssrData.activeCategory?.slug
-      ? `/en/products/sim-cards?country=${encodeURIComponent(ssrData.activeCategory.slug)}`
-      : "/en/products/sim-cards";
+  const canonicalPath = "/en/products/sim-cards";
 
   const translatedActiveCategoryName = ssrData.activeCategory?.name
     ? translateSeoTextToEnglish(ssrData.activeCategory.name) || ssrData.activeCategory.name

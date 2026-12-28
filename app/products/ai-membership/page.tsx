@@ -39,10 +39,7 @@ export default async function AiMembershipPage({ searchParams }: AiMembershipPag
   const isThinFilter =
     Boolean(categoryParam) && (!ssrData.matchedFilterParam || jsonLdProducts.length < 2);
 
-  const canonicalPath =
-    categoryParam && !isThinFilter && ssrData.activeCategory?.slug
-      ? `/products/ai-membership?category=${encodeURIComponent(ssrData.activeCategory.slug)}`
-      : "/products/ai-membership";
+  const canonicalPath = "/products/ai-membership";
 
   const jsonLd = buildCategoryCollectionJsonLd({
     catalogKey: "ai-membership",
