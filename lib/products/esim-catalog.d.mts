@@ -25,6 +25,14 @@ export type EsimCountryOption = {
   readonly labelEn: string;
 };
 
+export type EsimFaqItem = {
+  readonly qZh: string;
+  readonly aZh: string;
+  readonly qEn: string;
+  readonly aEn: string;
+};
+
+export const ESIM_ZONE_FAQS: readonly EsimFaqItem[];
 export const ESIM_SCENE_OPTIONS: readonly EsimSceneOption[];
 export const ESIM_HOT_COUNTRIES: readonly EsimCountryOption[];
 

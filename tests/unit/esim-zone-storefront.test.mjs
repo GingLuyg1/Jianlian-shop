@@ -193,4 +193,13 @@ test("navigation, sitemap, SEO metadata, and bilingual routes are wired for /pro
   assert.equal(fs.existsSync(path.join(ROOT, "app/products/esim/page.tsx")), true);
   assert.equal(fs.existsSync(path.join(ROOT, "app/en/products/esim/page.tsx")), true);
   assert.equal(fs.existsSync(path.join(ROOT, "components/products/EsimMallContent.tsx")), true);
+
+  // Guard against RSC boundary bug: server pages must import ESIM_ZONE_FAQS from esim-catalog.mjs,
+  // never from the "use client" EsimMallContent component.
+  const zhPage = readRel("app/products/esim/page.tsx");
+  const enPage = readRel("app/en/products/esim/page.tsx");
+  assert.match(zhPage, /from "@\/lib\/products\/esim-catalog\.mjs"/);
+  assert.match(enPage, /from "@\/lib\/products\/esim-catalog\.mjs"/);
+  assert.doesNotMatch(zhPage, /\{\s*ESIM_ZONE_FAQS\s*\}\s*from "@\/components\/products\/EsimMallContent"/);
+  assert.doesNotMatch(enPage, /\{\s*ESIM_ZONE_FAQS\s*\}\s*from "@\/components\/products\/EsimMallContent"/);
 });

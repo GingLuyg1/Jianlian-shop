@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
-import EsimMallContent, { ESIM_ZONE_FAQS } from "@/components/products/EsimMallContent";
+import EsimMallContent from "@/components/products/EsimMallContent";
+import { ESIM_ZONE_FAQS } from "@/lib/products/esim-catalog.mjs";
 import { buildPageMetadata, SITE_NAME, SITE_URL } from "@/lib/seo";
 import {
   buildCategoryCollectionJsonLd,
