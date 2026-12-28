@@ -2,7 +2,7 @@
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { adminAuthErrorResponse, checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
-import { buildCsv, exportFileName, loadBusinessReport, normalizeReportError, normalizeReportRange } from "@/lib/reports/business-reports";
+import { exportBusinessReportCsvByType, exportFileName, normalizeReportError, normalizeReportRange } from "@/lib/reports/business-reports";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -71,8 +71,7 @@ export async function GET(request: Request) {
   try {
     const range = normalizeReportRange(url.searchParams.get("start"), url.searchParams.get("end"));
     const reader = getSupabaseServiceRoleClient() ?? admin.supabase;
-    const report = await loadBusinessReport(reader, range);
-    const csv = buildCsv(type, report);
+    const { csv, rowCount } = await exportBusinessReportCsvByType(reader, type, range);
     const fileName = exportFileName(type, range);
 
     await writeAdminAuditLog({
@@ -83,7 +82,7 @@ export async function GET(request: Request) {
       targetType: "business_report",
       targetLabel: type,
       result: "success",
-      metadata: { type, range, fileName },
+      metadata: { type, range, fileName, rowCount },
     });
 
     return new NextResponse(csv, {
@@ -92,6 +91,7 @@ export async function GET(request: Request) {
         "content-type": "text/csv; charset=utf-8",
         "content-disposition": `attachment; filename="${fileName}"`,
         "cache-control": "no-store",
+        "x-export-row-count": String(rowCount),
       },
     });
   } catch (error) {

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Copy, Eye, RefreshCcw, Search, Sparkles, TicketPercent, X } from "lucide-react";
+import { Copy, Download, Eye, Loader2, RefreshCcw, Search, Sparkles, TicketPercent, X } from "lucide-react";
 import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -89,6 +89,7 @@ export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState(searchParams.get("search") ?? searchParams.get("orderId") ?? "");
   const [status, setStatus] = useState(searchParams.get("status") ?? ALL_VALUE);
@@ -235,16 +236,84 @@ export default function AdminOrdersPage() {
     );
   }
 
+  async function handleExportFilteredCsv() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const params = new URLSearchParams({ sort });
+      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
+      if (status !== ALL_VALUE) params.set("status", status);
+      if (paymentStatus !== ALL_VALUE) params.set("paymentStatus", paymentStatus);
+      if (deliveryType !== ALL_VALUE) params.set("deliveryType", deliveryType);
+      if (hasAddonsFilter !== ALL_VALUE) params.set("hasAddons", hasAddonsFilter);
+      if (hasCouponFilter !== ALL_VALUE) params.set("hasCoupon", hasCouponFilter);
+      if (attention !== ALL_VALUE) params.set("attention", attention);
+      if (startDate) params.set("startDate", startDate);
+      if (endDate) params.set("endDate", endDate);
+      const [sortField, sortDirection] = sort === "amount_desc"
+        ? ["total_amount", "desc"]
+        : sort === "amount_asc"
+          ? ["total_amount", "asc"]
+          : sort.split("_").slice(-1)[0] === "asc"
+            ? [sort.replace(/_asc$/, ""), "asc"]
+            : [sort.replace(/_desc$/, ""), "desc"];
+      params.set("sortBy", sortField);
+      params.set("sortDirection", sortDirection);
+
+      const response = await fetch(`/api/admin/orders/export?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(payload?.error || `订单导出失败（HTTP ${response.status}）`);
+      }
+      const blob = await response.blob();
+      const rowCount = response.headers.get("x-export-row-count") || "";
+      const disposition = response.headers.get("content-disposition") || "";
+      const nameMatch = disposition.match(/filename="([^"]+)"/);
+      const fileName = nameMatch?.[1] || `jianlian-orders-filtered-${new Date().toISOString().slice(0, 10)}.csv`;
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+      toast.success(rowCount ? `已导出 ${rowCount} 条脱敏订单记录` : "订单 CSV 导出成功");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "订单导出失败，请稍后重试");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <AdminPageShell
       variant="v2"
       title="订单管理"
       description="查看真实订单、优惠券抵扣、关联业务和处理时间线。"
       actions={(
-        <Button className="h-10 whitespace-nowrap sm:h-9" variant="outline" size="sm" onClick={() => void loadOrders()} disabled={loading}>
-          <RefreshCcw className={cn("mr-1.5 h-3.5 w-3.5", loading && "animate-spin")} />
-          重新加载
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            className="h-10 whitespace-nowrap sm:h-9"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleExportFilteredCsv()}
+            disabled={exporting}
+          >
+            {exporting ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            导出筛选 CSV
+          </Button>
+          <Button className="h-10 whitespace-nowrap sm:h-9" variant="outline" size="sm" onClick={() => void loadOrders()} disabled={loading}>
+            <RefreshCcw className={cn("mr-1.5 h-3.5 w-3.5", loading && "animate-spin")} />
+            重新加载
+          </Button>
+        </div>
       )}
     >
       <div className="flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-hidden">

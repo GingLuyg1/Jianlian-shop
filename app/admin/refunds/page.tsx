@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, ArrowUpRight, ExternalLink, RefreshCcw, Search, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, ArrowUpRight, Download, ExternalLink, Loader2, RefreshCcw, Search, ShieldCheck, X } from "lucide-react";
+import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
@@ -96,6 +97,7 @@ export default function AdminRefundsPage() {
   const initialQuery = searchParams.get("search") ?? searchParams.get("q") ?? "";
   const [refunds, setRefunds] = useState<RefundRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
@@ -219,6 +221,45 @@ export default function AdminRefundsPage() {
   const selectedReasonLabel = selected ? getReasonLabel(selected) : "";
   const isSelectedAttentionStatus = Boolean(selected && ["processing", "failed", "rejected", "requested", "reviewing"].includes(selected.status));
 
+  const handleExportFilteredCsv = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const params = new URLSearchParams();
+      if (debouncedQuery.trim()) params.set("q", debouncedQuery.trim());
+      if (status !== "all") params.set("status", status);
+      if (channelFilter !== "all") params.set("channel", channelFilter);
+      if (startDate) params.set("start", startDate);
+      if (endDate) params.set("end", endDate);
+
+      const response = await fetch(`/api/admin/refunds/export?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(payload?.error || `退款导出失败（HTTP ${response.status}）`);
+      }
+      const blob = await response.blob();
+      const rowCount = response.headers.get("x-export-row-count") || "";
+      const disposition = response.headers.get("content-disposition") || "";
+      const nameMatch = disposition.match(/filename="([^"]+)"/);
+      const fileName = nameMatch?.[1] || `jianlian-refunds-filtered-${new Date().toISOString().slice(0, 10)}.csv`;
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+      toast.success(rowCount ? `已导出 ${rowCount} 条脱敏退款记录` : "退款 CSV 导出成功");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "退款导出失败，请稍后重试");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <AdminPageShell
       variant="v2"
@@ -242,6 +283,14 @@ export default function AdminRefundsPage() {
             <Search className="h-3.5 w-3.5" />
             <span>查单工作台</span>
           </Link>
+          <Button variant="outline" size="sm" onClick={() => void handleExportFilteredCsv()} disabled={exporting}>
+            {exporting ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            导出筛选 CSV
+          </Button>
           <Button variant="outline" size="sm" onClick={loadRefunds} disabled={loading}>
             <RefreshCcw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
             刷新

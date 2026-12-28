@@ -52,6 +52,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { buildCsvDocument } from "@/lib/reports/csv-export.mjs";
 import { cn } from "@/lib/utils";
 
 type CouponRedemptionLink = {
@@ -332,21 +333,22 @@ export default function AdminCouponsPage() {
         toast.info("当前筛选条件下没有可导出的优惠券");
         return;
       }
-      const header = "优惠券码,名称,面额(元),最低门槛(元),状态,已用/上限,批次,过期时间,关联订单号";
-      const lines = rows.map((r) =>
-        [
-          r.code,
-          `"${(r.name || "").replace(/"/g, '""')}"`,
-          r.discount_amount.toFixed(2),
-          r.min_order_amount.toFixed(2),
-          STATUS_BADGE[r.status]?.label ?? r.status,
-          `${r.used_count}/${r.max_uses}`,
-          `"${(r.batch_label || "").replace(/"/g, '""')}"`,
-          formatDateTime(r.expires_at),
-          r.last_order_no || "",
-        ].join(",")
+      const headers = ["优惠券码", "名称", "面额(元)", "最低门槛(元)", "状态", "已用/上限", "批次", "过期时间", "关联订单号"];
+      const csvRows = rows.map((r) => [
+        r.code,
+        r.name || "",
+        r.discount_amount.toFixed(2),
+        r.min_order_amount.toFixed(2),
+        STATUS_BADGE[r.status]?.label ?? r.status,
+        `${r.used_count}/${r.max_uses}`,
+        r.batch_label || "",
+        formatDateTime(r.expires_at),
+        r.last_order_no || "",
+      ]);
+      downloadTextFile(
+        `coupons-export-${new Date().toISOString().slice(0, 10)}.csv`,
+        buildCsvDocument(headers, csvRows)
       );
-      downloadTextFile(`coupons-export-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${header}\n${lines.join("\n")}`);
       toast.success(`已导出 ${rows.length} 条优惠券记录`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "导出失败");

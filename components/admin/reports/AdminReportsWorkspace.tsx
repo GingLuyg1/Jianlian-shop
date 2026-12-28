@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  Activity,
   AlertTriangle,
+  ArrowUpRight,
   BarChart3,
   Boxes,
   CheckCircle2,
@@ -376,11 +379,11 @@ export default function AdminReportsWorkspace({ embedded = false }: { embedded?:
               />
               <CompactStat
                 icon={<Eye className="h-4 w-4 text-slate-500" />}
-                label="访问量 (PV / UV)"
+                label={summary.visitsTruncated ? "访问量 (PV / UV*)" : "访问量 (PV / UV)"}
                 value={
                   summary.pageViews === null || summary.pageViews === undefined
-                    ? "暂未接入统计"
-                    : `${summary.pageViews} / ${summary.visitors ?? 0}`
+                    ? "统计读取失败"
+                    : `${summary.pageViews} / ${summary.visitors ?? 0}${summary.visitsTruncated ? "+" : ""}`
                 }
               />
             </section>
@@ -601,6 +604,47 @@ export default function AdminReportsWorkspace({ embedded = false }: { embedded?:
                   <FinanceRow label="待处理退款金额" value={money(report?.finance?.pendingRefund)} tone="amber" />
                   <FinanceRow label="成功退款金额" value={money(report?.finance?.succeededRefund)} tone="rose" />
                 </div>
+              </ReportPanel>
+
+              {/* 前台行为漏斗摘要（直连 behavior_events） */}
+              <ReportPanel
+                icon={<Activity className="h-4 w-4 text-orange-600" />}
+                title="前台行为漏斗摘要"
+                subtitle="实时聚合 behavior_events（商品曝光 → 点击 → 详情 → 买单 → 成单）"
+                action={(
+                  <Link
+                    href="/admin/behavior"
+                    className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-orange-50/80 px-2.5 py-1 text-[11px] font-semibold text-orange-700 hover:bg-orange-100"
+                  >
+                    深度分析
+                    <ArrowUpRight className="h-3 w-3" />
+                  </Link>
+                )}
+              >
+                {report?.behavior?.available ? (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-3 gap-2">
+                      <MiniTile label="商品曝光" value={report.behavior.counts?.show ?? 0} tone="slate" />
+                      <MiniTile label="商品点击" value={report.behavior.counts?.click ?? 0} tone="blue" />
+                      <MiniTile label="详情浏览" value={report.behavior.counts?.detail ?? 0} tone="blue" />
+                      <MiniTile label="点击购买" value={report.behavior.counts?.buy ?? 0} tone="amber" />
+                      <MiniTile label="追踪成单" value={report.behavior.counts?.order ?? 0} tone="emerald" />
+                      <MiniTile label="支付拦截" value={report.behavior.counts?.payment_error ?? 0} tone="rose" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                      <FinanceRow label="曝光→点击率" value={percent(report.behavior.clickThroughRate)} />
+                      <FinanceRow label="详情→买单率" value={percent(report.behavior.detailToBuyRate)} />
+                      <FinanceRow label="买单→成单率" value={percent(report.behavior.buyToOrderRate)} tone="emerald" />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                      <span>站内搜索：{report.behavior.counts?.search ?? 0} 次</span>
+                      <span>空结果搜索：{report.behavior.counts?.empty ?? 0} 次</span>
+                      <span>规格切换：{report.behavior.counts?.sku ?? 0} 次</span>
+                    </div>
+                  </div>
+                ) : (
+                  <EmptyBlock text={report?.errors?.["行为漏斗"] || "暂未读取到行为漏斗数据"} />
+                )}
               </ReportPanel>
 
               {/* 6. 安全 CSV 导出中心 */}

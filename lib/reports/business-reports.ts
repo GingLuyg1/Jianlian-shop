@@ -7,6 +7,10 @@ import {
 } from "@/lib/i18n/datetime";
 import { formatAmountWithCurrency, normalizeAmount } from "@/lib/i18n/money";
 import {
+  buildCsvDocument,
+  maskExportEmail,
+} from "@/lib/reports/csv-export.mjs";
+import {
   getEffectiveOrderNetAmount,
   isClosedOrderStatus,
   isEffectivePaidOrder,
@@ -35,8 +39,8 @@ export const REPORT_METRICS = {
   newUsers: "新增用户：profiles.created_at 落在筛选时间内。",
   payingUsers: "付费用户：筛选期内至少有一笔成功商品订单的用户。",
   repeatUsers: "复购用户：累计成功商品订单数 >= 2 的用户。",
-  visitors: "访客数：尚未接入访问统计时显示未接入。",
-  pageViews: "访问量：尚未接入访问统计时显示未接入。",
+  visitors: "访客数（UV）：按 page_visit_events 独立 visitor_key 统计（排除 /admin 与 /__event/）。",
+  pageViews: "访问量（PV）：按 page_visit_events 精确 count 统计（无截断，排除 /admin 与 /__event/）。",
 } as const;
 
 const SUCCESS_PAYMENT_STATUSES = new Set(["paid", "succeeded", "success", "completed"]);
@@ -105,9 +109,123 @@ export function normalizeReportRange(start?: string | null, end?: string | null)
   return normalizeDateRange(start, end);
 }
 
+const BEHAVIOR_EVENT_KINDS = [
+  "show",
+  "click",
+  "detail",
+  "sku",
+  "buy",
+  "search",
+  "empty",
+  "payment_error",
+  "order",
+] as const;
+
+type BehaviorKind = (typeof BEHAVIOR_EVENT_KINDS)[number];
+
+async function loadVisitSummary(
+  supabase: SupabaseClient,
+  range: ReportRange,
+  errors: ReportErrorMap
+): Promise<{ pageViews: number | null; visitors: number | null; truncated: boolean }> {
+  try {
+    const pvRes = await supabase
+      .from("page_visit_events")
+      .select("id", { count: "exact", head: true })
+      .gte("visit_date", range.start)
+      .lte("visit_date", range.end)
+      .not("page_path", "like", "/admin%")
+      .not("page_path", "like", "/__event/%");
+    if (pvRes.error) throw pvRes.error;
+    const pageViews = typeof pvRes.count === "number" ? pvRes.count : 0;
+
+    // Lightweight UV distinct count over visitor_key only, capped at 200k rows with explicit truncation flag
+    const maxRows = 200000;
+    const pageSize = 1000;
+    const visitorKeys = new Set<string>();
+    let truncated = false;
+    for (let offset = 0; offset < maxRows; offset += pageSize) {
+      const end = Math.min(offset + pageSize - 1, maxRows - 1);
+      const batchRes = await supabase
+        .from("page_visit_events")
+        .select("visitor_key")
+        .gte("visit_date", range.start)
+        .lte("visit_date", range.end)
+        .not("page_path", "like", "/admin%")
+        .not("page_path", "like", "/__event/%")
+        .range(offset, end);
+      if (batchRes.error) throw batchRes.error;
+      const batch = Array.isArray(batchRes.data) ? (batchRes.data as Array<{ visitor_key?: string | null }>) : [];
+      for (const row of batch) {
+        if (row.visitor_key) visitorKeys.add(String(row.visitor_key));
+      }
+      if (batch.length < end - offset + 1) break;
+      if (offset + pageSize >= maxRows) {
+        truncated = true;
+      }
+    }
+    if (pageViews > maxRows) truncated = true;
+    return { pageViews, visitors: visitorKeys.size, truncated };
+  } catch (error) {
+    errors["访问统计"] = normalizeReportError(error, "访问统计读取失败");
+    return { pageViews: null, visitors: null, truncated: false };
+  }
+}
+
+async function loadBehaviorFunnelSummary(
+  supabase: SupabaseClient,
+  range: ReportRange,
+  errors: ReportErrorMap
+) {
+  const counts: Record<BehaviorKind, number> = {
+    show: 0,
+    click: 0,
+    detail: 0,
+    sku: 0,
+    buy: 0,
+    search: 0,
+    empty: 0,
+    payment_error: 0,
+    order: 0,
+  };
+  try {
+    const results = await Promise.all(
+      BEHAVIOR_EVENT_KINDS.map((kind) =>
+        supabase
+          .from("behavior_events")
+          .select("id", { count: "exact", head: true })
+          .eq("kind", kind)
+          .gte("happened_at", range.start)
+          .lte("happened_at", range.end)
+      )
+    );
+    for (let i = 0; i < BEHAVIOR_EVENT_KINDS.length; i += 1) {
+      const res = results[i];
+      if (res.error) throw res.error;
+      counts[BEHAVIOR_EVENT_KINDS[i]] = typeof res.count === "number" ? res.count : 0;
+    }
+    return {
+      available: true,
+      counts,
+      clickThroughRate: counts.show > 0 ? counts.click / counts.show : null,
+      detailToBuyRate: counts.detail > 0 ? counts.buy / counts.detail : null,
+      buyToOrderRate: counts.buy > 0 ? counts.order / counts.buy : null,
+    };
+  } catch (error) {
+    errors["行为漏斗"] = normalizeReportError(error, "行为漏斗读取失败");
+    return {
+      available: false,
+      counts,
+      clickThroughRate: null,
+      detailToBuyRate: null,
+      buyToOrderRate: null,
+    };
+  }
+}
+
 export async function loadBusinessReport(supabase: SupabaseClient, range: ReportRange) {
   const errors: ReportErrorMap = {};
-  const [orders, payments, recharges, refunds, profiles, products, skus, inventory, deliveries, balanceTransactions, visits] = await Promise.all([
+  const [orders, payments, recharges, refunds, profiles, products, skus, inventory, deliveries, balanceTransactions, visitSummary, behaviorSummary] = await Promise.all([
     safeSelectAll(
       "订单",
       (from, to) =>
@@ -231,20 +349,8 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
       errors,
       10000
     ),
-    safeSelectAll(
-      "访问统计",
-      (from, to) =>
-        supabase
-          .from("page_visit_events")
-          .select("visit_date,visitor_key,page_path")
-          .gte("visit_date", range.start)
-          .lte("visit_date", range.end)
-          .not("page_path", "like", "/admin%")
-          .not("page_path", "like", "/__event/%")
-          .range(from, to),
-      errors,
-      20000
-    ),
+    loadVisitSummary(supabase, range, errors),
+    loadBehaviorFunnelSummary(supabase, range, errors),
   ]);
 
   const succeededRefundsByOrder = summarizeSucceededRefundsByOrder(refunds);
@@ -343,33 +449,8 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
   const allSalesRanking = Array.from(productStats.values()).sort((a, b) => b.quantity - a.quantity);
   const allSkuSalesRanking = Array.from(skuStats.values()).sort((a, b) => b.quantity - a.quantity);
 
-  // Determine true first-time purchasers by checking for any paid order prior to range.start
-  const returningUserIds = new Set<string>();
-  const paidUserIdList = Array.from(paidUserIds);
-  if (paidUserIdList.length > 0) {
-    for (let i = 0; i < paidUserIdList.length; i += 200) {
-      const chunk = paidUserIdList.slice(i, i + 200);
-      let offset = 0;
-      const pageSize = 1000;
-      while (true) {
-        const priorRes = await supabase
-          .from("orders")
-          .select("user_id")
-          .in("user_id", chunk)
-          .in("payment_status", ["paid", "partially_refunded"])
-          .not("status", "in", "(cancelled,expired,failed,closed)")
-          .lt("created_at", range.start)
-          .range(offset, offset + pageSize - 1);
-        if (priorRes.error || !Array.isArray(priorRes.data) || priorRes.data.length === 0) break;
-        for (const row of priorRes.data as Array<{ user_id?: string | null }>) {
-          if (row.user_id) returningUserIds.add(String(row.user_id));
-        }
-        if (priorRes.data.length < pageSize) break;
-        offset += pageSize;
-      }
-    }
-  }
-  const firstPurchaseUsers = paidUserIdList.filter((uid) => !returningUserIds.has(uid)).length;
+  // Removed redundant historical first-purchase full-table query (unused by AdminReportsWorkspace).
+  const firstPurchaseUsers: number | null = null;
 
   const inventoryByStatus: Record<string, number> = {};
   inventory.forEach((item) => {
@@ -413,8 +494,9 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
     newUsers: profiles.filter((profile) => inRange(profile.created_at, range)).length,
     payingUsers: paidUserIds.size,
     repeatUsers: Array.from(successfulOrdersByUser.values()).filter((count) => count >= 2).length,
-    visitors: errors["访问统计"] ? null : new Set(visits.map((v) => v.visitor_key).filter(Boolean)).size,
-    pageViews: errors["访问统计"] ? null : visits.length,
+    visitors: visitSummary.visitors,
+    pageViews: visitSummary.pageViews,
+    visitsTruncated: visitSummary.truncated,
     autoDeliverySuccessRate: autoDeliveries.length ? successfulAutoDeliveries.length / autoDeliveries.length : null,
     manualDeliveryCount: manualDeliveries.length,
   };
@@ -482,15 +564,10 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
       succeededRefund: summary.refundAmount,
       adminAdjustment,
     },
+    behavior: behaviorSummary,
     raw: { orders, payments, recharges, refunds, profiles, products, skus, inventory, deliveries, balanceTransactions },
     errors,
   };
-}
-
-function csvSafe(value: unknown) {
-  const text = value == null ? "" : String(value);
-  const safe = /^[\s\t\r\n]*[=+\-@]/.test(text) ? `'${text}` : text;
-  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 function csvDate(value: unknown) {
@@ -502,42 +579,416 @@ function csvAmount(value: unknown, currency: unknown) {
   return normalized === null ? "" : formatAmountWithCurrency(normalized, currencyValue(currency));
 }
 
-export function buildCsv(type: string, report: Awaited<ReturnType<typeof loadBusinessReport>>) {
-  const rows: unknown[][] = [];
-  if (type === "orders") {
-    rows.push(["订单号", "用户邮箱", "订单状态", "支付状态", "订单金额", "币种", "创建时间（Asia/Shanghai）"]);
-    report.raw.orders.forEach((row) => rows.push([row.order_no, row.customer_email, row.status, row.payment_status, csvAmount(row.total_amount, row.currency), currencyValue(row.currency), csvDate(row.created_at)]));
-  } else if (type === "payments") {
-    rows.push(["支付单号", "业务单号", "渠道", "状态", "应付金额", "实收金额", "币种", "支付时间（Asia/Shanghai）"]);
-    report.raw.payments.forEach((row) => rows.push([row.payment_no, row.orders?.order_no, row.channel ?? row.payment_method, row.status, csvAmount(row.payable_amount ?? row.amount, row.currency), csvAmount(row.received_amount, row.currency), currencyValue(row.currency), csvDate(row.paid_at)]));
-  } else if (type === "recharges") {
-    rows.push(["充值单号", "用户", "渠道", "状态", "申请金额", "入账金额", "币种", "创建时间（Asia/Shanghai）"]);
-    report.raw.recharges.forEach((row) => rows.push([row.recharge_no, row.user_email, row.channel_code ?? row.channel, row.status, csvAmount(row.requested_amount ?? row.amount, row.currency), csvAmount(row.credited_amount, row.currency), currencyValue(row.currency), csvDate(row.created_at)]));
-  } else if (type === "refunds") {
-    rows.push(["退款单号", "订单号", "状态", "退款方式", "申请金额", "批准金额", "币种", "完成时间（Asia/Shanghai）"]);
-    report.raw.refunds.forEach((row) => rows.push([row.refund_no, row.orders?.order_no, row.status, row.refund_method, csvAmount(row.requested_amount, row.currency), csvAmount(row.approved_amount, row.currency), currencyValue(row.currency), csvDate(row.completed_at)]));
-  } else if (type === "users") {
-    rows.push(["用户ID", "邮箱", "角色", "余额", "币种", "账户状态", "风险状态", "注册时间（Asia/Shanghai）"]);
-    report.raw.profiles.forEach((row) => rows.push([row.id, row.email, row.role, csvAmount(row.balance, "CNY"), "CNY", row.account_status ?? "active", row.risk_status ?? "normal", csvDate(row.created_at)]));
-  } else if (type === "product-sales") {
-    rows.push(["商品ID", "商品名称", "销量", "销售额"]);
-    report.products.allSalesRanking.forEach((row) => rows.push([row.productId, row.name, row.quantity, row.amount.toFixed(2)]));
-  } else if (type === "sku-sales") {
-    rows.push(["SKU ID", "SKU 名称", "商品", "销量", "销售额", "库存"]);
-    report.products.allSkuSalesRanking.forEach((row) => rows.push([row.skuId, row.name, row.productName, row.quantity, row.amount.toFixed(2), row.stock]));
-  } else if (type === "inventory") {
-    rows.push(["库存ID", "商品ID", "SKU ID", "批次", "状态", "创建时间"]);
-    report.raw.inventory.forEach((row) => rows.push([row.id, row.product_id, row.sku_id, row.batch_no, row.status, csvDate(row.created_at)]));
-  } else if (type === "deliveries") {
-    rows.push(["交付ID", "订单ID", "用户ID", "商品ID", "SKU ID", "交付方式", "交付状态", "交付时间"]);
-    report.raw.deliveries.forEach((row) => rows.push([row.id, row.order_id, row.user_id, row.product_id, row.sku_id, row.delivery_type, row.delivery_status, csvDate(row.delivered_at)]));
-  } else if (type === "balance") {
-    rows.push(["流水ID", "用户ID", "业务类型", "方向", "金额", "币种", "状态", "创建时间（Asia/Shanghai）"]);
-    report.raw.balanceTransactions.forEach((row) => rows.push([row.id, row.user_id, row.business_type, row.direction, csvAmount(row.amount, row.currency), currencyValue(row.currency), row.status, csvDate(row.created_at)]));
-  } else {
-    throw new Error("不支持的导出类型。");
+function buildRowsForExportType(
+  type: string,
+  data: {
+    orders?: Row[];
+    payments?: Row[];
+    recharges?: Row[];
+    refunds?: Row[];
+    profiles?: Row[];
+    inventory?: Row[];
+    deliveries?: Row[];
+    balanceTransactions?: Row[];
+    allSalesRanking?: Array<{ productId: string; name: string; quantity: number; amount: number }>;
+    allSkuSalesRanking?: Array<{ skuId: string; name: string; productName: string; quantity: number; amount: number; stock: number }>;
   }
-  return "\uFEFF" + rows.map((row) => row.map(csvSafe).join(",")).join("\r\n");
+): { headers: string[]; rows: unknown[][] } {
+  if (type === "orders") {
+    return {
+      headers: ["订单号", "用户邮箱(脱敏)", "订单状态", "支付状态", "订单金额", "币种", "创建时间（Asia/Shanghai）"],
+      rows: (data.orders ?? []).map((row) => [
+        row.order_no,
+        maskExportEmail(row.customer_email),
+        row.status,
+        row.payment_status,
+        csvAmount(row.total_amount, row.currency),
+        currencyValue(row.currency),
+        csvDate(row.created_at),
+      ]),
+    };
+  }
+  if (type === "payments") {
+    return {
+      headers: ["支付单号", "业务单号", "渠道", "状态", "应付金额", "实收金额", "币种", "支付时间（Asia/Shanghai）"],
+      rows: (data.payments ?? []).map((row) => [
+        row.payment_no,
+        row.orders?.order_no,
+        row.channel ?? row.payment_method,
+        row.status,
+        csvAmount(row.payable_amount ?? row.amount, row.currency),
+        csvAmount(row.received_amount, row.currency),
+        currencyValue(row.currency),
+        csvDate(row.paid_at),
+      ]),
+    };
+  }
+  if (type === "recharges") {
+    return {
+      headers: ["充值单号", "用户邮箱(脱敏)", "渠道", "状态", "申请金额", "入账金额", "币种", "创建时间（Asia/Shanghai）"],
+      rows: (data.recharges ?? []).map((row) => [
+        row.recharge_no,
+        maskExportEmail(row.user_email),
+        row.channel_code ?? row.channel,
+        row.status,
+        csvAmount(row.requested_amount ?? row.amount, row.currency),
+        csvAmount(row.credited_amount, row.currency),
+        currencyValue(row.currency),
+        csvDate(row.created_at),
+      ]),
+    };
+  }
+  if (type === "refunds") {
+    return {
+      headers: ["退款单号", "订单号", "状态", "退款方式", "申请金额", "批准金额", "币种", "完成时间（Asia/Shanghai）"],
+      rows: (data.refunds ?? []).map((row) => [
+        row.refund_no,
+        row.orders?.order_no,
+        row.status,
+        row.refund_method,
+        csvAmount(row.requested_amount, row.currency),
+        csvAmount(row.approved_amount, row.currency),
+        currencyValue(row.currency),
+        csvDate(row.completed_at),
+      ]),
+    };
+  }
+  if (type === "users") {
+    return {
+      headers: ["用户ID", "邮箱(脱敏)", "角色", "余额", "币种", "账户状态", "风险状态", "注册时间（Asia/Shanghai）"],
+      rows: (data.profiles ?? []).map((row) => [
+        row.id,
+        maskExportEmail(row.email),
+        row.role,
+        csvAmount(row.balance, "CNY"),
+        "CNY",
+        row.account_status ?? "active",
+        row.risk_status ?? "normal",
+        csvDate(row.created_at),
+      ]),
+    };
+  }
+  if (type === "product-sales") {
+    return {
+      headers: ["商品ID", "商品名称", "销量", "销售额"],
+      rows: (data.allSalesRanking ?? []).map((row) => [
+        row.productId,
+        row.name,
+        row.quantity,
+        row.amount.toFixed(2),
+      ]),
+    };
+  }
+  if (type === "sku-sales") {
+    return {
+      headers: ["SKU ID", "SKU 名称", "商品", "销量", "销售额", "库存"],
+      rows: (data.allSkuSalesRanking ?? []).map((row) => [
+        row.skuId,
+        row.name,
+        row.productName,
+        row.quantity,
+        row.amount.toFixed(2),
+        row.stock,
+      ]),
+    };
+  }
+  if (type === "inventory") {
+    return {
+      headers: ["库存ID", "商品ID", "SKU ID", "批次", "状态", "创建时间"],
+      rows: (data.inventory ?? []).map((row) => [
+        row.id,
+        row.product_id,
+        row.sku_id,
+        row.batch_no,
+        row.status,
+        csvDate(row.created_at),
+      ]),
+    };
+  }
+  if (type === "deliveries") {
+    return {
+      headers: ["交付ID", "订单ID", "用户ID", "商品ID", "SKU ID", "交付方式", "交付状态", "交付时间"],
+      rows: (data.deliveries ?? []).map((row) => [
+        row.id,
+        row.order_id,
+        row.user_id,
+        row.product_id,
+        row.sku_id,
+        row.delivery_type,
+        row.delivery_status,
+        csvDate(row.delivered_at),
+      ]),
+    };
+  }
+  if (type === "balance") {
+    return {
+      headers: ["流水ID", "用户ID", "业务类型", "方向", "金额", "币种", "状态", "创建时间（Asia/Shanghai）"],
+      rows: (data.balanceTransactions ?? []).map((row) => [
+        row.id,
+        row.user_id,
+        row.business_type,
+        row.direction,
+        csvAmount(row.amount, row.currency),
+        currencyValue(row.currency),
+        row.status,
+        csvDate(row.created_at),
+      ]),
+    };
+  }
+  throw new Error("不支持的导出类型。");
+}
+
+export function buildCsv(type: string, report: Awaited<ReturnType<typeof loadBusinessReport>>) {
+  const { headers, rows } = buildRowsForExportType(type, {
+    ...report.raw,
+    allSalesRanking: report.products.allSalesRanking,
+    allSkuSalesRanking: report.products.allSkuSalesRanking,
+  });
+  return buildCsvDocument(headers, rows);
+}
+
+/**
+ * Targeted single-table CSV export so exporting one report never fetches all 11 tables.
+ */
+export async function exportBusinessReportCsvByType(
+  supabase: SupabaseClient,
+  type: string,
+  range: ReportRange
+): Promise<{ csv: string; rowCount: number }> {
+  const errors: ReportErrorMap = {};
+
+  if (type === "orders") {
+    const orders = await safeSelectAll(
+      "订单",
+      (from, to) =>
+        supabase
+          .from("orders")
+          .select("order_no,customer_email,status,payment_status,total_amount,currency,created_at")
+          .gte("created_at", range.start)
+          .lte("created_at", range.end)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      errors,
+      10000
+    );
+    if (errors["订单"]) throw new Error(errors["订单"]);
+    const { headers, rows } = buildRowsForExportType(type, { orders });
+    return { csv: buildCsvDocument(headers, rows), rowCount: rows.length };
+  }
+
+  if (type === "payments") {
+    const payments = await safeSelectAll(
+      "支付",
+      (from, to) =>
+        supabase
+          .from("order_payments")
+          .select("payment_no,channel,payment_method,status,amount,payable_amount,received_amount,currency,paid_at,orders(order_no)")
+          .gte("created_at", range.start)
+          .lte("created_at", range.end)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      errors,
+      10000
+    );
+    if (errors["支付"]) throw new Error(errors["支付"]);
+    const { headers, rows } = buildRowsForExportType(type, { payments });
+    return { csv: buildCsvDocument(headers, rows), rowCount: rows.length };
+  }
+
+  if (type === "recharges") {
+    const recharges = await safeSelectAll(
+      "充值",
+      (from, to) =>
+        supabase
+          .from("account_recharges")
+          .select("recharge_no,user_email,channel,channel_code,status,amount,requested_amount,credited_amount,currency,created_at")
+          .gte("created_at", range.start)
+          .lte("created_at", range.end)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      errors,
+      10000
+    );
+    if (errors["充值"]) throw new Error(errors["充值"]);
+    const { headers, rows } = buildRowsForExportType(type, { recharges });
+    return { csv: buildCsvDocument(headers, rows), rowCount: rows.length };
+  }
+
+  if (type === "refunds") {
+    const refunds = await safeSelectAll(
+      "退款",
+      (from, to) =>
+        supabase
+          .from("refund_requests")
+          .select("refund_no,status,refund_method,requested_amount,approved_amount,currency,completed_at,orders(order_no)")
+          .gte("created_at", range.start)
+          .lte("created_at", range.end)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      errors,
+      10000
+    );
+    if (errors["退款"]) throw new Error(errors["退款"]);
+    const { headers, rows } = buildRowsForExportType(type, { refunds });
+    return { csv: buildCsvDocument(headers, rows), rowCount: rows.length };
+  }
+
+  if (type === "users") {
+    const profiles = await safeSelectAll(
+      "用户",
+      (from, to) =>
+        supabase
+          .from("profiles")
+          .select("id,email,role,balance,account_status,risk_status,created_at")
+          .not("email", "ilike", "%@guest.jianlian.shop")
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      errors,
+      20000
+    );
+    if (errors["用户"]) throw new Error(errors["用户"]);
+    const { headers, rows } = buildRowsForExportType(type, { profiles });
+    return { csv: buildCsvDocument(headers, rows), rowCount: rows.length };
+  }
+
+  if (type === "inventory") {
+    const inventory = await safeSelectAll(
+      "数字库存",
+      (from, to) =>
+        supabase
+          .from("digital_inventory")
+          .select("id,product_id,sku_id,batch_no,status,created_at")
+          .order("id", { ascending: true })
+          .range(from, to),
+      errors,
+      20000
+    );
+    if (errors["数字库存"]) throw new Error(errors["数字库存"]);
+    const { headers, rows } = buildRowsForExportType(type, { inventory });
+    return { csv: buildCsvDocument(headers, rows), rowCount: rows.length };
+  }
+
+  if (type === "deliveries") {
+    const deliveries = await safeSelectAll(
+      "交付",
+      (from, to) =>
+        supabase
+          .from("order_deliveries")
+          .select("id,order_id,user_id,product_id,sku_id,delivery_type,delivery_status,delivered_at")
+          .gte("created_at", range.start)
+          .lte("created_at", range.end)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      errors,
+      10000
+    );
+    if (errors["交付"]) throw new Error(errors["交付"]);
+    const { headers, rows } = buildRowsForExportType(type, { deliveries });
+    return { csv: buildCsvDocument(headers, rows), rowCount: rows.length };
+  }
+
+  if (type === "balance") {
+    const balanceTransactions = await safeSelectAll(
+      "余额流水",
+      (from, to) =>
+        supabase
+          .from("balance_transactions")
+          .select("id,user_id,business_type,direction,amount,currency,status,created_at")
+          .gte("created_at", range.start)
+          .lte("created_at", range.end)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      errors,
+      10000
+    );
+    if (errors["余额流水"]) throw new Error(errors["余额流水"]);
+    const { headers, rows } = buildRowsForExportType(type, { balanceTransactions });
+    return { csv: buildCsvDocument(headers, rows), rowCount: rows.length };
+  }
+
+  if (type === "product-sales" || type === "sku-sales") {
+    const [orders, refunds, skus] = await Promise.all([
+      safeSelectAll(
+        "订单",
+        (from, to) =>
+          supabase
+            .from("orders")
+            .select("id,status,payment_status,total_amount,refunded_amount,order_items(product_id,sku_id,sku_title,product_name,quantity,line_total)")
+            .gte("created_at", range.start)
+            .lte("created_at", range.end)
+            .order("created_at", { ascending: false })
+            .range(from, to),
+        errors,
+        10000
+      ),
+      safeSelectAll(
+        "退款",
+        (from, to) =>
+          supabase
+            .from("refund_requests")
+            .select("order_id,status,approved_amount,requested_amount")
+            .gte("created_at", range.start)
+            .lte("created_at", range.end)
+            .range(from, to),
+        errors,
+        10000
+      ),
+      type === "sku-sales"
+        ? safeSelectAll(
+            "SKU",
+            (from, to) =>
+              supabase.from("product_skus").select("id,stock").order("id", { ascending: true }).range(from, to),
+            errors,
+            20000
+          )
+        : Promise.resolve([] as Row[]),
+    ]);
+    if (errors["订单"]) throw new Error(errors["订单"]);
+    const refundsByOrder = summarizeSucceededRefundsByOrder(refunds);
+    const paidOrders = orders.filter((order) =>
+      isEffectivePaidOrder(order, refundsByOrder.get(String(order.id)))
+    );
+    const productStats = new Map<string, { productId: string; name: string; quantity: number; amount: number }>();
+    const skuStats = new Map<string, { skuId: string; name: string; productName: string; quantity: number; amount: number; stock: number }>();
+    paidOrders.forEach((order) => {
+      const items = Array.isArray(order.order_items) ? order.order_items : [];
+      items.forEach((item: Row) => {
+        const productId = String(item.product_id ?? "snapshot");
+        const prod = productStats.get(productId) ?? {
+          productId,
+          name: textValue(item.product_name) || "未知商品",
+          quantity: 0,
+          amount: 0,
+        };
+        prod.quantity += numberValue(item.quantity);
+        prod.amount += numberValue(item.line_total);
+        productStats.set(productId, prod);
+        if (item.sku_id) {
+          const skuId = String(item.sku_id);
+          const sku = skuStats.get(skuId) ?? {
+            skuId,
+            name: textValue(item.sku_title) || "未命名 SKU",
+            productName: prod.name,
+            quantity: 0,
+            amount: 0,
+            stock: 0,
+          };
+          sku.quantity += numberValue(item.quantity);
+          sku.amount += numberValue(item.line_total);
+          skuStats.set(skuId, sku);
+        }
+      });
+    });
+    skus.forEach((sku) => {
+      if (skuStats.has(String(sku.id))) skuStats.get(String(sku.id))!.stock = numberValue(sku.stock);
+    });
+    const allSalesRanking = Array.from(productStats.values()).sort((a, b) => b.quantity - a.quantity);
+    const allSkuSalesRanking = Array.from(skuStats.values()).sort((a, b) => b.quantity - a.quantity);
+    const { headers, rows } = buildRowsForExportType(type, { allSalesRanking, allSkuSalesRanking });
+    return { csv: buildCsvDocument(headers, rows), rowCount: rows.length };
+  }
+
+  throw new Error("不支持的导出类型。");
 }
 
 export function exportFileName(type: string, range: ReportRange) {
