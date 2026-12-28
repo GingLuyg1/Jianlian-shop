@@ -19,7 +19,10 @@ import {
   sanitizeB2bLogistics,
   sanitizeB2bText,
 } from "@/lib/v1/b2b-catalog-sanitizer.mjs";
-import { assertPublicWebhookHost } from "@/lib/v1/webhook-ssrf-guard.mjs";
+import {
+  assertPublicWebhookHost,
+  postPinnedWebhookHttps,
+} from "@/lib/v1/webhook-ssrf-guard.mjs";
 
 export const AGENT_WEBHOOK_EVENTS = ["order.delivered", "order.refunded"] as const;
 export type AgentWebhookEventType = (typeof AGENT_WEBHOOK_EVENTS)[number] | "webhook.test";
@@ -258,13 +261,12 @@ async function performSignedHttpPost(input: {
   }
 
   try {
-    const response = await fetch(ssrfCheck.normalizedUrl, {
-      method: "POST",
+    const response = await postPinnedWebhookHttps({
+      url: ssrfCheck.url,
+      pinnedIps: ssrfCheck.ips,
       headers,
       body: input.rawBody,
-      redirect: "manual",
-      cache: "no-store",
-      signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+      timeoutMs: WEBHOOK_TIMEOUT_MS,
     });
 
     if (response.status >= 300 && response.status < 400) {
@@ -274,9 +276,6 @@ async function performSignedHttpPost(input: {
         error: `目标地址返回重定向（HTTP ${response.status}），已拒绝跟随`,
       };
     }
-
-    // Cancel response body stream without buffering arbitrarily large payloads into memory.
-    await response.body?.cancel().catch(() => undefined);
 
     if (response.status >= 200 && response.status < 300) {
       return { ok: true, httpStatus: response.status, error: null };

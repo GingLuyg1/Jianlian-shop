@@ -28,21 +28,24 @@ import {
   parseStructuredSimDetail,
   type ParsedStructuredSimDetail,
 } from "@/lib/products/structured-sim-detail-parser";
+import {
+  buildStructuredSimFaqs,
+  resolvePhysicalShippingBadge,
+  resolvePhysicalShippingMode,
+  type SimDetailLayoutVariant,
+  type SimShippingMode,
+  type StructuredSimFaqItem,
+} from "@/lib/products/structured-sim-faq";
 import type { SkuOption } from "@/components/checkout/checkout-helpers";
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+export type { SimDetailLayoutVariant };
 
 interface StructuredSimProductDetailsProps {
   product: Product;
   skuOptions?: SkuOption[];
 }
-
-export type SimDetailLayoutVariant =
-  | "global_iot_carbon"
-  | "esim_aurora"
-  | "data_ocean"
-  | "registration_ledger"
-  | "prepaid_obsidian";
 
 export function resolveSimDetailLayoutVariant(
   product: Pick<Product, "name" | "deliveryMethod" | "metadata">,
@@ -113,12 +116,37 @@ function SkuGridBlock({
   );
 }
 
+function StructuredSimFaqSection({ faqs }: { faqs: StructuredSimFaqItem[] }) {
+  if (faqs.length === 0) return null;
+  return (
+    <section
+      data-testid="structured-sim-faq"
+      className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-6"
+    >
+      <div className="mb-4 flex items-center gap-2">
+        <HelpCircle className="h-5 w-5 text-slate-700" />
+        <h3 className="text-base font-black text-slate-900 sm:text-lg">常见问题解答</h3>
+      </div>
+      <div className="divide-y divide-slate-100">
+        {faqs.map((item, idx) => (
+          <div key={`${item.q}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
+            <h4 className="text-sm font-semibold text-slate-900">{item.q}</h4>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{item.a}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function ShippingAndSupportFooter({
   shipping,
+  shippingMode,
   isEsim,
   isCloud,
 }: {
   shipping: string[];
+  shippingMode: SimShippingMode;
   isEsim: boolean;
   isCloud: boolean;
 }) {
@@ -127,7 +155,7 @@ function ShippingAndSupportFooter({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2.5">
           <h3 className="flex items-center gap-2 text-sm font-black text-slate-900">
-            <ShieldCheck className="h-4.5 w-4.5 text-orange-600" />
+            <ShieldCheck className="h-4 w-4 text-orange-600" />
             <span>发货方式与售后保障说明</span>
           </h3>
           <ul className="space-y-1.5 text-xs leading-relaxed text-slate-600">
@@ -148,10 +176,20 @@ function ShippingAndSupportFooter({
                 <li>• 全部人工发货（免邮寄无运费），通常当天至 24–48 小时内发送至您预留的联系邮箱。</li>
                 <li>• 下单前请确认设备支持 eSIM 且无网络锁（部分国行机型不支持）；二维码一经发出非故障不支持退换。</li>
               </>
+            ) : shippingMode === "free" ? (
+              <>
+                <li>• 实体卡人工发货，包邮寄出，下单后通常 24–48 小时内发出。</li>
+                <li>• 收到请先核对卡板与 ICCID 完整性；如遇错发、漏发或破损请联系在线客服处理。</li>
+              </>
+            ) : shippingMode === "cod" ? (
+              <>
+                <li>• 全部人工发货，快递到付（不包邮，运费由快递公司按地区实际收取），下单后通常 24–48 小时内发出。</li>
+                <li>• 收到请先核对卡板与 ICCID 完整性；无故拒收到付件退回产生的双程快递运费由买家承担。</li>
+              </>
             ) : (
               <>
-                <li>• 全部人工发货，默认快递到付（不包邮，按仓安排主流快递），下单后 24–48 小时内发出、一般 2–3 天送达。</li>
-                <li>• 收到请先核对卡板与 ICCID 完整性；无故拒收到付件退回产生的双程快递运费由买家承担。</li>
+                <li>• 实体卡人工发货，下单后通常 24–48 小时内发出，具体物流与费用以本页说明为准。</li>
+                <li>• 收到请先核对卡板与 ICCID 完整性，并按随卡或客服指引完成激活与后续保号操作。</li>
               </>
             )}
           </ul>
@@ -160,7 +198,7 @@ function ShippingAndSupportFooter({
         <button
           type="button"
           onClick={() => openPublicSupport()}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-orange-300 bg-white px-4 py-2.5 text-xs font-bold text-orange-700 shadow-xs transition hover:bg-orange-50 active:scale-95"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-orange-300 bg-white px-4 py-2.5 text-xs font-bold text-orange-700 shadow-sm transition hover:bg-orange-50 active:scale-95"
         >
           <HelpCircle className="h-3.5 w-3.5" />
           <MessageSquare className="h-3.5 w-3.5" />
@@ -185,6 +223,14 @@ export default function StructuredSimProductDetails({
     /\be-?sim\b|云号码|云短信/i.test(parsed.badge);
   const isCloud = /云号码|云短信|云接码/i.test(`${product.name} ${parsed.badge}`);
   const activeSkus = (skuOptions ?? []).filter((s) => s.status === "active");
+  const shippingMode = resolvePhysicalShippingMode(product.name, parsed.shipping);
+  const faqs = buildStructuredSimFaqs({
+    productName: product.name,
+    variant,
+    isEsim,
+    isCloud,
+    parsed,
+  });
 
   // =========================================================================
   // 版型 1：黑曜红极客旗舰版（原生海外长期预付卡 — 对标 Rakuten 旗舰视觉）
@@ -205,7 +251,7 @@ export default function StructuredSimProductDetails({
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
                   <Truck className="h-3.5 w-3.5 text-rose-300" />
-                  <span>人工发货 · 快递到付</span>
+                  <span>{resolvePhysicalShippingBadge(product.name, parsed.shipping, "人工发货")}</span>
                 </span>
               </div>
 
@@ -330,7 +376,9 @@ export default function StructuredSimProductDetails({
           </section>
         ) : null}
 
-        <ShippingAndSupportFooter shipping={parsed.shipping} isEsim={false} isCloud={false} />
+        <StructuredSimFaqSection faqs={faqs} />
+
+        <ShippingAndSupportFooter shipping={parsed.shipping} shippingMode={shippingMode} isEsim={false} isCloud={false} />
       </div>
     );
   }
@@ -353,7 +401,7 @@ export default function StructuredSimProductDetails({
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-sky-100">
                 <Truck className="h-3.5 w-3.5 text-cyan-300" />
-                <span>实体流量卡 · 快递到付</span>
+                <span>{resolvePhysicalShippingBadge(product.name, parsed.shipping, "实体流量卡")}</span>
               </span>
             </div>
 
@@ -462,7 +510,9 @@ export default function StructuredSimProductDetails({
           </section>
         ) : null}
 
-        <ShippingAndSupportFooter shipping={parsed.shipping} isEsim={false} isCloud={false} />
+        <StructuredSimFaqSection faqs={faqs} />
+
+        <ShippingAndSupportFooter shipping={parsed.shipping} shippingMode={shippingMode} isEsim={false} isCloud={false} />
       </div>
     );
   }
@@ -606,7 +656,9 @@ export default function StructuredSimProductDetails({
           </section>
         ) : null}
 
-        <ShippingAndSupportFooter shipping={parsed.shipping} isEsim isCloud={false} />
+        <StructuredSimFaqSection faqs={faqs} />
+
+        <ShippingAndSupportFooter shipping={parsed.shipping} shippingMode={shippingMode} isEsim isCloud={false} />
       </div>
     );
   }
@@ -730,7 +782,9 @@ export default function StructuredSimProductDetails({
           </section>
         ) : null}
 
-        <ShippingAndSupportFooter shipping={parsed.shipping} isEsim={isEsim} isCloud={isCloud} />
+        <StructuredSimFaqSection faqs={faqs} />
+
+        <ShippingAndSupportFooter shipping={parsed.shipping} shippingMode={shippingMode} isEsim={isEsim} isCloud={isCloud} />
       </div>
     );
   }
@@ -753,7 +807,7 @@ export default function StructuredSimProductDetails({
             <div className="flex items-center gap-3 font-mono text-xs text-slate-500">
               <span className="hidden tracking-widest sm:inline">||| | |||| | |||</span>
               <span className="rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 font-sans text-[11px] font-bold text-orange-800">
-                实体卡 · 快递到付
+                {resolvePhysicalShippingBadge(product.name, parsed.shipping, "实体卡")}
               </span>
             </div>
           </div>
@@ -886,7 +940,9 @@ export default function StructuredSimProductDetails({
         </section>
       ) : null}
 
-      <ShippingAndSupportFooter shipping={parsed.shipping} isEsim={false} isCloud={false} />
+      <StructuredSimFaqSection faqs={faqs} />
+
+      <ShippingAndSupportFooter shipping={parsed.shipping} shippingMode={shippingMode} isEsim={false} isCloud={false} />
     </div>
   );
 }

@@ -365,6 +365,16 @@ export async function createMerchantTempPhoneOrder(
   if (insertErr?.code === "23505") {
     return { ok: false as const, status: 409, error: "相同 request_no 正在并发处理中，请稍后查询" };
   }
+  if (
+    insertErr?.code === "P0001" &&
+    String(insertErr?.message ?? "").includes("TEMP_PHONE_CONCURRENCY_CAP_EXCEEDED")
+  ) {
+    return {
+      ok: false as const,
+      status: 429,
+      error: `当前并发进行中的接码订单已达上限（${V1_TEMP_PHONE_MAX_ACTIVE_CONCURRENT} 个），请先等待完结或取消空闲号码后再下单`,
+    };
+  }
   if (insertErr || !insertedOrder?.id) {
     return { ok: false as const, status: 500, error: "创建全球接码订单失败，请稍后重试" };
   }

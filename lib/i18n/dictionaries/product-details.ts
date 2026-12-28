@@ -884,4 +884,79 @@ export const PRODUCT_DETAILS_EN_MAP: Record<string, string> = {
     ": contact support with screenshots & Order No. for replacement if first login fails or balance mismatches.",
   "• 虚拟数字账号一经首次登录成功或密码已修改，不支持无理由退换；请勿使用违规脚本或高风险 IP 触发风控。":
     "• Non-refundable after successful first login or password change; avoid abuse scripts or dirty IPs.",
+  // Structured SIM FAQ & Physical Shipping Badges (Batch F)
+  "常见问题解答": "Frequently Asked Questions",
+  "人工发货 · 包邮": "Manual Dispatch · Free Shipping",
+  "人工发货 · 快递到付": "Manual Dispatch · Freight Collect",
+  "人工发货 · 实体物流": "Manual Dispatch · Physical Shipping",
+  "实体流量卡 · 包邮": "Physical Data SIM · Free Shipping",
+  "实体流量卡 · 快递到付": "Physical Data SIM · Freight Collect",
+  "实体流量卡 · 实体物流": "Physical Data SIM · Physical Shipping",
+  "实体卡 · 包邮": "Physical SIM · Free Shipping",
+  "实体卡 · 快递到付": "Physical SIM · Freight Collect",
+  "实体卡 · 实体物流": "Physical SIM · Physical Shipping",
+  "• 实体卡人工发货，包邮寄出，下单后通常 24–48 小时内发出。":
+    "• Physical SIM shipped manually with free shipping, usually dispatched within 24–48 hours.",
+  "• 收到请先核对卡板与 ICCID 完整性；如遇错发、漏发或破损请联系在线客服处理。":
+    "• Inspect the card frame and ICCID upon arrival; contact Live Support for wrong, missing, or damaged items.",
+  "• 全部人工发货，快递到付（不包邮，运费由快递公司按地区实际收取），下单后通常 24–48 小时内发出。":
+    "• Manual dispatch, freight collect (buyer pays courier directly on delivery), usually shipped within 24–48 hours.",
+  "• 收到请先核对卡板与 ICCID 完整性；无故拒收到付件退回产生的双程快递运费由买家承担。":
+    "• Inspect the card frame and ICCID upon arrival; buyers bear round-trip courier fees for unjustified refusal.",
+  "• 实体卡人工发货，下单后通常 24–48 小时内发出，具体物流与费用以本页说明为准。":
+    "• Physical SIM shipped manually, usually within 24–48 hours; see this page for shipping and fee details.",
+  "• 收到请先核对卡板与 ICCID 完整性，并按随卡或客服指引完成激活与后续保号操作。":
+    "• Inspect the card frame and ICCID upon arrival, then follow the enclosed or support guide to activate and maintain.",
+  "在国内漫游如何收短信和长期保号？": "How do I receive SMS while roaming and keep the number active?",
+  "卡内有初始余额吗？国内怎么充值续期？": "Is there initial balance included, and how do I top up?",
+  "初始话费余额视当批发行渠道而定，建议默认以本页参数或收卡后实查为准；插卡搜网后可通过运营商官方 App 或 USSD 拨号指令查询号码与余额。国内通常可通过官方 App（国际银行卡）、官方充值卡/兑换码或合规第三方渠道续期充值。":
+    "Initial balance depends on the batch — refer to this page or check after insertion via the carrier app or USSD code. Top-ups are typically available via the official app (international card), voucher codes, or authorized channels.",
+  "实名认证、证件要求与有效期怎么确认？": "How do I confirm KYC requirements, accepted IDs, and validity?",
+  "能 100% 注册指定海外平台吗？收货后怎么核验？": "Does it guarantee 100% registration on specific platforms?",
+  "原生运营商号段相比虚拟接码池通常更稳定，但具体平台注册与验证码送达率受第三方风控策略和网络环境影响，无法保证 100% 通过。收到卡板后请先核对完整度与 ICCID 编号，再按随卡或客服指引操作。":
+    "Native carrier numbers are generally more stable than virtual pools, but registration and OTP delivery depend on third-party risk controls and network conditions — 100% success cannot be guaranteed. Inspect the card and ICCID upon receipt.",
+  "流量和有效期从什么时候开始计算？": "When do data allowance and validity start counting?",
+  "支持开热点共享、接打电话或收短信吗？": "Does it support hotspot tethering, calls, or SMS?",
+  "纯流量/数据卡通常仅提供移动数据上网服务，是否支持热点共享、语音通话或接收短信验证码，以本页「核心参数」与「资费与套餐明细」标注为准；如需注册账号收码，下单前建议先与客服确认。":
+    "Data-only SIMs usually provide mobile data only. Check Key Specs and Tariff Details for hotspot, voice, or SMS support; confirm with Live Support before ordering if you need OTP verification.",
+  "实名认证与漫游使用有什么需要注意的？": "What should I note about KYC and roaming usage?",
+  "实体卡怎么发货、收到后如何核验？": "How is the physical SIM shipped and inspected on arrival?",
+  "下单前怎么确认我的手机支持 eSIM？": "How do I verify my phone supports eSIM before ordering?",
+  "请在手机「设置 → 蜂窝网络 / SIM 卡管理」中核对是否存在「添加 eSIM」选项，并确认设备无运营商网络锁。部分国行 iPhone 与安卓机型不支持 eSIM，下单前请务必先核实设备兼容性。":
+    "Check Settings → Cellular / SIM Manager for an \"Add eSIM\" option and make sure your device is carrier-unlocked. Some Mainland China iPhone and Android models do not support eSIM.",
+  "支付后多久发送二维码？扫码激活要注意什么？": "When is the eSIM QR code delivered, and what should I note?",
+  "支付成功后将由人工核验处理，通常当天至 24–48 小时内将 eSIM 二维码发送至您填写的联系邮箱。扫码导入时请保持网络稳定，导入后请勿随意删除配置文件，以免二维码失效无法再次下载。":
+    "After payment, manual verification delivers the eSIM QR code to your email within the same day to 24–48 hours. Keep a stable connection while scanning and do not delete the installed profile.",
+  "实名登记、初始余额与后续续期以什么为准？": "What governs KYC, initial balance, and future renewals?",
+  "eSIM 发码后支持无理由退换吗？": "Are eSIM orders refundable after the QR code is sent?",
+  "eSIM 属于一次性数字化交付商品，二维码一经发出即视为交付完成，除商品本身故障外不支持无理由退换。下单前如有疑问，请先点击右下角联系在线客服确认。":
+    "eSIMs are one-time digital goods. Once the QR code is issued, delivery is final and non-refundable except for defective goods. Contact Live Support before ordering if unsure.",
+  "云号码/云接码需要实体卡槽或支持 eSIM 的手机吗？": "Does a cloud number require a SIM slot or eSIM phone?",
+  "不需要。本品通过云端方式交付收码入口，免邮寄、无物流等待，也无需手机具备实体卡槽或 eSIM 功能。":
+    "No. Cloud numbers deliver an online OTP inbox with no physical shipping, no SIM slot, and no eSIM requirement.",
+  "付款后如何交付？有效期与使用规则以什么为准？": "How is it delivered after payment, and what are the validity rules?",
+  "支持所有网站和 App 的验证码吗？": "Does it support OTP codes from all websites and apps?",
+  "第三方平台的验证码送达率与注册通过率受平台自身风控策略、IP 环境等因素影响，无法承诺 100% 接收所有平台短信；下单前请对照本页说明确认目标场景。":
+    "OTP delivery and registration success depend on each platform's risk controls and IP environment — 100% delivery cannot be guaranteed. Review this page before ordering.",
+  "虚拟云号码开通后支持退换吗？": "Are virtual cloud numbers refundable after activation?",
+  "云端虚拟号码属于数字化即时交付服务，一经开通交付除服务本身故障外不支持无理由退换。如对适用业务有疑问，建议拍前联系在线客服核对。":
+    "Cloud numbers are digital services delivered on demand and are non-refundable once activated except for service defects. Confirm compatibility with Live Support beforehand.",
+  "物联网纯流量卡能接打电话或收短信验证码吗？": "Can an IoT data-only SIM make calls or receive OTP SMS?",
+  "物联网纯流量卡一般仅用于移动数据上网，无传统手机号，通常不支持语音通话与接收第三方平台短信验证码；如有接码需求请选购对应原生预付卡。":
+    "IoT data-only SIMs generally provide mobile data without a voice/SMS number. Choose a native prepaid SIM if you need OTP reception.",
+  "覆盖哪些地区？需要手动设置 APN 或开启漫游吗？": "Which regions are covered? Do I need APN or roaming enabled?",
+  "实名登记与流量有效期怎么计算？": "How do KYC and data validity work?",
+  "实体卡发货与签收核验要注意什么？": "What should I check when receiving the physical SIM?",
+  "收到卡后如何插卡搜网、查号和接收短信？": "How do I get signal, check the number, and receive SMS?",
+  "实名状态、有效期与保号续期以什么为准？": "What governs KYC status, validity, and number renewal?",
+  "支持注册所有海外网站和 App 吗？": "Does it work for registering all overseas platforms?",
+  "不同平台对海外号段、IP 环境和设备风控要求不同，无法保证 100% 注册或收码成功。下单前请结合自身业务场景与本页说明理性选购，敏感用途建议先联系客服咨询。":
+    "Platforms apply different carrier, IP, and device risk rules, so 100% success cannot be guaranteed. Please verify your use case and ask Live Support for sensitive needs.",
+  "实体卡发货与签收售后边界是什么？": "What are the shipping, inspection, and after-sales terms?",
+  "本商品为实体卡包邮人工发货，通常下单后 24–48 小时内发出。收到包裹后请先核对卡板完整度与 ICCID 编号，再按随卡或客服指引操作；如遇错发、漏发或破损，请联系在线客服处理。":
+    "Physical SIM with free shipping, dispatched manually within 24–48 hours. Verify the card frame and ICCID on arrival; contact Live Support if wrong, missing, or damaged.",
+  "本商品为实体卡人工发货、快递到付（不包邮，运费由快递公司按收件地区实际收取），通常下单后 24–48 小时内发出。收到包裹后请先核对卡板完整度与 ICCID 编号；非商品质量问题无故拒收产生的退回双程运费需由买家承担。":
+    "Physical SIM dispatched manually via freight collect (courier charges recipient by region), usually within 24–48 hours. Verify the card frame and ICCID; buyers pay round-trip courier fees for unjustified refusal.",
+  "本商品为实体卡人工发货，通常下单后 24–48 小时内发出，具体物流与费用规则以本页发货说明及下单信息为准。收到包裹后请先核对卡板完整度与 ICCID 编号，再按指引插卡使用。":
+    "Physical SIM dispatched manually, usually within 24–48 hours; see this page for shipping fees and rules. Verify the card frame and ICCID on arrival before use.",
 };

@@ -164,11 +164,13 @@ test("Batch 10.4: all new REST, Upstream, Webhook, and Retry routes exist with s
 
   // Webhook delivery summaries never persist plaintext card codes
   const whSvc = read("lib/v1/agent-webhook-service.ts");
+  const ssrfGuard = read("lib/v1/webhook-ssrf-guard.mjs");
   assert.match(whSvc, /assertPublicWebhookHost/);
-  assert.match(whSvc, /redirect:\s*"manual"/);
+  assert.match(whSvc, /postPinnedWebhookHttps\(/);
   assert.match(whSvc, /card_count:\s*cards\.length/);
   assert.match(whSvc, /dujiao_signing:\s*useOverride/);
-  assert.match(whSvc, /response\.body\?\.cancel\(\)/);
+  assert.match(ssrfGuard, /res\.resume\(\)/);
+  assert.match(ssrfGuard, /res\.destroy\(\)/);
   assert.doesNotMatch(whSvc, /target_url\.includes\("callback"\)/);
 
   // API docs & spec updated to 22 live production endpoints

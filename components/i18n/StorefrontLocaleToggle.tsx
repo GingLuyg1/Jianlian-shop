@@ -27,8 +27,9 @@ export default function StorefrontLocaleToggle({
     toggleLocale();
     if (nextIsZh && (pathname === "/en" || pathname?.startsWith("/en/"))) {
       const stripped = pathname === "/en" ? "/" : pathname.slice(3) || "/";
+      const targetPath = stripped === "/orders" ? "/account/orders" : stripped;
       const search = typeof window !== "undefined" ? window.location.search : "";
-      router.push(`${stripped}${search}`);
+      router.push(`${targetPath}${search}`);
     }
   };
 

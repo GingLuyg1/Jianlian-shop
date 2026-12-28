@@ -39,7 +39,9 @@ function isMaintenanceBypassPath(pathname: string) {
   return (
     pathname === "/maintenance" ||
     pathname === "/login" ||
+    pathname === "/en/login" ||
     pathname === "/register" ||
+    pathname === "/en/register" ||
     pathname.startsWith("/admin") ||
     pathname.startsWith("/auth/") ||
     pathname.startsWith("/api/") ||
