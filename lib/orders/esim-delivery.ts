@@ -28,7 +28,7 @@ export type EsimDeliveryRowLike = {
 
 const SMDP_HOST_RE =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
-const UPSTREAM_OR_URL_RE = /bitrefill|https?:\/\/|\bwww\.[a-z0-9-]+\.[a-z]{2,}/i;
+const UPSTREAM_OR_URL_RE = /bitrefill|esimaccess|redtea|qrsim|https?:\/\/|\bwww\.[a-z0-9-]+\.[a-z]{2,}/i;
 const LPA_TOKEN_RE = /LPA:1\$([^\s$]+)\$([^\s$]+)(?:\$([^\s$]*))?(?:\$([^\s$]*))?/i;
 const ICCID_VALUE_RE = /^[A-Za-z0-9]{10,32}$/;
 const ISO_DATE_RE = /\b(\d{4}-\d{2}-\d{2})\b/;

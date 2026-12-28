@@ -5,6 +5,7 @@ import { fulfillKuajingZyOrderWithSupabase } from "../kuajingzy/fulfillment";
 import { fulfillXingxuanOrderWithSupabase } from "../xingxuan/fulfillment";
 import { fulfillFivemailOrderWithSupabase } from "../fivemail/fulfillment";
 import { fulfillFivesimOrderWithSupabase } from "../fivesim/fulfillment";
+import { fulfillEsimaccessOrderWithSupabase } from "../esimaccess/fulfillment";
 import { fulfillBitrefillLiveOrderWithSupabase } from "../bitrefill/live-fulfillment";
 import { getBitrefillPinHandler } from "../bitrefill/pin-runtime.mjs";
 import { ensureBitrefillProductionRuntime } from "../bitrefill/production-server";
@@ -27,6 +28,7 @@ const SUPPLIER_REGISTRY: Readonly<Record<string, SupplierFulfillmentHandler>> = 
   xingxuan: fulfillXingxuanOrderWithSupabase,
   fivemail: fulfillFivemailOrderWithSupabase,
   fivesim: fulfillFivesimOrderWithSupabase,
+  esimaccess: fulfillEsimaccessOrderWithSupabase,
 };
 
 export { collectFrozenSupplierCodes } from "./supplier-router-core.mjs";

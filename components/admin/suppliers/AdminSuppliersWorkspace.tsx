@@ -23,6 +23,7 @@ import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import { supplierUiRegistry } from "@/components/admin/suppliers/supplier-ui-registry";
+import EsimaccessSupplierPanel from "@/components/admin/suppliers/EsimaccessSupplierPanel";
 import { AdminConfirmDialog } from "@/components/admin/v2/AdminConfirmDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -120,6 +121,8 @@ function SupplierErrorDetails({ error }: { error: SupplierError }) {
               ? "请确认服务端已配置 5mail 供应商密钥参数。"
               : error.code?.includes("FIVESIM")
                 ? "请确认服务端已配置 5SIM 供应商密钥参数。"
+                : error.code?.includes("ESIMACCESS")
+                  ? "请确认服务端已配置 ESIMACCESS_ACCESS_CODE 与 ESIMACCESS_SECRET_KEY。"
                 : error.code?.includes("DAJU")
                   ? "请确认服务端是否保留大橘AI历史渠道密钥参数（未配置时不影响主站交易）。"
                   : null;
@@ -333,8 +336,8 @@ export default function AdminSuppliersWorkspace() {
   }, [checkConnection]);
 
   useEffect(() => {
-    if (activeArea === "products" && !productsLoaded) void loadProducts();
-  }, [activeArea, loadProducts, productsLoaded]);
+    if (activeArea === "products" && !productsLoaded && activeSupplier.code !== "esimaccess") void loadProducts();
+  }, [activeArea, activeSupplier.code, loadProducts, productsLoaded]);
 
   async function openProductDetail(productId: string | number) {
     setDetailOpen(true);
@@ -569,6 +572,10 @@ export default function AdminSuppliersWorkspace() {
                 </div>
               </CardContent>
             </Card>
+          </div>
+        ) : activeSupplier.code === "esimaccess" ? (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <EsimaccessSupplierPanel />
           </div>
         ) : (
           <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">

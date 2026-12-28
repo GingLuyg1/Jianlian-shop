@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isAutoDeliveryType } from "@/lib/orders/delivery-attention";
 import { isFivemailAutoPurchaseEnabled } from "@/lib/providers/fivemail/client";
+import { parseEsimaccessMaxOrderQuantity } from "@/lib/providers/esimaccess/protocol.mjs";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -104,6 +105,18 @@ export async function verifySupplierOrderFulfillmentReadiness(
         code: "FIVEMAIL_AUTO_PURCHASE_DISABLED",
         message: "当前接码邮箱自动出号通道暂未开启，请稍后再试",
         status: 503,
+      };
+    }
+  }
+
+  if (supplier === "esimaccess") {
+    const maxQty = parseEsimaccessMaxOrderQuantity();
+    if (input.quantity > maxQty) {
+      return {
+        ok: false,
+        code: "ESIMACCESS_QUANTITY_LIMIT_EXCEEDED",
+        message: `eSIM 单笔最多购买 ${maxQty} 张，请调整数量或分批下单`,
+        status: 400,
       };
     }
   }

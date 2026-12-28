@@ -43,6 +43,13 @@ export const supplierUiRegistry: readonly SupplierUiDefinition[] = [
     adminEndpoint: "/api/admin/suppliers/fivesim",
     supportsProducts: false,
   },
+  {
+    code: "esimaccess",
+    name: "eSIM Access（红茶）",
+    capabilities: ["余额读取（< $20 TG 告警）", "套餐底价查询 & 一键导入（+30%）", "红茶 vs Bitrefill eSIM 比价", "未安装撤单核验", "自动采购门禁（默认关闭）"],
+    adminEndpoint: "/api/admin/suppliers/esimaccess",
+    supportsProducts: true,
+  },
 ];
 
 export function getSupplierUiDefinition(code: string | null | undefined) {
