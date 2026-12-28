@@ -41,6 +41,8 @@ export const ACCOUNT_PROMO_EN_MAP: Record<string, string> = {
 
   // Orders & Guest Lookup & Order Detail & Delivery
   "订单查询加载中...": "Loading order lookup...",
+  "未读回复": "Unread Replies",
+  "密码需为 8–72 位字符": "Password must be 8–72 characters",
   "正在加载订单": "Loading orders",
   "游客免登录邮箱查单": "Guest Email Order Lookup",
   "Cloudflare 人机验证": "Cloudflare Verification",

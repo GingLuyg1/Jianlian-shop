@@ -16,7 +16,7 @@ export type AdminCatalogDeliveryFilter =
 export type AdminCatalogOperationFilters = {
   search: string;
   productType: AdminCatalogProductType;
-  productStatus: "all" | "draft" | "active" | "inactive" | "sold_out";
+  productStatus: "all" | "active_or_sold_out" | "draft" | "active" | "inactive" | "sold_out";
   deliveryType: AdminCatalogDeliveryFilter;
   skuStatus: AdminCatalogSkuStatus;
   stockLevel: AdminCatalogStockLevel;

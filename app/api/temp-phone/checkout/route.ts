@@ -18,7 +18,7 @@ import {
   assertLiuhaoyiPaymentAmount,
   isLiuhaoyiPaymentMethod,
 } from "@/lib/payments/liuhaoyi-limits.mjs";
-import { normalizePaymentMethod } from "@/lib/payments/payment-methods";
+import { isDeprecatedPaymentProvider, normalizePaymentMethod } from "@/lib/payments/payment-methods";
 import { createPaymentExpiryWindow } from "@/lib/payments/payment-expiry.mjs";
 import {
   createPaymentSession,
@@ -422,6 +422,39 @@ export async function POST(request: Request) {
         },
         { status: 403 }
       );
+    }
+
+    // 2.5 Precheck online payment channel availability BEFORE inserting a pending order
+    if (paymentMethod !== "balance") {
+      const channelCode =
+        paymentMethod === "wechat_pay"
+          ? "wechat"
+          : paymentMethod === "usdt_bep20"
+            ? "usdt_bep20"
+            : paymentMethod === "usdt_trc20"
+              ? "usdt_trc20"
+              : paymentMethod === "alipay_invoice"
+                ? "alipay_invoice"
+                : "alipay";
+      const { data: channelRow, error: channelErr } = await service
+        .from("payment_channels")
+        .select("code,channel,enabled,configured,provider")
+        .or(`code.eq.${channelCode},channel.eq.${channelCode}`)
+        .eq("enabled", true)
+        .eq("configured", true)
+        .maybeSingle();
+      if (channelErr || !channelRow) {
+        return NextResponse.json(
+          { error: "所选支付渠道暂未开放，请切换余额或其他可用支付方式", code: "CHANNEL_UNAVAILABLE" },
+          { status: 400 }
+        );
+      }
+      if (!isUsdtChainOrder && (channelRow.provider === "liuhaoyi" || isDeprecatedPaymentProvider(channelRow.provider))) {
+        return NextResponse.json(
+          { error: "该支付通道已停用新下单，请切换德云付（支付宝/微信）或其他可用渠道。", code: "PAYMENT_PROVIDER_DEPRECATED" },
+          { status: 400 }
+        );
+      }
     }
 
     // 3. Ensure canonical hidden parent product exists

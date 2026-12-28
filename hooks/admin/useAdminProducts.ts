@@ -78,7 +78,7 @@ export function useAdminProducts() {
   const [debouncedSearch, setDebouncedSearch] = useState(initialFilters.search);
   const [primaryFilter, setPrimaryFilter] = useState(searchParams.get("primaryCategory") || "all");
   const [secondaryFilter, setSecondaryFilter] = useState(searchParams.get("secondaryCategory") || "all");
-  const [productStatusFilter, setProductStatusFilter] = useState<ProductStatus | "all">(initialFilters.productStatus);
+  const [productStatusFilter, setProductStatusFilter] = useState<ProductStatus | "all" | "active_or_sold_out">(initialFilters.productStatus);
   const [deliveryFilter, setDeliveryFilter] = useState<AdminCatalogDeliveryFilter>(initialFilters.deliveryType);
   const [productTypeFilter, setProductTypeFilter] = useState<AdminCatalogProductType>(initialFilters.productType);
   const [skuStatusFilter, setSkuStatusFilter] = useState<AdminCatalogSkuStatus>(initialFilters.skuStatus);
@@ -169,7 +169,11 @@ export function useAdminProducts() {
     primaryFilter !== "all" ? "一级分类" : "",
     secondaryFilter !== "all" ? "二级分类" : "",
     productTypeFilter === "multi_sku" ? "多商品规格" : productTypeFilter === "single_product" ? "普通商品" : "",
-    productStatusFilter !== "all" ? productStatusLabel[productStatusFilter] : "",
+    productStatusFilter === "active_or_sold_out"
+      ? "仅在售/售罄（隐藏下架与草稿）"
+      : productStatusFilter !== "all"
+        ? productStatusLabel[productStatusFilter]
+        : "",
     deliveryFilter !== "all" ? (EXTENDED_DELIVERY_LABELS[deliveryFilter as ExtendedDeliveryMode] ?? deliveryFilter) : "",
     skuStatusFilter !== "any" ? ({ has_active_sku: "存在 Active 商品规格", all_draft: "商品规格全为 草稿", has_sold_out_sku: "存在售罄商品规格", no_active_sku: "无 Active 商品规格" } as const)[skuStatusFilter] : "",
     stockFilter === "zero_stock" ? "零库存" : stockFilter === "low_stock" ? "低库存" : stockFilter === "in_stock" ? "有库存" : "",

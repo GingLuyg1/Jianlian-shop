@@ -13,6 +13,7 @@ import { AuthProfileProvider } from "@/components/auth/AuthProfileProvider";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import MobileMenu from "./MobileMenu";
 import MobileTopBarAuth from "./MobileTopBarAuth";
+import MobileBottomTabBar from "./MobileBottomTabBar";
 import PublicSidebar, { type SidebarHandleVariant } from "./PublicSidebar";
 import PublicTopInfoBar, { InlineMobileAnnouncementPill } from "./PublicTopInfoBar";
 import { JianlianBrandLockup } from "@/components/brand/JianlianBrandLockup";
@@ -616,7 +617,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
               ? "lg:pointer-events-none lg:fixed lg:bottom-0 lg:left-[var(--storefront-main-offset)] lg:right-0 lg:z-20 lg:mt-0 lg:flex lg:min-h-[24px] lg:w-auto lg:items-center lg:bg-transparent lg:px-[var(--storefront-content-padding-x)] lg:py-0.5"
               : "md:pointer-events-none md:fixed md:bottom-0 md:left-[var(--storefront-main-offset)] md:right-0 md:z-20 md:mt-0 md:flex md:min-h-[24px] md:w-auto md:items-center md:bg-transparent md:px-[var(--storefront-content-padding-x)] md:py-0.5",
             isMobile && "mt-4 border-t border-orange-100/80 py-4 text-[11px]",
-            isMobile && mobileFooterBottomInset && "pb-24",
+            isMobile && (mobileFooterBottomInset ? "pb-24" : "pb-20"),
           )}
         >
           <div
@@ -661,6 +662,9 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             </div>
           </div>
         </footer>
+        ) : null}
+        {!mobileFooterBottomInset ? (
+          <MobileBottomTabBar mobileNavigationUntilLg={mobileNavigationUntilLg} />
         ) : null}
       </main>
 

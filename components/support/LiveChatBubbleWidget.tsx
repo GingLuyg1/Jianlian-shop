@@ -71,8 +71,8 @@ function clampValue(value: number, min: number, max: number) {
 
 function getSafeVerticalBounds(viewportHeight: number, viewportWidth = 1280) {
   const minTop = 72;
-  // On mobile (< 768px), reserve extra bottom clearance so the bubble never overlaps sticky checkout/submit CTAs
-  const bottomReserve = viewportWidth < 768 ? 116 : 44;
+  // On mobile (< 768px), reserve extra bottom clearance so the bubble never overlaps bottom tab bar or sticky checkout/submit CTAs
+  const bottomReserve = viewportWidth < 768 ? 148 : 88;
   const maxTop = Math.max(minTop, viewportHeight - BUBBLE_SIZE - bottomReserve);
   return { minTop, maxTop };
 }
@@ -1481,7 +1481,7 @@ export default function LiveChatBubbleWidget({
                   }
           }
           className={cn(
-            "group fixed z-[62] flex h-[52px] w-[52px] touch-none select-none items-center justify-center rounded-full bg-gradient-to-br from-[#f27c2e] via-[#e4621b] to-[#cf4e10] text-white shadow-[0_12px_28px_-6px_rgba(216,88,20,0.52),inset_0_1px_0_rgba(255,255,255,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
+            "group fixed z-[59] flex h-11 w-11 md:h-[52px] md:w-[52px] touch-none select-none items-center justify-center rounded-full bg-gradient-to-br from-[#f27c2e] via-[#e4621b] to-[#cf4e10] text-white shadow-[0_12px_28px_-6px_rgba(216,88,20,0.52),inset_0_1px_0_rgba(255,255,255,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
             isDragging
               ? "cursor-grabbing scale-[1.08] brightness-105 shadow-[0_20px_38px_-6px_rgba(216,88,20,0.62),inset_0_1px_0_rgba(255,255,255,0.45)] transition-none"
               : cn(

@@ -260,8 +260,12 @@ export default function FlagshipMobileHome({
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
           <span>
             {hasLiveCounts
-              ? `全站 ${animatedTotalProducts.toLocaleString("en-US")} 款实时现货 · 自动交付`
-              : "Jianlian Shop · 6 大数字商品专区"}
+              ? isEn
+                ? `${animatedTotalProducts.toLocaleString("en-US")} live items · Auto delivery`
+                : `全站 ${animatedTotalProducts.toLocaleString("en-US")} 款实时现货 · 自动交付`
+              : isEn
+                ? "Jianlian Shop · 6 Digital Categories"
+                : "Jianlian Shop · 6 大数字商品专区"}
           </span>
         </div>
 

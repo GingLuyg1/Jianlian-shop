@@ -37,6 +37,7 @@ import { TempPhoneAppLogo } from "@/components/temp-phone/TempPhoneAppLogo";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
 import { REQUIRED_AGREEMENT_TYPES } from "@/components/checkout/checkout-helpers";
+import { resolveCheckoutFeeSummary } from "@/lib/checkout/stock-button-state.mjs";
 import { CountdownTimer } from "@/components/ui/CountdownTimer";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import SecondarySlidingIndicator from "@/components/products/SecondarySlidingIndicator";
@@ -1820,7 +1821,10 @@ export default function TempPhoneWorkspaceClient() {
                     ) : selectedOffer ? (
                       <>
                         <Zap className="h-4 w-4" />
-                        确认支付并取号 · ¥{selectedOffer.sellPriceCny.toFixed(2)}
+                        确认支付并取号 · ¥{(() => {
+                          const fee = resolveCheckoutFeeSummary({ paymentMethod, principal: selectedOffer.sellPriceCny });
+                          return fee ? fee.cashierTotalEstimate : selectedOffer.sellPriceCny.toFixed(2);
+                        })()}
                       </>
                     ) : (
                       "请选择通道"
@@ -2088,8 +2092,8 @@ export default function TempPhoneWorkspaceClient() {
       ) : null}
 
       {activeTab === "buy" ? (
-        /* 融合三列磨砂玻璃选购工作台：1. 应用雷达 (296px，较原版 +70px 等比放大) | 2. 国家与通道矩阵 (1fr，收窄 70px) | 3. 磨砂玻璃下单台 (358px) */
-        <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 md:overflow-hidden lg:grid-cols-[296px_minmax(0,1fr)_358px]">
+        /* 融合三列磨砂玻璃选购工作台：1. 应用雷达 | 2. 国家与通道矩阵 | 3. 磨砂玻璃下单台（1280px+ 启三列，1024-1279px 上下流防重叠） */
+        <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 xl:overflow-hidden xl:grid-cols-[248px_minmax(0,1fr)_324px] 2xl:grid-cols-[288px_minmax(0,1fr)_358px]">
           {/* 列 1：选择应用 */}
           <section
             className={cn(
@@ -2531,7 +2535,10 @@ export default function TempPhoneWorkspaceClient() {
                   ) : selectedOffer ? (
                     <>
                       <Zap className="h-4 w-4" />
-                      立即取号 · ¥{selectedOffer.sellPriceCny.toFixed(2)}
+                      立即取号 · ¥{(() => {
+                        const fee = resolveCheckoutFeeSummary({ paymentMethod, principal: selectedOffer.sellPriceCny });
+                        return fee ? fee.cashierTotalEstimate : selectedOffer.sellPriceCny.toFixed(2);
+                      })()}
                     </>
                   ) : (
                     "请选择通道"

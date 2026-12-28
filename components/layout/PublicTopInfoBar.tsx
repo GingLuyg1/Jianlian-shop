@@ -337,9 +337,11 @@ export default function PublicTopInfoBar({
     return null;
   }
 
+  const isEn = pathname === "/en" || Boolean(pathname?.startsWith("/en/"));
+
   const handleSignOut = async () => {
     await signOut();
-    router.push("/");
+    router.push(isEn ? "/en" : "/");
     router.refresh();
   };
 
@@ -363,12 +365,12 @@ export default function PublicTopInfoBar({
                 </span>
                 <span className="shrink-0 text-[12px] font-semibold text-orange-700">公告</span>
                 <span className="h-3.5 w-px shrink-0 bg-orange-200" />
-                <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_0%,black_calc(100%-8px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,black_0%,black_calc(100%-8px),transparent_100%)]">
+                <div className="min-w-0 flex-1 overflow-hidden pl-1.5 whitespace-nowrap [mask-image:linear-gradient(to_right,transparent_0%,black_10px,black_calc(100%-10px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_10px,black_calc(100%-10px),transparent_100%)]">
                   <div className="animate-marquee-track inline-flex min-w-max items-center leading-normal">
-                    <span className="pl-1 pr-12 text-[12px] leading-normal text-orange-700/90">
+                    <span className="pl-2 pr-12 text-[12px] leading-normal text-orange-700/90">
                       {renderAnnouncementText(announcementText)}
                     </span>
-                    <span className="pl-1 pr-12 text-[12px] leading-normal text-orange-700/90" aria-hidden="true">
+                    <span className="pl-2 pr-12 text-[12px] leading-normal text-orange-700/90" aria-hidden="true">
                       {renderAnnouncementText(announcementText)}
                     </span>
                   </div>
@@ -558,11 +560,11 @@ export default function PublicTopInfoBar({
 
             {/* 3. 账户余额（紧凑态丝滑折叠文字仅显钱包图标） */}
             <Link
-              href={user ? (pathname === "/en" || pathname.startsWith("/en/") ? "/en/products/account-recharge" : "/products/account-recharge") : "/login"}
+              href={user ? (isEn ? "/en/products/account-recharge" : "/products/account-recharge") : (isEn ? "/en/login" : "/login")}
               onClick={(event) =>
                 handleTopBarLinkClick(
                   event,
-                  user ? (pathname === "/en" || pathname.startsWith("/en/") ? "/en/products/account-recharge" : "/products/account-recharge") : "/login"
+                  user ? (isEn ? "/en/products/account-recharge" : "/products/account-recharge") : (isEn ? "/en/login" : "/login")
                 )
               }
               title={`账户余额：¥${displayBalance.toFixed(2)}`}
@@ -678,9 +680,9 @@ export default function PublicTopInfoBar({
                   )}
                   asChild
                 >
-                  <Link href="/login" onClick={(event) => handleTopBarLinkClick(event, "/login")}>
+                  <Link href={isEn ? "/en/login" : "/login"} onClick={(event) => handleTopBarLinkClick(event, isEn ? "/en/login" : "/login")}>
                     <LogIn className="mr-1.5 h-3.5 w-3.5" />
-                    <span>{isCompactIcons ? "登录" : "登录 / 注册"}</span>
+                    <span>{isCompactIcons ? (isEn ? "Sign In" : "登录") : (isEn ? "Sign In" : "登录 / 注册")}</span>
                   </Link>
                 </Button>
               )}

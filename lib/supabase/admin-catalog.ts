@@ -140,7 +140,7 @@ export type ProductFilters = {
   search?: string;
   categoryId?: string;
   categoryIds?: string[];
-  status?: ProductStatus | "all";
+  status?: ProductStatus | "all" | "active_or_sold_out";
   deliveryType?: AdminCatalogDeliveryFilter;
   productType?: AdminCatalogProductType;
   skuStatus?: AdminCatalogSkuStatus;

@@ -126,6 +126,7 @@ export function CheckoutPurchasePanel({
     handleSelectPaymentMethod,
     handleSubmit,
     paymentLimitProfile,
+    paymentOverLimit,
     effectiveFiatSingleLimitCny,
     setRiskDialogState,
     setAmountLimitDialogOpen,
@@ -391,6 +392,14 @@ export function CheckoutPurchasePanel({
                 该支付方式暂未开放，不会生成二维码、钱包地址或假支付结果。
               </p>
             ) : null}
+            {!selectedPaymentUnavailable && paymentOverLimit ? (
+              <p
+                data-testid="checkout-payment-over-limit-warning"
+                className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50/85 px-2.5 py-1.5 text-xs font-medium text-rose-700"
+              >
+                当前金额已超过单笔法币上限 ¥{effectiveFiatSingleLimitCny}（不含手续费），请{isGuestUser ? "登录正式账号、" : ""}切换余额 / USDT 支付或拆单下单。
+              </p>
+            ) : null}
             {!selectedPaymentUnavailable &&
             isOnlineFiatChannel(paymentMethod) &&
             paymentLimitProfile &&
@@ -596,6 +605,14 @@ export function CheckoutPurchasePanel({
                 </span>
               </Button>
             </div>
+            {isOnlineFiatChannel(paymentMethod) ? (
+              <p
+                data-testid="checkout-cny-settlement-note"
+                className="mt-1.5 text-center text-[10.5px] leading-4 text-muted-foreground"
+              >
+                人民币结算（汇率显示仅供参考）
+              </p>
+            ) : null}
           </div>
 
           <div

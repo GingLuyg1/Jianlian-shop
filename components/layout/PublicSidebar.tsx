@@ -936,7 +936,7 @@ export default function PublicSidebar({
               if (!alreadyWarm) {
                 event.preventDefault();
                 setClickedHref(item.href);
-                router.prefetch(item.href);
+                router.prefetch(localizedHref);
                 void Promise.race([
                   prefetchDefaultPublicProductPage(item.href, rows, false),
                   new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 150)),
@@ -950,9 +950,9 @@ export default function PublicSidebar({
                     shiftKey: false,
                     preventDefault() {},
                   };
-                  const handled = startCatalogRouteExit(syntheticEvent, pathname, item.href, () => router.push(item.href));
+                  const handled = startCatalogRouteExit(syntheticEvent, pathname, localizedHref, () => router.push(localizedHref));
                   if (!handled) {
-                    router.push(item.href);
+                    router.push(localizedHref);
                   }
                 });
                 return;
@@ -960,23 +960,23 @@ export default function PublicSidebar({
             }
 
             setClickedHref(item.href);
-            const handledCatalog = startCatalogRouteExit(event, pathname, item.href, () => router.push(item.href));
+            const handledCatalog = startCatalogRouteExit(event, pathname, localizedHref, () => router.push(localizedHref));
             if (!handledCatalog) {
               if (
-                (item.href === "/api-otp" || item.href === "/temp-phone" || pathname === "/api-otp" || pathname === "/temp-phone") &&
+                (item.href === "/api-otp" || item.href === "/temp-phone" || pathname === "/api-otp" || pathname === "/temp-phone" || pathname === "/en/api-otp" || pathname === "/en/temp-phone") &&
                 isCatalogStyleTransitionPath(pathname) &&
-                isCatalogStyleTransitionPath(item.href)
+                isCatalogStyleTransitionPath(localizedHref)
               ) {
                 event.preventDefault();
-                router.push(item.href);
+                router.push(localizedHref);
                 return;
               }
               startStorefrontPageExit(
                 event,
                 pathname,
-                item.href,
-                () => router.push(item.href),
-                () => router.prefetch(item.href)
+                localizedHref,
+                () => router.push(localizedHref),
+                () => router.prefetch(localizedHref)
               );
             }
           }}

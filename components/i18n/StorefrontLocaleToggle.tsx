@@ -25,11 +25,34 @@ export default function StorefrontLocaleToggle({
   const handleToggle = () => {
     const nextIsZh = !isZh;
     toggleLocale();
-    if (nextIsZh && (pathname === "/en" || pathname?.startsWith("/en/"))) {
+    if (!pathname) return;
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    if (nextIsZh && (pathname === "/en" || pathname.startsWith("/en/"))) {
       const stripped = pathname === "/en" ? "/" : pathname.slice(3) || "/";
       const targetPath = stripped === "/orders" ? "/account/orders" : stripped;
-      const search = typeof window !== "undefined" ? window.location.search : "";
       router.push(`${targetPath}${search}`);
+      return;
+    }
+    if (!nextIsZh && !pathname.startsWith("/en")) {
+      const enTarget =
+        pathname === "/"
+          ? "/en"
+          : pathname === "/account/orders" || pathname === "/order-query"
+            ? "/en/orders"
+            : pathname.startsWith("/products/") ||
+                pathname === "/temp-phone" ||
+                pathname === "/api-otp" ||
+                pathname === "/api-docs" ||
+                pathname === "/tickets" ||
+                pathname === "/login" ||
+                pathname === "/register" ||
+                pathname === "/tutorials" ||
+                pathname === "/tools"
+              ? `/en${pathname}`
+              : null;
+      if (enTarget) {
+        router.push(`${enTarget}${search}`);
+      }
     }
   };
 

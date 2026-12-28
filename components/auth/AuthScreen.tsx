@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -85,7 +85,9 @@ async function getLoginRestrictionMessage(
 
 export default function AuthScreen({ mode: initialMode, isAdminHost = false }: AuthScreenProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const isEnAuthPath = !isAdminHost && Boolean(pathname === "/en/login" || pathname === "/en/register" || pathname?.startsWith("/en/"));
 
   // 内部受控的当前登录/注册模式，平滑切换不刷新；后台独立域名下严禁切换到 C 端注册模式
   const [currentMode, setCurrentMode] = useState<AuthMode>(isAdminHost ? "login" : initialMode);
@@ -105,8 +107,8 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
     [isAdminHost, redirectTo, resolvedAdminTarget]
   );
   const postLoginTarget = useMemo(
-    () => (isAdminHost ? resolvedAdminTarget : redirectTo || "/"),
-    [isAdminHost, redirectTo, resolvedAdminTarget]
+    () => (isAdminHost ? resolvedAdminTarget : redirectTo && redirectTo !== "/" ? redirectTo : (isEnAuthPath ? "/en" : "/")),
+    [isAdminHost, isEnAuthPath, redirectTo, resolvedAdminTarget]
   );
   const postSignupTarget = useMemo(
     () => (redirectTo && redirectTo !== "/" ? redirectTo : "/account"),
@@ -368,7 +370,10 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
     setMessage("");
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      url.pathname = nextMode === "register" ? "/register" : "/login";
+      const isEnPath = url.pathname === "/en/login" || url.pathname === "/en/register" || url.pathname.startsWith("/en/");
+      url.pathname = isEnPath
+        ? (nextMode === "register" ? "/en/register" : "/en/login")
+        : (nextMode === "register" ? "/register" : "/login");
       window.history.replaceState(null, "", url.toString());
     }
   };
@@ -580,7 +585,8 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
         setOtpSentEmail("");
         router.replace(postSignupTarget);
         window.setTimeout(() => {
-          if (window.location.pathname === "/login" || window.location.pathname === "/register") {
+          const curPath = window.location.pathname;
+          if (curPath === "/login" || curPath === "/register" || curPath === "/en/login" || curPath === "/en/register") {
             window.location.replace(postSignupTarget);
           }
         }, 450);
@@ -643,7 +649,8 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
       router.replace(targetUrl);
       // 防止 Next.js 客户端导航偶发被阻塞，若 450ms 后仍滞留登录页则安全直跳真实目标页
       window.setTimeout(() => {
-        if (window.location.pathname === "/login" || window.location.pathname === "/register") {
+        const curPath = window.location.pathname;
+        if (curPath === "/login" || curPath === "/register" || curPath === "/en/login" || curPath === "/en/register") {
           window.location.replace(targetUrl);
         }
       }, 450);

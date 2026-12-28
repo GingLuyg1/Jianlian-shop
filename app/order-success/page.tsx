@@ -162,6 +162,7 @@ function OrderSuccessPageContent() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingPollExhausted, setPendingPollExhausted] = useState(false);
+  const [authRequiredForOrder, setAuthRequiredForOrder] = useState(false);
   const [error, setError] = useState("");
   const pendingPollTimerRef = useRef<number | null>(null);
   const pendingPollInFlightRef = useRef(false);
@@ -179,6 +180,7 @@ function OrderSuccessPageContent() {
     if (!silent) {
       setLoading(true);
       setError("");
+      setAuthRequiredForOrder(false);
     }
 
     try {
@@ -189,7 +191,7 @@ function OrderSuccessPageContent() {
 
       if (response.status === 401) {
         if (!silent) {
-          router.push(`/login?redirect=${encodeURIComponent(`/order-success?order_no=${orderNo}`)}`);
+          setAuthRequiredForOrder(true);
         }
         return;
       }
@@ -511,6 +513,38 @@ function OrderSuccessPageContent() {
               : shouldRedirectToApiOtpWorkbench
                 ? "支付成功！正在自动跳转 API 批量接码工作台并导入发货内容..."
                 : "正在读取订单..."}
+          </div>
+        ) : authRequiredForOrder ? (
+          <div
+            data-testid="order-success-guest-auth-card"
+            className="mx-auto my-auto w-full max-w-xl space-y-5 rounded-[28px] border border-orange-200/80 bg-white/85 p-6 text-center shadow-[0_22px_54px_-24px_rgba(133,82,43,0.22)] backdrop-blur-lg sm:p-8"
+          >
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-100 text-primary">
+              <ShieldCheck className="h-6 w-6" />
+            </div>
+            <div className="space-y-2">
+              <h1 className="text-lg font-extrabold text-slate-900">
+                验证身份后查看订单 {orderNo}
+              </h1>
+              <p className="text-sm leading-6 text-slate-600">
+                如果您刚刚在支付宝或微信 App 中完成付款，由于跨应用切换未携带原浏览器凭证，<strong>订单并未丢失</strong>。您可以免登录使用下单邮箱验证查单，或直接查看发货邮件。
+              </p>
+            </div>
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+              <Button asChild className="h-11 rounded-full px-6 text-sm font-bold">
+                <Link href={`/account/orders?orderNo=${encodeURIComponent(orderNo)}`}>
+                  免登录邮箱验证码查单
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="h-11 rounded-full px-5 text-sm font-semibold">
+                <Link href={`/login?redirect=${encodeURIComponent(`/order-success?order_no=${orderNo}`)}`}>
+                  已注册账号登录查看
+                </Link>
+              </Button>
+            </div>
+            <p className="text-xs text-slate-500">
+              已发货的卡密与收据会同步发送至您的下单邮箱，请留意收件箱或垃圾邮件箱。
+            </p>
           </div>
         ) : error ? (
           <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-red-200/80 bg-white/75 p-6 text-center text-sm text-red-700 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg">

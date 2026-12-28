@@ -1236,18 +1236,23 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         ? purchaseAvailability.buttonLabel
         : !hasSelectedPaymentMethod
           ? "提交订单"
-          : balanceSubmissionBlockReason === "BALANCE_INSUFFICIENT"
-            ? "余额不足"
-            : balanceSubmissionBlockReason === "BALANCE_LOADING"
-              ? "正在核对余额..."
-              : balanceSubmissionBlockReason
-                ? "余额未确认"
-                : "提交订单";
+          : selectedPaymentUnavailable
+            ? "该支付方式暂未开放"
+            : paymentOverLimit
+              ? `超单笔上限 ¥${effectiveFiatSingleLimitCny}`
+              : balanceSubmissionBlockReason === "BALANCE_INSUFFICIENT"
+                ? "余额不足"
+                : balanceSubmissionBlockReason === "BALANCE_LOADING"
+                  ? "正在核对余额..."
+                  : balanceSubmissionBlockReason
+                    ? "余额未确认"
+                    : "提交订单";
   const submitButtonDisabled =
     productLoading ||
     submitLoading ||
     couponLoading ||
     (!pendingBalanceOrder && purchaseAvailability.buttonDisabled) ||
+    (!pendingBalanceOrder && selectedPaymentUnavailable) ||
     (Boolean(balanceSubmissionBlockReason) && balanceSubmissionBlockReason !== "BALANCE_INSUFFICIENT");
   const amountLabel = useMemo(() => {
     if (!product) return "";
@@ -1795,6 +1800,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     bitrefillBulkDialogOpen,
     setBitrefillBulkDialogOpen,
     paymentLimitProfile,
+    paymentOverLimit,
     effectiveFiatSingleLimitCny,
     riskDialogState,
     setRiskDialogState,

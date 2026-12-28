@@ -38,6 +38,7 @@ import { toast } from "sonner";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
 import { ORDER_ENABLED_PAYMENT_METHODS, REQUIRED_AGREEMENT_TYPES } from "@/components/checkout/checkout-helpers";
+import { resolveCheckoutFeeSummary } from "@/lib/checkout/stock-button-state.mjs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import SecondarySlidingIndicator from "@/components/products/SecondarySlidingIndicator";
@@ -692,6 +693,11 @@ export default function ApiOtpWorkspaceClient() {
   );
 
   const estimatedTotalCny = useMemo(() => estimatedTotalNum.toFixed(2), [estimatedTotalNum]);
+  const apiOtpFeeSummary = useMemo(
+    () => resolveCheckoutFeeSummary({ paymentMethod, principal: estimatedTotalNum }),
+    [estimatedTotalNum, paymentMethod]
+  );
+  const apiOtpSubmitTotalCny = apiOtpFeeSummary ? apiOtpFeeSummary.cashierTotalEstimate : estimatedTotalCny;
 
   const selectedMaxQty = useMemo(() => {
     if (!selectedService) return 0;
@@ -1803,7 +1809,7 @@ export default function ApiOtpWorkspaceClient() {
                   >
                     {submitting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
                     <span>
-                      结算下单 · {checkoutItemCount}项 · {checkoutTotalQty}个 · ¥{estimatedTotalCny}
+                      结算下单 · {checkoutItemCount}项 · {checkoutTotalQty}个 · ¥{apiOtpSubmitTotalCny}
                     </span>
                     <ArrowRight className="ml-1.5 h-4 w-4" />
                   </Button>
@@ -2393,8 +2399,8 @@ export default function ApiOtpWorkspaceClient() {
 
       {activeTab === "buy" ? (
         <>
-          {/* 主工作区：严格左右等高且上下高度与账号充值页保持一致，右侧精准贴合发货格式预览宽度 */}
-          <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 md:overflow-hidden lg:grid-cols-[minmax(0,1fr)_476px] xl:grid-cols-[minmax(0,1fr)_496px]">
+          {/* 主工作区：1280px+ 双栏等高，1024-1279px 上下流防止列表项压成单字母及标签遮挡价格 */}
+          <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 xl:overflow-hidden xl:grid-cols-[minmax(0,1fr)_428px] 2xl:grid-cols-[minmax(0,1fr)_488px]">
             {/* 左栏：搜索 + 5 分类胶囊 + 通透磨砂单列平台列表 */}
             <section
               className={cn(
@@ -2844,7 +2850,7 @@ export default function ApiOtpWorkspaceClient() {
                           <Loader2 className="mr-1.5 h-4 w-4 shrink-0 animate-spin" />
                         ) : null}
                         <span className="truncate">
-                          结算下单 · {checkoutItemCount}项 · {checkoutTotalQty}个 · ¥{estimatedTotalCny}
+                          结算下单 · {checkoutItemCount}项 · {checkoutTotalQty}个 · ¥{apiOtpSubmitTotalCny}
                         </span>
                         <ArrowRight className="ml-1 h-4 w-4 shrink-0" />
                       </Button>

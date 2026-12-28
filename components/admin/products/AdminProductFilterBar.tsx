@@ -130,11 +130,12 @@ export function AdminProductFilterBar({ state }: { state: AdminProductsState }) 
         <NativeSelect
           value={productStatusFilter}
           onChange={(value) => {
-            setProductStatusFilter(value as ProductStatus | "all");
+            setProductStatusFilter(value as ProductStatus | "all" | "active_or_sold_out");
             setProductPage(1);
           }}
         >
           <option value="all">全部状态</option>
+          <option value="active_or_sold_out">仅在售/售罄（隐藏下架与草稿）</option>
           {Object.entries(productStatusLabel).map(([value, label]) => (
             <option key={value} value={value}>
               {label}

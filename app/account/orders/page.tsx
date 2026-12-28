@@ -3,7 +3,7 @@
 import { type FormEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowUpRight,
   BookOpen,
@@ -236,6 +236,7 @@ export default function MyOrdersPage() {
 
 function MyOrdersContent() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const identity = useAccountRecordIdentity();
   const { user: authUser, authReady } = usePublicAuthProfile();
@@ -869,7 +870,7 @@ function MyOrdersContent() {
                 className="h-9 rounded-full bg-[#1C1917] px-4 text-xs font-semibold text-white shadow-[0_8px_18px_-10px_rgba(28,25,23,0.65)] transition-colors hover:bg-[#C24D18]"
                 asChild
               >
-                <Link href="/login?redirect=/account/orders">
+                <Link href={typeof pathname === "string" && pathname.startsWith("/en") ? "/en/login?redirect=%2Fen%2Forders" : "/login?redirect=/account/orders"}>
                   <LogIn className="mr-1.5 h-3.5 w-3.5" />
                   登录查看账号订单
                 </Link>
@@ -1358,7 +1359,7 @@ function MyOrdersContent() {
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#EAD8C8]/65 pt-3.5 text-xs text-[#7A685B]">
                 <span>已有账号？登录后可统一查看历史全部订单与站内卡密</span>
                 <Link
-                  href="/login?redirect=/account/orders"
+                  href={typeof pathname === "string" && pathname.startsWith("/en") ? "/en/login?redirect=%2Fen%2Forders" : "/login?redirect=/account/orders"}
                   className="inline-flex items-center gap-0.5 font-bold text-[#C24D18] transition-colors hover:text-[#9A380E]"
                 >
                   <span>立即登录</span>

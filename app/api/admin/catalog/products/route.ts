@@ -187,7 +187,11 @@ export async function GET(request: Request) {
     } else if (categoryIds.length > 0) {
       q = q.in("category_id", categoryIds);
     }
-    if (status && status !== "all") q = q.eq("status", status);
+    if (status === "active_or_sold_out") {
+      q = q.in("status", ["active", "sold_out"]);
+    } else if (status && status !== "all") {
+      q = q.eq("status", status);
+    }
     if (deliveryType && deliveryType !== "all" && !operationalScan) q = q.eq("delivery_type", deliveryType);
     if (filters.productType === "multi_sku") q = q.eq("has_skus", true);
     if (filters.productType === "single_product") q = q.eq("has_skus", false);
