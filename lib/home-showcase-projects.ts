@@ -299,7 +299,7 @@ export const HOME_SHOWCASE_PROJECTS: HomeShowcaseProject[] = [
       { value: "180+ 国家", label: "云端实时接码" },
       { value: "< 5 秒", label: "验证码平均到达" },
     ],
-    ctaLabel: "选购国际 SIM 卡",
+    ctaLabel: "选购国际通讯卡",
     href: "/products/sim-cards",
     secondaryLabel: "打开云端接码",
     secondaryHref: "/temp-phone",

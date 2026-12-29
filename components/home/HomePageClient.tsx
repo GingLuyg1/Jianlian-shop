@@ -60,7 +60,7 @@ const categoryCards = [
     tags: ["Apple 礼品卡", "Steam", "Netflix"],
   },
   {
-    title: "国际 SIM 卡",
+    title: "国际通讯卡",
     desc: "英国 Giffgaff · 香港 Haha · 新西兰实体卡",
     href: "/products/sim-cards",
     icon: CreditCard,
@@ -170,7 +170,7 @@ export default function HomePageClient({ locale }: HomePageClientProps = {}) {
         if (primary) {
           const normalizedTitle = primary.name
             ? primary.name
-                .replace(/国际\s*sim\s*卡|国际电话卡/gi, "国际 SIM 卡")
+                .replace(/国际\s*sim\s*卡|国际电话卡|国际通讯卡/gi, "国际通讯卡")
                 .replace(/数字\s*\/\s*社媒账号/g, "数字 / 社媒账号")
                 .replace(/礼品卡\s*\/\s*充值卡/g, "礼品卡 / 充值卡")
             : item.title;

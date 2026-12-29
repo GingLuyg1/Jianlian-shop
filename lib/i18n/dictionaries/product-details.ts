@@ -500,7 +500,7 @@ export const PRODUCT_DETAILS_EN_MAP: Record<string, string> = {
   "3. 新号前 24 小时平稳过渡：": "3. Warm Up Gently for 24h: ",
   "4. 遇抽检接码使用实体 SIM 卡：": "4. Use Physical SIMs for SMS Checks: ",
   "官方客户端下载": "Official App Download",
-  "选购国际 SIM 卡接码": "Browse Physical SIMs",
+  "选购国际通讯卡接码": "Browse Physical SIMs",
   "成品号常见疑问与售后速查 (FAQ)": "Ready Account FAQ & Support",
   "Q: 账号是永久的吗？能改成我自己的邮箱吗？": "Q: Is the account permanent? Can I change the primary email?",
   "Q: 为什么有时打开页面提示 \"Access denied\" (403)？": "Q: Why do I see 'Access denied' (403)?",

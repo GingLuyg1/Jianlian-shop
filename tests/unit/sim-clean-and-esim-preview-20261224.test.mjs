@@ -46,7 +46,7 @@ test("[Task 1] /products/sim-cards (ZH & EN) uses concise consistent H1 and remo
   assert.equal(catalogSeo.CORE_CATEGORY_SEO_COPY["sim-cards"].h1En, "SIM Card Services");
 
   // Title & description SEO preserved
-  assert.match(simContent.SIM_CARDS_SEO_TITLE, /国际 SIM 卡/);
+  assert.match(simContent.SIM_CARDS_SEO_TITLE, /国际通讯卡/);
   assert.match(simContent.SIM_CARDS_SEO_DESCRIPTION, /Giffgaff/);
 
   // ZH JSON-LD emits only BreadcrumbList + CollectionPage (zero FAQPage)

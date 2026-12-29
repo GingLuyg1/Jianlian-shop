@@ -70,7 +70,7 @@ export type MallCategoryKey =
 export const CORE_MALL_CATEGORY_CONFIGS: Record<MallCategoryKey, PublicCatalogConfig> = {
   "sim-cards": {
     productCategory: "sim-cards",
-    primaryNames: ["国际 SIM 卡", "国际电话卡", "电话卡", "国际Sim卡", "Sim卡"],
+    primaryNames: ["国际通讯卡", "国际 SIM 卡", "国际电话卡", "电话卡", "国际Sim卡", "Sim卡"],
     primarySlugs: ["sim-cards", "phone-cards", "international-phone-cards"],
   },
   "gift-cards": {

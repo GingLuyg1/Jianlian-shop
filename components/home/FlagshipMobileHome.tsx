@@ -143,7 +143,7 @@ export default function FlagshipMobileHome({
         icons: ["/assets/apple-id-icon.jpg", "/assets/digital-gmail.svg", "/assets/digital-telegram.svg"],
       },
       {
-        title: "国际 SIM 卡",
+        title: "国际通讯卡",
         spec: "海外原生实体号段",
         metric: counts.sim ? `${counts.sim} 款` : "多国原号",
         href: localizeStorefrontHref("/products/sim-cards", locale),

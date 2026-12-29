@@ -755,7 +755,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                       开启你的数字体验
                     </h2>
                     <p className="text-sm font-medium leading-relaxed text-[#6E5B4D]">
-                      安全、极速、放心的全球海外原生账户、国际 SIM 卡与数字化服务方案
+                      安全、极速、放心的全球海外原生账户、国际通讯卡与数字化服务方案
                     </p>
                   </div>
                 </div>

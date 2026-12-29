@@ -104,6 +104,13 @@ const simRegionCodes: Record<string, string> = {
   ru: "RU", russia: "RU", 俄罗斯: "RU",
   tr: "TR", turkey: "TR", 土耳其: "TR",
   ae: "AE", uae: "AE", 阿联酋: "AE",
+  cn: "CN", china: "CN", 中国大陆: "CN", 中国: "CN",
+  pk: "PK", pakistan: "PK", 巴基斯坦: "PK",
+  ch: "CH", switzerland: "CH", 瑞士: "CH",
+  at: "AT", austria: "AT", 奥地利: "AT",
+  gr: "GR", greece: "GR", 希腊: "GR",
+  sa: "SA", "saudi-arabia": "SA", 沙特阿拉伯: "SA", 沙特: "SA",
+  br: "BR", brazil: "BR", 巴西: "BR",
   gl: "GL", global: "GL", 全球流量卡: "GL", 全球: "GL",
   esim: "GL", "sim-esim": "GL", "travel-esim": "GL", 旅行esim: "GL",
 };
@@ -114,6 +121,7 @@ const AVAILABLE_SIM_FLAG_FILES: Record<string, string> = {
   IN: "in", DE: "de", FR: "fr", IT: "it", NL: "nl", PL: "pl", CZ: "cz", SE: "se",
   PT: "pt", EE: "ee", CA: "ca", MX: "mx", AU: "au", AR: "ar", CL: "cl", MA: "ma",
   ZA: "za", EU: "eu", RU: "ru", TR: "tr", AE: "ae", GL: "gl",
+  CN: "cn", PK: "pk", CH: "ch", AT: "at", GR: "gr", SA: "sa", BR: "br",
 };
 
 export function simRegionCode(slug: string, name: string) {

@@ -66,7 +66,7 @@ const COVERFLOW_SPECIMENS: readonly CoverflowSpecimen[] = [
   },
   {
     id: "cf-sim",
-    tabLabel: "国际 SIM 卡",
+    tabLabel: "国际通讯卡",
     eyebrow: "海外原生实体号段",
     title: "Giffgaff / Ultra / One NZ",
     subtitle: "英国、美国、新西兰等海外原生实体号码，境内漫游稳定接收验证短信。",

@@ -48,7 +48,7 @@ export { isHiddenCatalogCarrierProduct, isHiddenCatalogCarrierSlug };
 export const SITE_URL = "https://www.jianlian.shop";
 export const SITE_NAME = "Jianlian Shop";
 export const SITE_DESCRIPTION =
-  "Jianlian Shop 海外数字商品与跨境服务平台，提供 Apple Gift Card、Google Play 礼品卡、Steam 充值卡、ChatGPT/Claude/Gemini AI 会员、国际 SIM 卡与海外话费 PIN、多地区 Apple ID，7×24h 自动发货并附中文指引。";
+  "Jianlian Shop 海外数字商品与跨境服务平台，提供 Apple Gift Card、Google Play 礼品卡、Steam 充值卡、ChatGPT/Claude/Gemini AI 会员、国际通讯卡与海外话费 PIN、多地区 Apple ID，7×24h 自动发货并附中文指引。";
 export const SITE_DESCRIPTION_EN =
   "Shop Apple, Google Play & Steam gift cards, ChatGPT/Claude/Gemini AI plans, international SIM cards & top-up PINs, and Apple IDs with 24/7 auto-delivery.";
 export const DEFAULT_OG_IMAGE = "/assets/og-cover-v2.png";

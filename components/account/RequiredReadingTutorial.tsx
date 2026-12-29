@@ -64,7 +64,7 @@ interface QuickGuideItem {
 const GUIDE_FILTER_TABS: Array<{ id: GuideFilterCategory; label: string }> = [
   { id: "all", label: "全部专题" },
   { id: "accounts", label: "AI 与数字账号" },
-  { id: "sim", label: "国际 SIM 卡" },
+  { id: "sim", label: "国际通讯卡" },
   { id: "payment", label: "USDT 与充值" },
 ];
 

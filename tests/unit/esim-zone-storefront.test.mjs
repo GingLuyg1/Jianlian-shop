@@ -174,32 +174,43 @@ test("detectChinaRoamingIpHint trusts explicit SG ipExport on JC176 (CN-3) even 
   assert.equal(hkOnly.ipExitRisk, "high");
 });
 
-test("navigation, sitemap, SEO metadata, and bilingual routes are wired for /products/esim", () => {
+test("standalone /products/esim nav entry is removed and legacy routes redirect permanently to 国际通讯卡", () => {
   const sidebar = readRel("components/layout/PublicSidebar.tsx");
-  assert.match(sidebar, /href:\s*"\/products\/esim"/);
-  assert.match(sidebar, /label:\s*"全球流量 eSIM"/);
+  assert.doesNotMatch(sidebar, /href:\s*"\/products\/esim"/);
+  assert.doesNotMatch(sidebar, /label:\s*"全球流量 eSIM"/);
+  assert.match(sidebar, /label:\s*"国际通讯卡"/);
 
   const mobileMenu = readRel("components/layout/MobileMenu.tsx");
-  assert.match(mobileMenu, /href:\s*"\/products\/esim"/);
-  assert.match(mobileMenu, /label:\s*"全球流量 eSIM"/);
+  assert.doesNotMatch(mobileMenu, /href:\s*"\/products\/esim"/);
+  assert.doesNotMatch(mobileMenu, /label:\s*"全球流量 eSIM"/);
+  assert.match(mobileMenu, /label:\s*"国际通讯卡"/);
 
   const sitemap = readRel("app/sitemap.ts");
-  assert.match(sitemap, /path:\s*"\/products\/esim",\s*enPath:\s*"\/en\/products\/esim"/);
+  assert.doesNotMatch(sitemap, /path:\s*"\/products\/esim"/);
 
-  const seoContent = readRel("lib/seo/catalog-seo-content.ts");
-  assert.match(seoContent, /esim:\s*\{/);
-  assert.match(seoContent, /\/en\/products\/esim/);
-
-  assert.equal(fs.existsSync(path.join(ROOT, "app/products/esim/page.tsx")), true);
-  assert.equal(fs.existsSync(path.join(ROOT, "app/en/products/esim/page.tsx")), true);
-  assert.equal(fs.existsSync(path.join(ROOT, "components/products/EsimMallContent.tsx")), true);
-
-  // Guard against RSC boundary bug: server pages must import ESIM_ZONE_FAQS from esim-catalog.mjs,
-  // never from the "use client" EsimMallContent component.
   const zhPage = readRel("app/products/esim/page.tsx");
   const enPage = readRel("app/en/products/esim/page.tsx");
-  assert.match(zhPage, /from "@\/lib\/products\/esim-catalog\.mjs"/);
-  assert.match(enPage, /from "@\/lib\/products\/esim-catalog\.mjs"/);
-  assert.doesNotMatch(zhPage, /\{\s*ESIM_ZONE_FAQS\s*\}\s*from "@\/components\/products\/EsimMallContent"/);
-  assert.doesNotMatch(enPage, /\{\s*ESIM_ZONE_FAQS\s*\}\s*from "@\/components\/products\/EsimMallContent"/);
+  assert.match(zhPage, /permanentRedirect\("\/products\/sim-cards"\)/);
+  assert.match(enPage, /permanentRedirect\("\/en\/products\/sim-cards"\)/);
+
+  // Verify all 8 new country flags exist and are wired in storefront-category-visuals.ts
+  const visuals = readRel("lib/catalog/storefront-category-visuals.ts");
+  for (const code of ["cn", "pk", "tr", "ch", "at", "gr", "sa", "br"]) {
+    assert.equal(fs.existsSync(path.join(ROOT, `public/assets/flags/${code}.svg`)), true, `missing flag ${code}.svg`);
+    assert.match(visuals, new RegExp(`\\b${code.toUpperCase()}:\\s*"${code}"`));
+  }
+});
+
+test("manual-delivery travel eSIM never shows auto-instant copy in delivery helpers or detail banner", () => {
+  const deliveryHelper = readRel("lib/products/delivery-and-stock.ts");
+  assert.match(deliveryHelper, /人工发码 eSIM 二维码/);
+  assert.match(deliveryHelper, /人工极速发码/);
+  assert.match(deliveryHelper, /mode === "manual"/);
+
+  const detailView = readRel("components/products/details/TravelEsimProductDetails.tsx");
+  assert.match(detailView, /isManualDelivery/);
+  assert.match(detailView, /人工极速发码 · 无需邮寄/);
+  assert.match(detailView, /支付完成后由客服按单核验并人工极速发放/);
+  assert.match(detailView, /人工极速发码获取二维码/);
+  assert.match(detailView, /下单付款后由客服人工核验并极速发放电子 eSIM 二维码与 LPA 激活串/);
 });

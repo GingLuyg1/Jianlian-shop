@@ -527,7 +527,7 @@ export const DYNAMIC_EN_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
   // P1-6 storefront high-frequency dynamic templates (mobile home, orders, temp-phone, api-otp, tools, tickets)
   { pattern: /^(.+?)\s*·\s*API\s*接码专区$/, replace: (m, tr) => `${tr(m[1])} · API OTP Zone` },
   { pattern: /^（满\s*(.+?)\s*即时到账）。系统自动核查注册与登录\s*IP，$/, replace: (m) => ` (instant credit from ${m[1]}). Registration & login IPs are automatically verified — ` },
-  { pattern: /^「Jianlian\.shop」跨境数字资源一站式平台，涵盖\s*AI\s*订阅、数字\s*\/\s*社媒账号与国际\s*SIM\s*卡，我的专属链接注册：(.+)$/, replace: (m) => `"Jianlian.shop" — One-stop global digital goods platform for AI plans, digital/social accounts & international SIM cards. Register with my invite link: ${m[1]}` },
+  { pattern: /^「Jianlian\.shop」跨境数字资源一站式平台，涵盖\s*AI\s*订阅、数字\s*\/\s*社媒账号与(?:国际通讯卡|国际\s*SIM\s*卡)，我的专属链接注册：(.+)$/, replace: (m) => `"Jianlian.shop" — One-stop global digital goods platform for AI plans, digital/social accounts & global SIM/eSIM cards. Register with my invite link: ${m[1]}` },
   { pattern: /^(.+?)\s*解冻$/, replace: (m) => `Unlocks ${m[1]}` },
   { pattern: /^(\d+)\s*\/\s*(\d+)\s*出码$/, replace: (m) => `${m[1]}/${m[2]} Received` },
   { pattern: /^已出码\s*(\d+)\s*\/\s*(\d+)$/, replace: (m) => `Received ${m[1]} / ${m[2]}` },

@@ -97,26 +97,36 @@ export function getExtendedDeliveryLabel(deliveryType?: string | null, metadata?
 export function isTravelEsimMetadata(metadata: unknown): boolean {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
   const rec = metadata as Record<string, unknown>;
+  const mode = String(rec.delivery_mode ?? "").trim().toLowerCase();
+  if (
+    mode === "manual" ||
+    mode === "shipping" ||
+    mode === "preorder_address" ||
+    mode === "preorder_email"
+  ) {
+    return false;
+  }
   const raw = rec.bitrefill_delivery_kind;
   if (typeof raw === "string" && raw.trim().toLowerCase() === "esim_new") return true;
   const zone = typeof rec.esim_zone === "string" ? rec.esim_zone.trim().toLowerCase() : "";
   if (zone === "cn_roaming" || zone === "travel_auto") return true;
   if (typeof rec.esim_data_label === "string" && rec.esim_data_label.trim()) {
-    const mode = String(rec.delivery_mode ?? "").trim().toLowerCase();
-    if (
-      mode !== "manual" &&
-      mode !== "shipping" &&
-      mode !== "preorder_address" &&
-      mode !== "preorder_email"
-    ) {
-      return true;
-    }
+    return true;
   }
   return false;
 }
 
 export function getPublicDeliveryLabel(deliveryType?: string | null, metadata?: unknown): string {
-  if (isTravelEsimMetadata(metadata)) {
+  const mode = resolveExtendedDeliveryMode(deliveryType, metadata);
+  const rec =
+    metadata && typeof metadata === "object" && !Array.isArray(metadata)
+      ? (metadata as Record<string, unknown>)
+      : null;
+  const zone = typeof rec?.esim_zone === "string" ? rec.esim_zone.trim().toLowerCase() : "";
+  if (mode === "manual" && (zone === "cn_roaming" || zone === "travel_auto")) {
+    return "人工发码 eSIM 二维码";
+  }
+  if (mode !== "manual" && mode !== "shipping" && isTravelEsimMetadata(metadata)) {
     return "自动秒发 eSIM 二维码";
   }
   const full = getExtendedDeliveryLabel(deliveryType, metadata);
@@ -277,6 +287,33 @@ export function resolvePublicDeliveryCopy(input?: {
       fallbackDescriptionEn:
         "Instant automated digital delivery on Jianlian Shop. Contact live support before ordering if you have any questions.",
       addonStandardLineZh: "标准自动发货 / 卡密交付，按商品基础价结算",
+    };
+  }
+
+  const metaRec =
+    input?.metadata && typeof input.metadata === "object" && !Array.isArray(input.metadata)
+      ? (input.metadata as Record<string, unknown>)
+      : null;
+  const metaZone = typeof metaRec?.esim_zone === "string" ? metaRec.esim_zone.trim().toLowerCase() : "";
+  if (kind === "manual" && !isPreorder && (metaZone === "cn_roaming" || metaZone === "travel_auto")) {
+    return {
+      kind: "manual",
+      isPreorder: false,
+      badgeZh: "人工极速发码",
+      badgeEn: "Manual eSIM QR",
+      metaSuffixZh: "人工极速发码 eSIM 二维码 / LPA 激活码 · 支持 iOS/Android 扫码安装，无需邮寄实体卡",
+      metaDeliveryLabelEn: "Manual eSIM QR code & LPA activation delivery",
+      enTitleSuffix: " — Manual eSIM QR Delivery",
+      ssrSummarySentenceZh:
+        "支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20），支付后由客服人工极速发放 eSIM 二维码 / LPA 激活码（支持 iOS/Android 扫码安装，无需邮寄实体卡）。",
+      ssrSummarySentenceEn:
+        "Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Manual eSIM QR code & LPA activation delivery by support after payment — no physical SIM shipping required.",
+      purchaseCardNoteZh: "支付后由客服人工极速发放 eSIM 二维码 / LPA 激活码（支持 iOS/Android 扫码安装，无需邮寄实体卡）",
+      purchaseCardNoteEn:
+        "Manual eSIM QR code & LPA activation delivery by support after payment (no physical SIM shipping).",
+      fallbackDescriptionEn:
+        "Manual eSIM QR code & LPA activation delivery on Jianlian Shop. Scan to install on eSIM-compatible iOS or Android devices — no physical SIM shipping required.",
+      addonStandardLineZh: "标准人工发码 eSIM 二维码 / LPA 激活码，无需邮寄实体卡",
     };
   }
 

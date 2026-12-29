@@ -506,7 +506,7 @@ function AntiBanSection({ onSelectSection }: { onSelectSection?: (section: ChatG
             href="/products/sim-cards"
             className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-slate-950 shadow transition hover:bg-amber-400"
           >
-            <span>选购国际 SIM 卡接码</span>
+            <span>选购国际通讯卡接码</span>
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>

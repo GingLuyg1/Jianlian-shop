@@ -150,7 +150,7 @@ const HOT_SEARCH_TAGS = [
 
 function formatPrimaryLabel(rawName: string) {
   return rawName
-    .replace(/国际\s*sim\s*卡|国际电话卡/gi, "国际 SIM 卡")
+    .replace(/国际\s*sim\s*卡|国际电话卡|国际通讯卡/gi, "国际通讯卡")
     .replace(/数字\s*\/\s*社媒账号/g, "数字 / 社媒账号")
     .replace(/礼品卡\s*\/\s*充值卡/g, "礼品卡 / 充值卡");
 }
@@ -188,7 +188,7 @@ function inferProductCategoryFromRow(row: { category_path?: string | null; slug?
   if (/ai\s*会员|chatgpt|claude|gemini|grok|cursor|midjourney/i.test(text)) {
     return "ai-membership";
   }
-  if (/国际\s*sim|sim\s*卡服务|\be-?sim\b|实体卡|电话卡|话费充值|giffgaff|one-?nz|haha-?sim|rakuten-?mobile|t-?mobile|vodafone|telekom|\bo2(?:-|\s)|orange|movistar|ultra-?mobile|air-?mobile|lucky2|enc-?mobile|lebara|lyca|amaysim|kena|simple-?mobile|red-?pocket|verizon|atandt|at&t/i.test(text)) {
+  if (/国际通讯卡|国际\s*sim|sim\s*卡服务|\be-?sim\b|实体卡|电话卡|话费充值|giffgaff|one-?nz|haha-?sim|rakuten-?mobile|t-?mobile|vodafone|telekom|\bo2(?:-|\s)|orange|movistar|ultra-?mobile|air-?mobile|lucky2|enc-?mobile|lebara|lyca|amaysim|kena|simple-?mobile|red-?pocket|verizon|atandt|at&t/i.test(text)) {
     return "sim-cards";
   }
   return "digital-accounts";

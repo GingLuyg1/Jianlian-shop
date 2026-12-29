@@ -3,7 +3,7 @@ import type { PublicCategory } from "@/lib/supabase/public-catalog";
 export const DYNAMIC_CATEGORY_ROUTE_PREFIX = "/products/category/";
 
 const CATEGORY_ROUTE_MATCHERS: Record<string, { slugs: string[]; names: string[] }> = {
-  "/products/sim-cards": { slugs: ["sim-cards", "phone-cards", "international-phone-cards"], names: ["国际电话卡", "电话卡", "国际sim卡", "sim卡", "sim"] },
+  "/products/sim-cards": { slugs: ["sim-cards", "phone-cards", "international-phone-cards"], names: ["国际通讯卡", "国际电话卡", "电话卡", "国际sim卡", "sim卡", "sim"] },
   "/products/gift-cards": { slugs: ["gift-cards", "gift-card", "recharge-card"], names: ["礼品卡", "充值卡"] },
   "/products/digital-accounts": { slugs: ["digital-accounts", "digital-account"], names: ["数字账号", "社媒账号", "数字/社媒", "数字"] },
   "/products/ai-membership": { slugs: ["ai-membership", "ai-member", "ai-recharge"], names: ["ai", "会员"] },
@@ -26,7 +26,7 @@ function isPrimaryCategoryActive(category: PublicCategory) {
 
 export function formatStorefrontCategoryNavLabel(rawName: string) {
   return String(rawName ?? "")
-    .replace(/国际\s*sim\s*卡|国际电话卡/gi, "国际 SIM 卡")
+    .replace(/国际\s*sim\s*卡|国际电话卡|国际通讯卡/gi, "国际通讯卡")
     .replace(/数字\s*\/\s*社媒账号/g, "数字 / 社媒账号")
     .replace(/礼品卡\s*\/\s*充值卡/g, "礼品卡 / 充值卡");
 }

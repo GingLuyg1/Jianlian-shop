@@ -13,7 +13,7 @@ test("[P1-1] /products/sim-cards defines exact Title, Description, single H1, SS
 
   assert.match(
     content,
-    /国际 SIM 卡与海外话费充值卡（PIN 卡密）\| 英国美国保号充值 - 简联 Jianlian/
+    /国际通讯卡与海外话费充值卡（PIN 卡密）\| 英国美国保号充值 - 简联 Jianlian/
   );
   assert.match(
     content,

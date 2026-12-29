@@ -28,7 +28,7 @@ const EXTRA_SEO_EXACT_MAP: Record<string, string> = {
   "数字 / 社媒账号": "Digital & Social Accounts",
   "数字账号": "Digital & Social Accounts",
   "礼品卡 / 充值卡": "Global Gift Cards & Top-Up PINs",
-  "国际 SIM 卡": "Global SIM & eSIM Cards",
+  "国际通讯卡": "Global SIM & eSIM Cards",
   "账号充值": "Account Top-Up & Credits",
   "实用工具": "Free Digital Utilities",
   "使用教程": "Guides & Tutorials",

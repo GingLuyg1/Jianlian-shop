@@ -345,7 +345,7 @@ function getTutorialTitleMeta({
     }
     case "haha-sim":
       return {
-        mainTitle: "Haha SIM 国际 SIM 卡教程",
+        mainTitle: "Haha SIM 国际通讯卡教程",
         subTitle: "Haha SIM 实体卡激活与保号教程",
         desc: "首次插卡、漫游设置、官方 App、故障排查与实名登记",
       };

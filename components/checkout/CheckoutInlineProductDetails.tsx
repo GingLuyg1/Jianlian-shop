@@ -2379,7 +2379,7 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
                 className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-amber-600"
               >
                 <Smartphone className="h-3 w-3" />
-                <span>选购国际 SIM 卡接码</span>
+                <span>选购国际通讯卡接码</span>
               </Link>
             </div>
           </div>

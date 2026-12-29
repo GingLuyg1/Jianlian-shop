@@ -234,7 +234,7 @@ export const CORE_UI_EN_MAP: Record<string, string> = {
   "四、您的隐私权利与数据管理": "4. Your Privacy Rights & Data Controls",
   "Jianlian Shop 用户服务协议、数字商品自动交付规则、售后质保与退款政策说明。": "Jianlian Shop Terms of Service, digital auto-delivery rules, warranty & refund policy.",
   "欢迎使用 Jianlian Shop（以下简称“本站”）。您在注册账号、充值余额或提交订单前，请仔细阅读并确认同意本协议全部条款。": "Welcome to Jianlian Shop (\"the Site\"). Please read and agree to these Terms before signing up, topping up, or placing an order.",
-  "本站提供的所有数字账号、AI 会员充值、礼品卡及国际 SIM 卡商品，仅限用于合法正当的技术研究、跨境业务、学术科研及个人合规通信用途。": "All digital accounts, AI memberships, gift cards, and global SIMs are strictly for lawful research, cross-border business, and compliant personal use.",
+  "本站提供的所有数字账号、AI 会员充值、礼品卡及国际通讯卡商品，仅限用于合法正当的技术研究、跨境业务、学术科研及个人合规通信用途。": "All digital accounts, AI memberships, gift cards, and global SIMs are strictly for lawful research, cross-border business, and compliant personal use.",
   "严禁使用本站任何商品从事电信网络诈骗、洗钱、恶意群发、黑客攻击或其他违反所在国家/地区法律法规的活动。一经发现违规用途，本站有权立即终止服务并冻结相关账户。": "Using any product for fraud, money laundering, spam, hacking, or any unlawful activity is strictly prohibited and will result in immediate account termination.",
   "自动发货商品（卡密/成品号/充值码）：订单支付成功后，系统将实时自动分配卡密或账号信息至您的「我的订单」页面及下单填写的接收邮箱。": "Auto-Delivery Items (codes/accounts): Immediately delivered upon payment to your Orders page and checkout email.",
   "人工处理 / 代充商品：支付成功后将按订单队列由客服或自动化系统处理，具体处理时效以商品详情页标注为准。": "Manual / Top-Up Items: Fulfilled in queue after payment according to the ETA listed on the product page.",

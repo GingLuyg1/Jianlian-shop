@@ -400,7 +400,7 @@ function PromotionPageContent() {
   const inviteCode = data?.inviteCode?.trim() || (authStatus === "signed-in" ? profile?.invite_code?.trim() || "" : "");
   const inviteUrl = inviteCode ? buildPromotionShortUrl(inviteCode, getPromotionOrigin()) : "";
   const sharePitch = inviteUrl
-    ? `「Jianlian.shop」跨境数字资源一站式平台，涵盖 AI 订阅、数字 / 社媒账号与国际 SIM 卡，我的专属链接注册：${inviteUrl}`
+    ? `「Jianlian.shop」跨境数字资源一站式平台，涵盖 AI 订阅、数字 / 社媒账号与国际通讯卡，我的专属链接注册：${inviteUrl}`
     : "";
   const inviteUrlPlaceholder =
     authStatus === "anonymous"
@@ -537,7 +537,7 @@ function PromotionPageContent() {
                     </span>
                   </div>
                   <p className="mt-1.5 max-w-3xl text-[13px] leading-6 text-slate-600">
-                    分享专属短链或二维码海报邀请好友注册，好友充值余额或购买「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」即享 {rateLabel} 返佣，冻结 72 小时无退款后自动解冻。
+                    分享专属短链或二维码海报邀请好友注册，好友充值余额或购买「数字 / 社媒账号」「国际通讯卡（不含 SIM 卡服务）」即享 {rateLabel} 返佣，冻结 72 小时无退款后自动解冻。
                   </p>
                 </div>
               </div>
@@ -912,7 +912,7 @@ function PromotionPageContent() {
                 </li>
                 <li className="flex items-start gap-2.5 rounded-xl border border-orange-100/80 bg-white/85 px-3.5 py-2.5">
                   <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-primary">2</span>
-                  <span>返佣固定 <strong className="text-slate-950">{rateLabel}</strong>，覆盖好友通过第三方渠道完成的<strong className="text-slate-950">「账户余额充值」</strong>，以及<strong className="text-slate-950">「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」</strong>实付订单。</span>
+                  <span>返佣固定 <strong className="text-slate-950">{rateLabel}</strong>，覆盖好友通过第三方渠道完成的<strong className="text-slate-950">「账户余额充值」</strong>，以及<strong className="text-slate-950">「数字 / 社媒账号」「国际通讯卡（不含 SIM 卡服务）」</strong>实付订单。</span>
                 </li>
                 <li className="flex items-start gap-2.5 rounded-xl border border-orange-100/80 bg-white/85 px-3.5 py-2.5">
                   <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-primary">3</span>

@@ -728,13 +728,13 @@ const SERVICE_STANDARD_ITEMS = [
 const STICKY_CHAPTERS = [
   {
     id: "sticky-chapter-sim",
-    shortLabel: "国际 SIM 卡",
-    tabLabel: "国际 SIM 卡",
+    shortLabel: "国际通讯卡",
+    tabLabel: "国际通讯卡",
     icon: Smartphone,
     categoryHref: "/products/sim-cards",
     title: "海外原生实体号码，长期稳定保号。",
     desc: "涵盖 Giffgaff 英国、Ultra Mobile 美国与 One NZ 新西兰等海外原生实体号码，中国大陆漫游免费收短信，轻松应对海外长期验证。",
-    primaryLabel: "选购国际 SIM 卡",
+    primaryLabel: "选购国际通讯卡",
     primaryHref: "/products/sim-cards",
     secondaryLabel: "查看保号指南",
     secondaryHref: "/tutorials",
@@ -997,7 +997,7 @@ const CLOSING_BRAND_ROW_3 = [
 ] as const;
 
 /**
- * 图 3 连续丝滑从右向左滚动 + 像素级完整露卡同步联动展台（用于国际 SIM 卡 / 数字账号 / AI 会员 / 礼品卡四大分类）：
+ * 图 3 连续丝滑从右向左滚动 + 像素级完整露卡同步联动展台（用于国际通讯卡 / 数字账号 / AI 会员 / 礼品卡四大分类）：
  * 顶部商品卡匀速持续从右向左滚动：品牌 Logo 先从右边界露头，待整张卡片完整展露进视口的那一帧，
  * 下方商品详情面板立刻以细腻物理动画同步切换为该商品，无缝无限循环。
  */
@@ -1370,7 +1370,7 @@ function SyncedProductConveyorStage({
 }
 
 /**
- * 全球接码同步滚动剧场（与国际 SIM 卡等四大商品分类完全一致的引擎）：
+ * 全球接码同步滚动剧场（与国际通讯卡等四大商品分类完全一致的引擎）：
  * 顶部 8 国节点卡片以 58px/s 纯 GPU requestAnimationFrame 匀速连续从右向左滚动；
  * 卡片完整展露进视口的那一帧，下方「晨雾香槟实时收件箱」立即以左滑退出 + 右滑进入双阶段细腻同步切换为该国家。
  */
@@ -3061,7 +3061,7 @@ export default function FlagshipHomeExperience({
           data-testid="flagship-showcase-02"
           className="mx-auto grid w-full max-w-[1320px] items-start gap-10 lg:grid-cols-12 xl:gap-14"
         >
-          {/* 左 5 列：国际 SIM 卡 / 数字账号 / AI 会员 / 礼品卡 */}
+          {/* 左 5 列：国际通讯卡 / 数字账号 / AI 会员 / 礼品卡 */}
           <div
             data-testid="sticky-chapters-column"
             className="relative z-10 space-y-4 pb-10 lg:col-span-5"
@@ -3407,7 +3407,7 @@ export default function FlagshipHomeExperience({
                   </div>
                 </div>
 
-                {/* Scene 5：全球接码（与国际 SIM 卡等完全一致的连续从右向左滚动 + 完整露卡双阶段同步切换引擎） */}
+                {/* Scene 5：全球接码（与国际通讯卡等完全一致的连续从右向左滚动 + 完整露卡双阶段同步切换引擎） */}
                 <div
                   data-testid="sticky-scene-5"
                   data-state={commsChapterIndex === 1 ? "active" : "below"}

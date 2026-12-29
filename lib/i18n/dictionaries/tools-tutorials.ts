@@ -274,7 +274,7 @@ export const TOOLS_TUTORIALS_EN_MAP: Record<string, string> = {
   "ChatGPT 使用教程": "ChatGPT Guide",
   "实体卡激活与使用": "SIM Activation & Setup",
   "保号助手": "Keep-Alive Helper",
-  "Haha SIM 国际 SIM 卡教程": "Haha SIM Global Guide",
+  "Haha SIM 国际通讯卡教程": "Haha SIM Global Guide",
   "礼品卡订阅失败解决": "Fix Gift Card Purchase Failed",
   "账号登录与卡密格式说明": "Login & Credential Format",
   "Rakuten Mobile (日本乐天) 使用教程": "Rakuten Mobile Japan Guide",

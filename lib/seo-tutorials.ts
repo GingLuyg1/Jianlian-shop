@@ -226,7 +226,7 @@ export const SEO_TUTORIAL_GUIDES: ReadonlyArray<SeoTutorialGuide> = [
       ],
       ctaTitle: "选购国际漫游 SIM 卡、eSIM 与充值卡",
       ctaDescription: "涵盖英国 Giffgaff、美国 Ultra Mobile、日本乐天与新西兰 One NZ 等热门国际电话卡。",
-      ctaLabel: "查看国际 SIM 卡专区",
+      ctaLabel: "查看国际通讯卡专区",
     },
     en: {
       title: "UK Giffgaff International SIM & eSIM Activation and Long-Term Keep-Alive Guide",

@@ -34,8 +34,8 @@ export default function SimCardsMallContent({
     <SupabaseMallContent
       locale={locale}
       fallbackCategories={fallbackCategoriesByPath["/products/sim-cards"]}
-      fallbackTitle="国际 SIM 卡"
-      primaryNames={["国际 SIM 卡", "国际电话卡", "电话卡", "国际Sim卡", "Sim卡"]}
+      fallbackTitle="国际通讯卡"
+      primaryNames={["国际通讯卡", "国际 SIM 卡", "国际电话卡", "电话卡", "国际Sim卡", "Sim卡"]}
       primarySlugs={["sim-cards", "phone-cards", "international-phone-cards"]}
       productCategory="sim-cards"
       queryParam="country"

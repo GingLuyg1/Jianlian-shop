@@ -296,7 +296,7 @@ test("all 12 reported English UI leaks translate cleanly with zero remaining CJK
     // 3. Promotion rule #4 middle segment
     "（满 ¥100.00 即时到账）。系统自动核查注册与登录 IP，",
     // 4. Promotion quick share copy
-    "「Jianlian.shop」跨境数字资源一站式平台，涵盖 AI 订阅、数字 / 社媒账号与国际 SIM 卡，我的专属链接注册：https://www.jianlian.shop/r/JL4949B700",
+    "「Jianlian.shop」跨境数字资源一站式平台，涵盖 AI 订阅、数字 / 社媒账号与国际通讯卡，我的专属链接注册：https://www.jianlian.shop/r/JL4949B700",
     // 5. Order detail API OTP badge
     "API 接码专区",
     "ChatGPT / OpenAI · API 接码专区",

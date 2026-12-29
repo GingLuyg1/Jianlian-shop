@@ -135,7 +135,7 @@ test("[SSR-3] Pure SEO content & JSON-LD builders produce clean bilingual metada
   assert.match(seoContent.HOME_SEO_DESCRIPTION_ZH, /Google Play/);
   assert.match(seoContent.HOME_SEO_DESCRIPTION_ZH, /Steam/);
   assert.match(seoContent.HOME_SEO_DESCRIPTION_ZH, /ChatGPT\/Claude\/Gemini/);
-  assert.match(seoContent.HOME_SEO_DESCRIPTION_ZH, /国际 SIM 卡/);
+  assert.match(seoContent.HOME_SEO_DESCRIPTION_ZH, /国际通讯卡/);
   assert.match(seoContent.HOME_SEO_DESCRIPTION_ZH, /Apple ID/);
 
   assert.match(seoContent.CORE_CATEGORY_SEO_COPY["gift-cards"].descriptionZh, /Apple Gift Card/);
@@ -155,7 +155,7 @@ test("[SSR-3] Pure SEO content & JSON-LD builders produce clean bilingual metada
 
   assert.match(seoContent.CORE_CATEGORY_SEO_COPY.all.descriptionZh, /礼品卡/);
   assert.match(seoContent.CORE_CATEGORY_SEO_COPY.all.descriptionZh, /AI 会员/);
-  assert.match(seoContent.CORE_CATEGORY_SEO_COPY.all.descriptionZh, /国际 SIM 卡/);
+  assert.match(seoContent.CORE_CATEGORY_SEO_COPY.all.descriptionZh, /国际通讯卡/);
   assert.match(seoContent.CORE_CATEGORY_SEO_COPY.all.descriptionZh, /Apple ID/);
 
   // JSON-LD output for all 5 catalog keys with legacy upstream slugs -> stripped white-label URLs

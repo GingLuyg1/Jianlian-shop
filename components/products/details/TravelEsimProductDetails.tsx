@@ -18,6 +18,7 @@ type TravelEsimDetailProduct = {
   name: string;
   short_description?: string | null;
   description?: string | null;
+  delivery_type?: string | null;
   metadata?: Record<string, unknown> | null;
 };
 
@@ -44,6 +45,13 @@ export function TravelEsimProductDetails({
   )
     .filter(Boolean)
     .slice(0, 8);
+  const deliveryMode =
+    typeof product.metadata?.delivery_mode === "string"
+      ? product.metadata.delivery_mode.trim().toLowerCase()
+      : "";
+  const isManualDelivery =
+    deliveryMode === "manual" ||
+    String(product.delivery_type ?? "").trim().toLowerCase() === "manual";
 
   return (
     <div className="space-y-5 text-sm text-slate-700" data-testid="travel-esim-product-details">
@@ -55,8 +63,8 @@ export function TravelEsimProductDetails({
             原装 GSMA 旅行流量 eSIM
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-400/30">
-            <Zap className="h-3.5 w-3.5" />
-            7×24h 支付后秒发二维码
+            {isManualDelivery ? <QrCode className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />}
+            {isManualDelivery ? "人工极速发码 · 无需邮寄" : "7×24h 支付后秒发二维码"}
           </span>
         </div>
 
@@ -64,14 +72,16 @@ export function TravelEsimProductDetails({
           {product.name}
         </h2>
         <p className="mt-1.5 text-xs leading-6 text-slate-200 sm:text-sm">
-          自动秒发 eSIM 二维码 / LPA 激活码（支持 iOS / Android 扫码安装，无需邮寄实体卡）。支付完成后直接在站内订单页生成高清离线二维码与 SM-DP+ 激活信息，并同步发送安全查单邮件。
+          {isManualDelivery
+            ? "支付完成后由客服按单核验并人工极速发放 eSIM 二维码 / LPA 激活码（支持 iOS / Android 扫码安装，无需邮寄实体卡），同步显示在站内订单页并发送安全查单邮件。"
+            : "自动秒发 eSIM 二维码 / LPA 激活码（支持 iOS / Android 扫码安装，无需邮寄实体卡）。支付完成后直接在站内订单页生成高清离线二维码与 SM-DP+ 激活信息，并同步发送安全查单邮件。"}
         </p>
 
         <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <div className="rounded-xl bg-white/10 p-3 ring-1 ring-inset ring-white/10">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-200">
-              <Zap className="h-3.5 w-3.5" />
-              自动秒发 · 无需邮寄
+              {isManualDelivery ? <QrCode className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />}
+              {isManualDelivery ? "人工极速发码 · 无需邮寄" : "自动秒发 · 无需邮寄"}
             </div>
             <p className="mt-1 text-[11.5px] leading-5 text-slate-200">
               免等待快递物流、免换卡插针，出发前或落地连 Wi-Fi 即可扫码安装。
@@ -141,8 +151,10 @@ export function TravelEsimProductDetails({
           {[
             {
               step: "01",
-              title: "自动秒发获取二维码",
-              desc: "支付完成后几秒内，订单页将直接展示本地生成的 eSIM 高清二维码、SM-DP+ 服务器地址、激活码与 ICCID。",
+              title: isManualDelivery ? "人工极速发码获取二维码" : "自动秒发获取二维码",
+              desc: isManualDelivery
+                ? "支付完成后由客服按单核验并人工发放，订单页将直接展示本地生成的 eSIM 高清二维码、SM-DP+ 服务器地址、激活码与 ICCID。"
+                : "支付完成后几秒内，订单页将直接展示本地生成的 eSIM 高清二维码、SM-DP+ 服务器地址、激活码与 ICCID。",
             },
             {
               step: "02",
@@ -186,7 +198,9 @@ export function TravelEsimProductDetails({
               这是实体卡吗？需要填写国内收货地址吗？
             </div>
             <p className="mt-0.5 pl-5">
-              不是实体卡，无需任何快递寄送，也无需填写收货地址。下单付款后系统 7×24h 自动秒发电子 eSIM 二维码与 LPA 激活串。
+              {isManualDelivery
+                ? "不是实体卡，无需任何快递寄送，也无需填写收货地址。下单付款后由客服人工核验并极速发放电子 eSIM 二维码与 LPA 激活串。"
+                : "不是实体卡，无需任何快递寄送，也无需填写收货地址。下单付款后系统 7×24h 自动秒发电子 eSIM 二维码与 LPA 激活串。"}
             </p>
           </div>
           <div>

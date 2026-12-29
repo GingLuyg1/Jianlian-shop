@@ -98,7 +98,7 @@ export function isCommissionEligibleCategory(input: {
     return true;
   }
 
-  return /数字\s*\/\s*社媒账号|数字账号|国际\s*sim\s*卡|国际电话卡/i.test(
+  return /数字\s*\/\s*社媒账号|数字账号|国际通讯卡|国际\s*sim\s*卡|国际电话卡/i.test(
     `${primaryName} ${categoryName}`
   );
 }

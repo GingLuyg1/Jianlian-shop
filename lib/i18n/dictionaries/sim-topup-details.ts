@@ -958,7 +958,7 @@ export const SIM_TOPUP_DETAILS_EN_MAP: Record<string, string> = {
   "官方充值币种": "Official Top-Up Currency",
   "4 步极简自助充值指南（使用方法）": "Simple 4-Step Self-Service Top-Up Guide (How to Use)",
   "支付后在「我的订单」复制官方 PIN 码，30 秒完成入账": "Copy your official PIN from \"My Orders\" after payment and top up in 30 seconds",
-  "查看国际 SIM 卡专区": "Browse International SIM Cards",
+  "查看国际通讯卡专区": "Browse International SIM Cards",
   "下单前必读：运营商隔离与防踩坑注意事项": "Must-Read Before Ordering: Carrier Isolation & Important Notes",
   "还没有海外实体 SIM 卡？": "Don't have an international physical SIM card yet?",
 };

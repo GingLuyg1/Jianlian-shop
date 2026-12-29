@@ -11,13 +11,13 @@ export type CoreCatalogKey =
 export type CatalogSeoLocale = "zh-CN" | "en";
 
 export const HOME_SEO_TITLE_ZH =
-  "海外数字商品与跨境服务平台 | 礼品卡 · AI 会员 · 国际 SIM 卡 · Apple ID | Jianlian Shop";
+  "海外数字商品与跨境服务平台 | 礼品卡 · AI 会员 · 国际通讯卡 · Apple ID | Jianlian Shop";
 
 export const HOME_SEO_DESCRIPTION_ZH =
-  "Jianlian Shop 海外数字商品与跨境服务平台，提供 Apple Gift Card、Google Play 礼品卡、Steam 充值卡、ChatGPT/Claude/Gemini AI 会员、国际 SIM 卡与海外话费 PIN、多地区 Apple ID，7×24h 自动发货并附中文指引。";
+  "Jianlian Shop 海外数字商品与跨境服务平台，提供 Apple Gift Card、Google Play 礼品卡、Steam 充值卡、ChatGPT/Claude/Gemini AI 会员、国际通讯卡与海外话费 PIN、多地区 Apple ID，7×24h 自动发货并附中文指引。";
 
 export const HOME_SEO_SUBTITLE_ZH =
-  "Apple / Google Play / Steam 礼品卡 · ChatGPT / Claude / Gemini AI 会员 · 国际 SIM 卡与话费 PIN · 多地区 Apple ID，支持即时自动发货与中文指引";
+  "Apple / Google Play / Steam 礼品卡 · ChatGPT / Claude / Gemini AI 会员 · 国际通讯卡与话费 PIN · 多地区 Apple ID，支持即时自动发货与中文指引";
 
 export const HOME_SEO_TITLE_EN =
   "Apple & Steam Gift Cards, AI Plans, Global SIMs & Apple IDs | Jianlian Shop";
@@ -75,9 +75,9 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
     path: "/products/sim-cards",
     enPath: "/en/products/sim-cards",
     queryParam: "country",
-    breadcrumbNameZh: "国际 SIM 卡",
+    breadcrumbNameZh: "国际通讯卡",
     breadcrumbNameEn: "International SIM Cards",
-    titleZh: "国际 SIM 卡与海外话费充值卡（PIN 卡密）| 英美德澳保号充值 - 简联 Jianlian",
+    titleZh: "国际通讯卡与海外话费充值卡（PIN 卡密）| 英美德澳保号充值 - 简联 Jianlian",
     descriptionZh:
       "提供英、美、德、澳、荷、意等官方话费充值卡 PIN 卡密（Giffgaff、Vodafone、O2、Telekom、EE、AT&T 等）及多国海外实体 SIM 卡，7×24h 自动发码并附中文指引。",
     h1Zh: "SIM 卡服务",
@@ -101,7 +101,7 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
       "按场景精选国内漫游（SG 出口可开 Claude）、出国大流量自动秒发二维码与长效带号保号 eSIM，支付后站内离线出码。",
     titleEn: "Global Data eSIM | Instant QR, China Roaming & Long-Term Plans - Jianlian Shop",
     descriptionEn:
-      "Shop instant QR travel eSIMs for China roaming (SG exit, Claude-ready), UK/SG/US/JP/PK high-data plans, and 180–365 day long-term number eSIMs. Offline local QR delivery.",
+      "Shop China roaming eSIMs (SG exit, Claude-ready), UK/SG/US/JP/PK travel data plans, and 180–365 day number eSIMs with local QR delivery.",
     h1En: "Global Data eSIM",
     introEn:
       "Filter by China roaming (SG non-HK exit for Claude), instant travel data QR plans, or long-term number-bearing eSIMs.",
@@ -175,12 +175,12 @@ export const CORE_CATEGORY_SEO_COPY: Record<CoreCatalogKey, CategorySeoCopy> = {
     breadcrumbNameZh: "全部商品",
     breadcrumbNameEn: "All Products",
     titleZh:
-      "全部在售海外数字商品目录 | 礼品卡 · AI 会员 · 国际 SIM 卡 · 数字账号 - 简联 Jianlian",
+      "全部在售海外数字商品目录 | 礼品卡 · AI 会员 · 国际通讯卡 · 数字账号 - 简联 Jianlian",
     descriptionZh:
-      "浏览简联 Jianlian 全部在售海外数字商品总览：Apple/Google Play/Steam 礼品卡、ChatGPT/Claude/Gemini AI 会员、国际 SIM 卡与海外话费 PIN、美区 Apple ID 与数字账号，一站式自动发货目录。",
+      "浏览简联 Jianlian 全部在售海外数字商品总览：Apple/Google Play/Steam 礼品卡、ChatGPT/Claude/Gemini AI 会员、国际通讯卡与海外话费 PIN、美区 Apple ID 与数字账号，一站式自动发货目录。",
     h1Zh: "全部在售海外数字商品目录",
     introZh:
-      "一站式自动发货目录 · 覆盖官方礼品卡、AI 会员、国际 SIM 卡与话费 PIN、海外数字账号，有库存与预约发货置顶",
+      "一站式自动发货目录 · 覆盖官方礼品卡、AI 会员、国际通讯卡与话费 PIN、海外数字账号，有库存与预约发货置顶",
     titleEn:
       "All Digital Products Catalog | Gift Cards, AI Memberships, Global SIMs & Accounts - Jianlian Shop",
     descriptionEn:
@@ -217,7 +217,7 @@ export function buildFilteredCategoryMetadataCopy(input: {
 
   if (catalogKey === "sim-cards") {
     return {
-      title: `${displayName} - 国际 SIM 卡与海外话费充值 | 简联 Jianlian`,
+      title: `${displayName} - 国际通讯卡与海外话费充值 | 简联 Jianlian`,
       description: `提供${displayName}相关海外实体 SIM 卡与话费充值服务，支持中国大陆漫游收短信、透明售价与中文激活保号指引。`,
     };
   }

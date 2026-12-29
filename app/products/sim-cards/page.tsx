@@ -62,7 +62,7 @@ export async function generateMetadata({ searchParams }: SimCardsPageProps): Pro
   }
 
   const categoryName = ssrData?.activeCategory?.name || countryParam;
-  const countryTitle = `${categoryName} - 国际 SIM 卡与海外话费充值 | 简联 Jianlian`;
+  const countryTitle = `${categoryName} - 国际通讯卡与海外话费充值 | 简联 Jianlian`;
   const countryDescription = `提供${categoryName}相关海外实体 SIM 卡与话费充值服务，支持中国大陆漫游收短信、透明售价与中文激活保号指引。`;
   // Always canonicalize ?country= filter views to the clean base URL and mark noindex,follow
   // to avoid duplicate-canonical conflicts in Google Search Console.
