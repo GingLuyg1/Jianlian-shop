@@ -54,7 +54,7 @@ const MAX_IMAGE_EDGE = 1280;
 const POLL_OPEN_MS = 6000;
 // Egress guard: closed-panel polling only refreshes the unread badge; opening the panel fetches immediately.
 const POLL_CLOSED_MS = 120000;
-const PANEL_EXIT_MS = 340;
+const PANEL_EXIT_MS = 290;
 const LIGHTBOX_EXIT_MS = 160;
 const BUBBLE_SIZE = 52;
 const DOCK_HIDDEN_OFFSET = 0; // Keep bubble fully within viewport safe area (no right-edge clipping)
@@ -572,6 +572,15 @@ export default function LiveChatBubbleWidget({
     const winTop = Math.round(
       clampValue(desiredTop, 16, Math.max(16, viewport.height - winHeight - 16))
     );
+    const orbRadius = Math.round(bubbleSize / 2);
+    const insetTop = Math.max(0, Math.round(bubbleTop - winTop));
+    const insetRight = Math.max(0, Math.round(winLeft + winWidth - (bubbleLeft + bubbleSize)));
+    const insetBottom = Math.max(0, Math.round(winTop + winHeight - (bubbleTop + bubbleSize)));
+    const insetLeft = Math.max(0, Math.round(bubbleLeft - winLeft));
+    const originX = Math.round(insetLeft + bubbleSize / 2);
+    const originY = Math.round(insetTop + bubbleSize / 2);
+    const orbClipPath = `inset(${insetTop}px ${insetRight}px ${insetBottom}px ${insetLeft}px round ${orbRadius}px)`;
+    const expandedClipPath = "inset(0px 0px 0px 0px round 22px)";
     return {
       bubbleSize,
       bubbleLeft,
@@ -581,26 +590,33 @@ export default function LiveChatBubbleWidget({
       winLeft,
       winTop,
       preferAbove,
+      orbRadius,
+      insetTop,
+      insetRight,
+      insetBottom,
+      insetLeft,
+      originX,
+      originY,
+      orbClipPath,
+      expandedClipPath,
     };
   }, [currentTop, dockSide, viewport.height, viewport.width]);
 
+  const chatStageStyle = useMemo(
+    () => ({
+      left: morphGeometry.winLeft,
+      top: morphGeometry.winTop,
+      width: morphGeometry.winWidth,
+      height: morphGeometry.winHeight,
+      transformOrigin: `${morphGeometry.originX}px ${morphGeometry.originY}px`,
+    }),
+    [morphGeometry]
+  );
+
   const chatWindowStyle = useMemo(
-    () =>
-      panelMorphExpanded
-        ? {
-            left: morphGeometry.winLeft,
-            top: morphGeometry.winTop,
-            width: morphGeometry.winWidth,
-            height: morphGeometry.winHeight,
-            borderRadius: 24,
-          }
-        : {
-            left: morphGeometry.bubbleLeft,
-            top: morphGeometry.bubbleTop,
-            width: morphGeometry.bubbleSize,
-            height: morphGeometry.bubbleSize,
-            borderRadius: 9999,
-          },
+    () => ({
+      clipPath: panelMorphExpanded ? morphGeometry.expandedClipPath : morphGeometry.orbClipPath,
+    }),
     [panelMorphExpanded, morphGeometry]
   );
 
@@ -956,32 +972,39 @@ export default function LiveChatBubbleWidget({
       {/* Floating Launcher Bubble (Edge Half-Hidden + Proximity Reveal + Draggable) + Chat Window */}
       <div ref={rootRef} data-testid="live-chat-bubble-root">
         {panelRendered ? (
-          <section
-            aria-label="Jianlian 在线客服对话窗"
-            data-testid="live-chat-window"
-            data-state={panelClosing ? "closing" : "open"}
+          <div
             data-morph-state={panelMorphExpanded ? "expanded" : "orb"}
-            style={chatWindowStyle}
-            className={cn(
-              "live-chat-morph-shell fixed z-[61] overflow-hidden border border-orange-200/80 bg-white/95 backdrop-blur-xl",
-              panelClosing ? "live-chat-panel-exit" : "live-chat-panel-enter"
-            )}
+            data-state={panelClosing ? "closing" : "open"}
+            style={chatStageStyle}
+            className="live-chat-morph-stage fixed z-[61]"
           >
-            {/* Orb surface overlay: smoothly dissolves into header during expand and reappears while shrinking back */}
-            <div aria-hidden="true" className="live-chat-morph-orb flex items-center justify-center text-white">
-              <MessageCircle className="h-5.5 w-5.5" />
-            </div>
-
-            {/* Fixed-size inner canvas anchored to the dock corner so text never squishes during morph */}
-            <div
-              style={{
-                width: morphGeometry.winWidth,
-                height: morphGeometry.winHeight,
-                ...(dockSide === "right" ? { right: 0 } : { left: 0 }),
-                ...(morphGeometry.preferAbove ? { bottom: 0 } : { top: 0 }),
-              }}
-              className="live-chat-morph-content absolute flex flex-col overflow-hidden"
+            <section
+              aria-label="Jianlian 在线客服对话窗"
+              data-testid="live-chat-window"
+              data-state={panelClosing ? "closing" : "open"}
+              data-morph-state={panelMorphExpanded ? "expanded" : "orb"}
+              style={chatWindowStyle}
+              className={cn(
+                "live-chat-morph-shell relative h-full w-full overflow-hidden rounded-[22px] border border-orange-200/80 bg-white/95 backdrop-blur-xl",
+                panelClosing ? "live-chat-panel-exit" : "live-chat-panel-enter"
+              )}
             >
+              {/* Exact orb overlay anchored at the launcher coordinates (never stretches into a full-screen orange curtain) */}
+              <div
+                aria-hidden="true"
+                style={{
+                  left: morphGeometry.insetLeft - 1,
+                  top: morphGeometry.insetTop - 1,
+                  width: morphGeometry.bubbleSize,
+                  height: morphGeometry.bubbleSize,
+                }}
+                className="live-chat-morph-orb flex items-center justify-center rounded-full text-white"
+              >
+                <MessageCircle className="h-5.5 w-5.5" />
+              </div>
+
+              {/* Full-size content canvas: zero reflow/squish during clip-path morph */}
+              <div className="live-chat-morph-content relative flex h-full w-full flex-col overflow-hidden">
             {/* Header */}
             <header className="flex shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-[#eb6f24] via-[#e2611b] to-[#d25112] px-4 py-3 text-white">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -1532,8 +1555,9 @@ export default function LiveChatBubbleWidget({
                 </div>
               </>
             )}
-            </div>
-          </section>
+              </div>
+            </section>
+          </div>
         ) : null}
 
         {/* Floating Bubble Trigger Button (Half-hidden on edge, pops out on hover/proximity, draggable) */}
