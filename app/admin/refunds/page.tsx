@@ -276,14 +276,6 @@ export default function AdminRefundsPage() {
             <span>前往订单管理发起退款</span>
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
-          <Link
-            prefetch={false}
-            href="/admin/lookup"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#cddbf8] bg-[#eef4ff]/90 px-3 text-xs font-medium text-[#2f51bc] transition-colors hover:bg-[#e1ecff]"
-          >
-            <Search className="h-3.5 w-3.5" />
-            <span>查单工作台</span>
-          </Link>
           <Button variant="outline" size="sm" onClick={() => void handleExportFilteredCsv()} disabled={exporting}>
             {exporting ? (
               <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />

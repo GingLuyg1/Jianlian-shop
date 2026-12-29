@@ -6,5 +6,4 @@ export {
   type GlassSegmentedTabsProps,
 } from "./GlassSegmentedTabs";
 export { GlassConfirmDialog, type GlassConfirmDialogProps } from "./GlassConfirmDialog";
-export { GlassOpsHintBanner, type GlassOpsHintBannerProps } from "./GlassOpsHintBanner";
 export { default as liquidGlassStyles } from "./AdminLiquidGlass.module.css";

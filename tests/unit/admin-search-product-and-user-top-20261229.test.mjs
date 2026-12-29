@@ -47,15 +47,27 @@ test("[ADMIN-GLOBAL-SEARCH-UI] supports 5-item group folding, Ctrl+K shortcut, p
   assert.match(src, /aria-label="清空搜索"/);
 });
 
-test("[ADMIN-NAV-LOOKUP-HIDDEN] removes lookup button from main nav and topbar while preserving /admin/lookup route and API", () => {
+test("[ADMIN-NAV-LOOKUP-HIDDEN] removes lookup buttons and hint banners across all admin pages while preserving /admin/lookup route and API", () => {
   const nav = read("components/admin/admin-navigation.ts");
   const topBar = read("components/admin/AdminTopBar.tsx");
+  const payments = read("components/admin/payments/AdminPaymentRecordsPage.tsx");
+  const refunds = read("app/admin/refunds/page.tsx");
+  const coupons = read("app/admin/coupons/page.tsx");
+  const inventory = read("app/admin/inventory/page.tsx");
+  const glassIndex = read("components/admin/glass/index.ts");
   const lookupPage = read("app/admin/lookup/page.tsx");
   const lookupApi = read("app/api/admin/lookup/route.ts");
 
   assert.doesNotMatch(nav, /label: "查单工作台"/);
   assert.match(nav, /routePrefixes:\s*\[[\s\S]*"\/admin\/lookup"/);
   assert.doesNotMatch(topBar, /href="\/admin\/lookup"/);
+  assert.doesNotMatch(glassIndex, /GlassOpsHintBanner/);
+  for (const src of [payments, refunds, coupons, inventory]) {
+    assert.doesNotMatch(src, /GlassOpsHintBanner/);
+    assert.doesNotMatch(src, /href="\/admin\/lookup"/);
+    assert.doesNotMatch(src, /lookupHref="\/admin\/lookup"/);
+    assert.doesNotMatch(src, /查单工作台/);
+  }
   assert.ok(lookupPage.length > 0);
   assert.ok(lookupApi.length > 0);
 });
