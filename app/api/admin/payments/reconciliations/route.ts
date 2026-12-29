@@ -10,8 +10,9 @@ import {
   isReconciliationSchemaMissing,
   normalizeReconciliationRows,
 } from "@/lib/payments/reconciliation-service";
+import { isReconciliationTrulyActionable } from "@/lib/payments/reconciliation-live-display";
 import { boundedListInteger, sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
-import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
+import { POSTGREST_PAGE_SIZE, chunkArray, selectAllPaginated } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -170,9 +171,40 @@ export async function GET(request: Request) {
       attempt_count: countsByKey.get(key) ?? 1,
     }));
 
-    const filtered = latestRows.filter((row) => {
+    let rowsForFilter = latestRows;
+    if (result === "attention") {
+      const candidateSessionIds = Array.from(
+        new Set(
+          latestRows
+            .filter((row) => ATTENTION_RESULTS.has(row.result) && row.payment_session_id)
+            .map((row) => row.payment_session_id as string)
+        )
+      );
+      if (candidateSessionIds.length > 0) {
+        const sessionStatusById = new Map<string, string>();
+        for (const ids of chunkArray(candidateSessionIds, 200)) {
+          const { data: sessionRows } = await reader
+            .from("payment_sessions")
+            .select("id,status")
+            .in("id", ids);
+          if (Array.isArray(sessionRows)) {
+            for (const s of sessionRows as Array<{ id?: string | null; status?: string | null }>) {
+              if (s.id && s.status) {
+                sessionStatusById.set(s.id, s.status);
+              }
+            }
+          }
+        }
+        rowsForFilter = latestRows.map((row) => {
+          const liveStatus = row.payment_session_id ? sessionStatusById.get(row.payment_session_id) : undefined;
+          return liveStatus ? { ...row, session_status: liveStatus } : row;
+        });
+      }
+    }
+
+    const filtered = rowsForFilter.filter((row) => {
       if (result === "attention") {
-        if (!ATTENTION_RESULTS.has(row.result)) return false;
+        if (!isReconciliationTrulyActionable(row)) return false;
       } else if (result !== "all" && RECONCILIATION_RESULTS.includes(result as any)) {
         if (row.result !== result) return false;
       }

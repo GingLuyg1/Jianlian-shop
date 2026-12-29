@@ -39,6 +39,7 @@ import {
   normalizePaymentStatus,
 } from "@/lib/orders/order-status";
 import type { OrderRecord } from "@/lib/orders/order-types";
+import { getPaymentMethodLabel } from "@/lib/payments/payment-methods";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
@@ -70,6 +71,15 @@ function getDeliveryLabel(deliveryType: string | null | undefined) {
   if (deliveryType === "card") return "卡密交付";
   if (deliveryType === "account") return "账号交付";
   return "人工处理";
+}
+
+function getOrderPaymentChannelBadgeClass(method: string | null | undefined) {
+  const value = String(method ?? "").trim().toLowerCase();
+  if (value.startsWith("alipay")) return "border-sky-200 bg-sky-50 text-sky-700";
+  if (value.startsWith("wechat") || value.startsWith("wxpay")) return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (value.startsWith("usdt")) return "border-violet-200 bg-violet-50 text-violet-700";
+  if (value === "balance") return "border-orange-200 bg-orange-50 text-orange-700";
+  return "border-slate-200 bg-slate-50 text-slate-600";
 }
 
 function getOrderNo(order: OrderRecord | null | undefined) {
@@ -452,7 +462,7 @@ export default function AdminOrdersPage() {
           ) : (
             <>
               <AdminTableViewport>
-                <table className="w-full min-w-[920px] text-sm">
+                <table className="w-full min-w-[1020px] text-sm">
                   <thead className={adminListTableHeadClass}>
                     <tr>
                       <th scope="col" className="whitespace-nowrap px-3 py-3 text-left">订单编号</th>
@@ -460,6 +470,7 @@ export default function AdminOrdersPage() {
                       <th scope="col" className="whitespace-nowrap px-3 py-3 text-left">商品摘要</th>
                       <th scope="col" className="whitespace-nowrap px-3 py-3 text-right">金额明细</th>
                       <th scope="col" className="whitespace-nowrap px-3 py-3 text-center">状态</th>
+                      <th scope="col" className="whitespace-nowrap px-3 py-3 text-center">支付渠道</th>
                       <th scope="col" className="whitespace-nowrap px-3 py-3 text-center">交付方式</th>
                       <th scope="col" className="whitespace-nowrap px-3 py-3 text-center">下单时间</th>
                       <th scope="col" className="sticky right-0 whitespace-nowrap bg-[var(--admin-v2-surface-muted)] px-3 py-3 text-center shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]">操作</th>
@@ -645,6 +656,22 @@ export default function AdminOrdersPage() {
                               </AdminStatusBadge>
                             </td>
 
+                            {/* 支付渠道 */}
+                            <td className="whitespace-nowrap px-3 py-2.5 text-center align-middle">
+                              {order.payment_method ? (
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                                    getOrderPaymentChannelBadgeClass(order.payment_method)
+                                  )}
+                                >
+                                  {getPaymentMethodLabel(order.payment_method)}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-slate-400">—</span>
+                              )}
+                            </td>
+
                             {/* 交付方式 */}
                             <td className="whitespace-nowrap px-3 py-2.5 text-center align-middle text-xs text-slate-600">
                               {getDeliveryLabel(order.delivery_type)}
@@ -676,7 +703,7 @@ export default function AdminOrdersPage() {
                       })
                     ) : (
                       <tr>
-                        <td colSpan={8} className="h-72">
+                        <td colSpan={9} className="h-72">
                           <AdminEmptyState
                             title={hasFilters ? "没有符合条件的订单" : "暂无订单"}
                             description={hasFilters ? "请调整筛选条件后再试。" : "新订单创建后会显示在这里。"}

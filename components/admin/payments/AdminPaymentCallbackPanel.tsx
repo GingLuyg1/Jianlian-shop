@@ -8,6 +8,7 @@ import { Search } from "lucide-react";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import { AdminGlassSelect } from "@/components/admin/v2/AdminGlassSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AdminPaymentCallback } from "@/lib/payments/admin-payment-types";
@@ -62,10 +63,17 @@ export default function AdminPaymentCallbackPanel({ attention, onAttentionChange
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="支付单号 / 渠道交易号" className="h-9 pl-9" />
         </div>
-        <select value={attention} onChange={(event) => { onAttentionChange(event.target.value === "failed" ? "failed" : "all"); setPage(1); }} className="h-9 rounded-md border bg-white px-3 text-sm">
+        <AdminGlassSelect
+          ariaLabel="回调筛选"
+          value={attention}
+          onChange={(next) => {
+            onAttentionChange(next === "failed" ? "failed" : "all");
+            setPage(1);
+          }}
+        >
           <option value="all">全部回调</option>
           <option value="failed">仅处理失败</option>
-        </select>
+        </AdminGlassSelect>
         <Button variant="outline" size="sm" onClick={() => { setSearch(""); onAttentionChange("all"); setPage(1); }}>重置</Button>
       </div>
       {error ? <div className="min-h-0 flex-1 p-4"><AdminErrorState description={error} onRetry={loadRows} /></div>

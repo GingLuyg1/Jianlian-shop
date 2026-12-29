@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
+import { AdminGlassSelect } from "@/components/admin/v2/AdminGlassSelect";
 import { AdminDetailDrawer } from "@/components/admin/v2/AdminDetail";
 import { AdminInfoGrid, AdminInfoItem } from "@/components/admin/v2/AdminInfoGrid";
 import AdminSection from "@/components/admin/v2/AdminSection";
@@ -31,6 +32,10 @@ import {
   getRiskLevelClass,
   getRiskLevelLabel,
 } from "@/lib/payments/admin-payment-types";
+import {
+  deriveReconciliationLiveState,
+  isReconciliationTrulyActionable,
+} from "@/lib/payments/reconciliation-live-display";
 import { formatDateTime } from "@/lib/i18n/datetime";
 import { formatCurrency } from "@/lib/i18n/money";
 import { cn } from "@/lib/utils";
@@ -211,19 +216,49 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="业务单号（订单号/充值号） / 账号邮箱 / 渠道" className="h-9 pl-9" />
         </div>
-        <select value={dedupeMode} onChange={(event) => { setDedupeMode(event.target.value === "all" ? "all" : "latest"); setPage(1); }} className="h-9 rounded-md border bg-white px-3 text-sm">
+        <AdminGlassSelect
+          ariaLabel="视图模式"
+          value={dedupeMode}
+          onChange={(next) => {
+            setDedupeMode(next === "all" ? "all" : "latest");
+            setPage(1);
+          }}
+        >
           <option value="latest">每单最新状态</option>
           <option value="all">全部历史流水</option>
-        </select>
-        <select value={result} onChange={(event) => { const next = event.target.value; setResult(next); onAttentionChange(next === "attention" ? "failed" : "all"); setPage(1); }} className="h-9 rounded-md border bg-white px-3 text-sm">
+        </AdminGlassSelect>
+        <AdminGlassSelect
+          ariaLabel="对账结果"
+          value={result}
+          onChange={(next) => {
+            setResult(next);
+            onAttentionChange(next === "attention" ? "failed" : "all");
+            setPage(1);
+          }}
+        >
           <option value="all">全部结果</option>
           <option value="attention">仅待处理异常</option>
-          {RECONCILIATION_RESULTS.map((item) => <option key={item} value={item}>{getReconciliationResultLabel(item)}</option>)}
-        </select>
-        <select value={differenceType} onChange={(event) => { setDifferenceType(event.target.value); setPage(1); }} className="h-9 rounded-md border bg-white px-3 text-sm">
+          {RECONCILIATION_RESULTS.map((item) => (
+            <option key={item} value={item}>
+              {getReconciliationResultLabel(item)}
+            </option>
+          ))}
+        </AdminGlassSelect>
+        <AdminGlassSelect
+          ariaLabel="差异类型"
+          value={differenceType}
+          onChange={(next) => {
+            setDifferenceType(next);
+            setPage(1);
+          }}
+        >
           <option value="all">全部差异类型</option>
-          {RECONCILIATION_DIFFERENCE_TYPES.map((item) => <option key={item} value={item}>{getDifferenceTypeLabel(item)}</option>)}
-        </select>
+          {RECONCILIATION_DIFFERENCE_TYPES.map((item) => (
+            <option key={item} value={item}>
+              {getDifferenceTypeLabel(item)}
+            </option>
+          ))}
+        </AdminGlassSelect>
         <Button variant="outline" size="sm" onClick={() => { setSearch(""); setDedupeMode("latest"); setResult("all"); onAttentionChange("all"); setDifferenceType("all"); setPage(1); }}>重置</Button>
       </div>
       {error ? (
@@ -245,8 +280,9 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
             <tbody>
               {loading ? Array.from({ length: 8 }).map((_, index) => <tr key={index} className="border-b"><td colSpan={9} className="px-4 py-3 text-slate-400">正在加载对账记录...</td></tr>) : null}
               {!loading && rows.length ? rows.map((row) => {
+                const liveState = deriveReconciliationLiveState(row);
                 const canRecheck = Boolean(row.provider) && recheckingId !== row.id && ACTIONABLE_RESULTS.has(row.result);
-                const canResolve = ACTIONABLE_RESULTS.has(row.result);
+                const canResolve = isReconciliationTrulyActionable(row);
                 const displayBizNo = row.business_no || row.business_id || "—";
                 return (
                 <tr key={row.id} className="border-b hover:bg-slate-50">
@@ -272,11 +308,23 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
                     {row.provider ? <div className="text-[11px] text-slate-400">{statusLabel(row.provider)}</div> : null}
                   </Td>
                   <Td>
-                    <div className="text-xs">
-                      <span>{statusLabel(row.local_status)}</span>
-                      <span className="mx-1 text-slate-400">→</span>
-                      <span className="font-medium text-slate-900">{statusLabel(row.provider_status)}</span>
-                    </div>
+                    {liveState === "auto_paid" ? (
+                      <>
+                        <div className="text-xs font-medium text-emerald-700">已付款（回调已闭环）</div>
+                        <div className="text-[11px] text-slate-400">原对账日志：{getReconciliationResultLabel(row.result)}</div>
+                      </>
+                    ) : liveState === "session_closed" ? (
+                      <>
+                        <div className="text-xs text-slate-600">已过期 → 未付款</div>
+                        <div className="text-[11px] text-slate-400">会话已关闭，历史查询超时</div>
+                      </>
+                    ) : (
+                      <div className="text-xs">
+                        <span>{statusLabel(row.local_status)}</span>
+                        <span className="mx-1 text-slate-400">→</span>
+                        <span className="font-medium text-slate-900">{statusLabel(row.provider_status)}</span>
+                      </div>
+                    )}
                   </Td>
                   <Td>
                     <div className="tabular-nums text-xs font-medium text-slate-900">{formatMoney(row.local_amount, row.currency)}</div>
@@ -285,7 +333,21 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
                     </div>
                   </Td>
                   <Td><span className={cn("text-xs", row.risk_level === "high" && "font-medium text-red-600")}>{getDifferenceTypeLabel(row.difference_type)}</span></Td>
-                  <Td><Badge variant="outline" className={getReconciliationResultClass(row.result)}>{getReconciliationResultLabel(row.result)}</Badge></Td>
+                  <Td>
+                    {liveState === "auto_paid" ? (
+                      <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
+                        已付款闭环
+                      </Badge>
+                    ) : liveState === "session_closed" ? (
+                      <Badge variant="outline" className="border-slate-200 bg-slate-100 text-slate-600">
+                        已过期未付
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className={getReconciliationResultClass(row.result)}>
+                        {getReconciliationResultLabel(row.result)}
+                      </Badge>
+                    )}
+                  </Td>
                   <Td className="text-xs text-slate-500">{formatDate(row.checked_at)}</Td>
                   <Td className="text-right">
                     <DropdownMenu>
@@ -436,7 +498,9 @@ function ReconciliationDrawer({
   onRetry: () => void;
 }) {
   const item = detail ?? selected;
-  const actionable = ACTIONABLE_RESULTS.has(item.result);
+  const liveState = deriveReconciliationLiveState(item);
+  const actionable = isReconciliationTrulyActionable(item);
+  const canRecheckInDrawer = Boolean(item.provider) && ACTIONABLE_RESULTS.has(item.result);
   return (
     <AdminDetailDrawer title={item.reconciliation_no} eyebrow="对账详情" onClose={onClose} className="max-w-[680px]">
           {detailLoading ? <div className="space-y-3">{Array.from({ length: 8 }).map((_, index) => <div key={index} className="h-14 animate-pulse rounded-xl bg-slate-100" />)}</div> : null}
@@ -450,21 +514,35 @@ function ReconciliationDrawer({
                     渠道已扣款但本地会话已过期未入账：请先核对业务单号（{item.business_id ?? "—"}）是否已补发或补入用户余额，核实无误后再点击下方「标记人工已处理」结案。
                   </p>
                 </div>
+              ) : liveState === "auto_paid" ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-800">
+                  <strong>已自动闭环：</strong>虽然早期对账反查曾记录为「{getReconciliationResultLabel(item.result)}」，但当前实时支付会话已完成付款入账，通常无需人工干预。
+                </div>
+              ) : liveState === "session_closed" ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-700">
+                  <strong>已自然过期未付：</strong>当前支付会话已过期/关闭，历史反查未收到渠道付款确认。若客户反馈确实已扣款，可点击下方「重新查询渠道」复查。
+                </div>
               ) : null}
-              {actionable ? (
+              {actionable || canRecheckInDrawer ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                  <Button variant="outline" size="sm" disabled={!item.provider || rechecking} onClick={onRecheck}>
-                    <RefreshCcw className="mr-1.5 h-3.5 w-3.5" />
-                    {rechecking ? "重查中..." : "重新查询渠道"}
-                  </Button>
-                  <Button size="sm" onClick={() => onResolve("resolve")}>
-                    <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-                    标记人工已处理
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => onResolve("ignore")}>
-                    <Slash className="mr-1.5 h-3.5 w-3.5" />
-                    忽略归档
-                  </Button>
+                  {canRecheckInDrawer ? (
+                    <Button variant="outline" size="sm" disabled={!item.provider || rechecking} onClick={onRecheck}>
+                      <RefreshCcw className="mr-1.5 h-3.5 w-3.5" />
+                      {rechecking ? "重查中..." : "重新查询渠道"}
+                    </Button>
+                  ) : null}
+                  {actionable ? (
+                    <>
+                      <Button size="sm" onClick={() => onResolve("resolve")}>
+                        <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                        标记人工已处理
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => onResolve("ignore")}>
+                        <Slash className="mr-1.5 h-3.5 w-3.5" />
+                        忽略归档
+                      </Button>
+                    </>
+                  ) : null}
                 </div>
               ) : null}
               <DetailGroup title="本地支付信息" rows={[["业务类型", item.business_type === "recharge" ? "账户充值" : "商品订单"], ["用户账号", item.user_email ?? "—"], ["支付会话", item.payment_session_id ?? "—"], ["业务单号", item.business_no ?? item.business_id ?? "—"], ["本地状态", statusLabel(item.local_status)], ["本地金额", formatMoney(item.local_amount, item.currency)]]} />
