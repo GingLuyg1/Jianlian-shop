@@ -1,8 +1,10 @@
 "use client";
 
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { Loader2, RefreshCw, X } from "lucide-react";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,19 +91,19 @@ export function ProductFormDialog({
           if (!skuManagerRef.current?.validate()) return;
           if (!await skuManagerRef.current.prepareSave()) return;
           onSubmit(event, (savedProduct) => skuManagerRef.current!.saveAll(savedProduct));
-        }} className="flex max-h-[calc(100dvh-84px)] flex-col">
+        }} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {submitError && (
-            <div className="mx-6 mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div className="mx-6 mt-4 shrink-0 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               <p className="font-semibold">商品保存失败</p>
               <p className="mt-1">{submitError}</p>
             </div>
           )}
           {Object.keys(errors).length > 0 && (
-            <div className="mx-6 mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div className="mx-6 mt-4 shrink-0 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               请检查表单中标红的内容后再保存。
             </div>
           )}
-          <div className="grid min-h-0 grid-cols-1 gap-4 overflow-y-auto bg-slate-50/60 px-4 py-5 sm:px-6 md:grid-cols-2">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto bg-slate-50/60 px-4 py-5 sm:px-6 md:grid-cols-2">
             <FormSection title="基础信息" className="md:col-span-2">
               <div className="grid gap-3 md:grid-cols-[minmax(0,1.3fr)_180px_minmax(0,1.5fr)] items-end">
                 <Field label="标题" required error={errors.name}>
@@ -304,13 +306,13 @@ export function CategoryFormDialog({
       size="max-w-3xl"
     >
       {form && (
-        <form onSubmit={onSubmit} className="flex max-h-[calc(100vh-48px)] flex-col">
+        <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {Object.keys(errors).length > 0 && (
-            <div className="mx-6 mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div className="mx-6 mt-4 shrink-0 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               请检查分类表单中标红的内容。
             </div>
           )}
-          <div className="grid gap-5 overflow-y-auto px-6 py-5 md:grid-cols-2">
+          <div className="grid min-h-0 flex-1 gap-5 overflow-y-auto px-6 py-5 md:grid-cols-2">
             <Field label="分类名称" required error={errors.name}>
               <Input
                 value={form.name}
@@ -403,10 +405,13 @@ function ModalFrame({
   size?: string;
   title: string;
 }) {
-  if (!open) return null;
-  return (
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-2 backdrop-blur-sm sm:p-6"
+      className={cn(
+        glass.modalBackdrop,
+        "fixed inset-0 z-[45] flex items-center justify-center bg-slate-950/35 p-3 backdrop-blur-[6px] sm:p-6"
+      )}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !isSaving) onClose();
       }}
@@ -420,25 +425,27 @@ function ModalFrame({
         aria-modal="true"
         aria-label={title}
         className={cn(
-          "relative flex max-h-[calc(100dvh-48px)] w-full flex-col overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-2xl",
+          glass.modalPanel,
+          "relative flex max-h-[calc(100dvh-24px)] w-full flex-col overflow-hidden rounded-[24px] border border-white/90 bg-white/95 shadow-[0_28px_72px_-20px_rgba(24,38,72,0.34)] sm:max-h-[calc(100dvh-48px)]",
           size
         )}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-orange-100 bg-gradient-to-br from-orange-50 to-white px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200/80 bg-gradient-to-b from-white to-slate-50/80 px-6 py-4">
           <h2 className="text-lg font-semibold text-slate-950">{title}</h2>
           <button
             type="button"
             disabled={isSaving}
             onClick={onClose}
-            className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:pointer-events-none disabled:opacity-50"
+            className="rounded-full p-2 text-slate-400 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-700 disabled:pointer-events-none disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -454,7 +461,7 @@ function DialogActions({
   saveLabel: string;
 }) {
   return (
-    <div className="flex justify-end gap-2 border-t bg-white px-6 py-4">
+    <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200/80 bg-white/95 px-6 py-3.5">
       <Button type="button" variant="outline" disabled={isSaving} onClick={onCancel}>
         取消
       </Button>

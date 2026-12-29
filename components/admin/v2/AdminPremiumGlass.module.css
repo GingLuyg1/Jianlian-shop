@@ -26,18 +26,44 @@
 
 .shell .workspace {
   background: transparent;
-  animation: adminPageReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: adminPageReveal 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes adminPageReveal {
   from {
     opacity: 0;
-    transform: translateY(5px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
+}
+
+@keyframes adminBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes adminModalEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modalBackdrop {
+  animation: adminBackdropFade 180ms ease-out;
+}
+
+.modalPanel {
+  animation: adminModalEnter 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes adminPopoverEnter {
@@ -232,7 +258,9 @@
   .providerTabs button,
   .supplierResults button,
   .liquidCard,
-  .liquidPill {
+  .liquidPill,
+  .modalBackdrop,
+  .modalPanel {
     animation: none !important;
     transition: none !important;
   }

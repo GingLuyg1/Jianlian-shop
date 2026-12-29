@@ -104,3 +104,25 @@ test("[ADMIN-MOTION-AND-GLASS] applies smooth collapse, page reveal, popover ani
   assert.match(v2Css, /\.control \{[\s\S]*transform:\s*none !important;/);
   assert.doesNotMatch(sidebar + topBar + read("components/admin/AdminGlobalSearch.tsx"), /(?:hover|active):scale-|shadow-sm/);
 });
+
+test("[ADMIN-PRODUCT-MODAL-PORTAL] avoids containing-block transform on workspace and keeps edit modal full-screen with sticky footer", () => {
+  const premiumCss = read("components/admin/v2/AdminPremiumGlass.module.css");
+  const dialogs = read("components/admin/products/AdminProductDialogs.tsx");
+
+  const revealMatch = premiumCss.match(/@keyframes adminPageReveal\s*\{[\s\S]*?\n\}/);
+  assert.ok(revealMatch, "adminPageReveal keyframes must exist");
+  assert.doesNotMatch(revealMatch[0], /transform:/);
+  assert.match(premiumCss, /@keyframes adminBackdropFade/);
+  assert.match(premiumCss, /@keyframes adminModalEnter/);
+  assert.match(premiumCss, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.modalBackdrop[\s\S]*\.modalPanel/);
+
+  assert.match(dialogs, /createPortal\(/);
+  assert.match(dialogs, /document\.body/);
+  assert.match(dialogs, /z-\[45\]/);
+  assert.match(dialogs, /flex min-h-0 flex-1 flex-col overflow-hidden/);
+  assert.match(dialogs, /flex shrink-0 justify-end gap-2 border-t/);
+  assert.doesNotMatch(dialogs, /max-h-\[calc\(100dvh-84px\)\]/);
+  assert.doesNotMatch(dialogs, /max-h-\[calc\(100vh-48px\)\]/);
+  assert.doesNotMatch(dialogs, /bg-white\/98/);
+  assert.match(dialogs, /bg-white\/95/);
+});
