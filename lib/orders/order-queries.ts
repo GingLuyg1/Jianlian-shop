@@ -738,13 +738,14 @@ export async function listAdminOrders(
     ? sanitizePostgrestSearchKeepUnderscore(rawSearch, 120)
     : "";
 
-  // Also resolve orders by third-party payment platform order no. / payment session no. / payment no. / coupon redemption code
+  // Also resolve orders by third-party payment platform order no. / payment session no. / payment no. / coupon redemption code / product name or SKU
   let matchedOrderIdsByPayment: string[] = [];
   let matchedOrderIdsByCoupon: string[] = [];
-  if (cleanAdminSearchTerm && cleanAdminSearchTerm.length >= 3 && !cleanAdminSearchTerm.includes("@")) {
+  let matchedOrderIdsByProduct: string[] = [];
+  if (cleanAdminSearchTerm && cleanAdminSearchTerm.length >= 2 && !cleanAdminSearchTerm.includes("@")) {
     const likeTerm = `%${cleanAdminSearchTerm}%`;
     const escapedIlikeTerm = `%${escapeIlikePattern(cleanAdminSearchTerm, 120)}%`;
-    const [sessionHits, paymentHits, couponRedemptionHits] = await Promise.all([
+    const [sessionHits, paymentHits, couponRedemptionHits, orderItemHits, productHits] = await Promise.all([
       cleanAdminSearchTerm.length >= 4
         ? supabase
             .from("payment_sessions")
@@ -760,13 +761,30 @@ export async function listAdminOrders(
             .or(`provider_trade_no.ilike.${likeTerm},payment_no.ilike.${likeTerm}`)
             .limit(50)
         : Promise.resolve({ data: [] as Array<{ order_id?: string | null }> }),
+      cleanAdminSearchTerm.length >= 3
+        ? Promise.resolve(
+            supabase
+              .from("coupon_redemptions")
+              .select("order_id")
+              .ilike("coupon_code", escapedIlikeTerm)
+              .limit(50)
+          ).catch(() => ({ data: [] as Array<{ order_id?: string | null }> }))
+        : Promise.resolve({ data: [] as Array<{ order_id?: string | null }> }),
       Promise.resolve(
         supabase
-          .from("coupon_redemptions")
-          .select("order_id")
-          .ilike("coupon_code", escapedIlikeTerm)
-          .limit(50)
+          .from("order_items")
+          .select("order_id,created_at")
+          .or(`product_name.ilike.${likeTerm},product_slug.ilike.${likeTerm},sku_title.ilike.${likeTerm},sku_code.ilike.${likeTerm}`)
+          .order("created_at", { ascending: false })
+          .limit(120)
       ).catch(() => ({ data: [] as Array<{ order_id?: string | null }> })),
+      Promise.resolve(
+        supabase
+          .from("products")
+          .select("id")
+          .or(`name.ilike.${likeTerm},slug.ilike.${likeTerm}`)
+          .limit(30)
+      ).catch(() => ({ data: [] as Array<{ id?: string | null }> })),
     ]);
     const paymentIdSet = new Set<string>();
     for (const row of (sessionHits?.data ?? []) as Array<{ business_id?: string | null }>) {
@@ -782,8 +800,40 @@ export async function listAdminOrders(
       if (row.order_id) couponIdSet.add(row.order_id);
     }
     matchedOrderIdsByCoupon = Array.from(couponIdSet);
+
+    const uuidRegex = /^[0-9a-f-]{36}$/i;
+    const productOrderIdSet = new Set<string>();
+    for (const row of (orderItemHits?.data ?? []) as Array<{ order_id?: string | null }>) {
+      if (row.order_id && uuidRegex.test(row.order_id)) productOrderIdSet.add(row.order_id);
+    }
+    const matchedProductIds = Array.from(
+      new Set(
+        ((productHits?.data ?? []) as Array<{ id?: string | null }>)
+          .map((row) => (typeof row.id === "string" ? row.id.trim() : ""))
+          .filter((id) => uuidRegex.test(id))
+      )
+    );
+    if (matchedProductIds.length > 0) {
+      const productLinkedItems = await Promise.resolve(
+        supabase
+          .from("order_items")
+          .select("order_id,created_at")
+          .in("product_id", matchedProductIds)
+          .order("created_at", { ascending: false })
+          .limit(120)
+      ).catch(() => ({ data: [] as Array<{ order_id?: string | null }> }));
+      for (const row of (productLinkedItems?.data ?? []) as Array<{ order_id?: string | null }>) {
+        if (row.order_id && uuidRegex.test(row.order_id)) productOrderIdSet.add(row.order_id);
+      }
+    }
+    matchedOrderIdsByProduct = Array.from(productOrderIdSet).slice(0, 120);
   }
-  const matchedOrderIdsByRelated = Array.from(new Set([...matchedOrderIdsByPayment, ...matchedOrderIdsByCoupon]));
+  const relatedUuidRegex = /^[0-9a-f-]{36}$/i;
+  const matchedOrderIdsByRelated = Array.from(
+    new Set([...matchedOrderIdsByPayment, ...matchedOrderIdsByCoupon, ...matchedOrderIdsByProduct])
+  )
+    .filter((id) => relatedUuidRegex.test(id))
+    .slice(0, 120);
 
   const runAdminList = (legacyMode: boolean) => {
     const baseSelect = legacyMode

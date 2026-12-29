@@ -366,7 +366,7 @@ export default function AdminOrdersPage() {
                     setSearch(event.target.value);
                     setPage(1);
                   }}
-                  placeholder="搜索订单号 / 平台单号 / 邮箱 / 优惠券码"
+                  placeholder="搜索订单号 / 平台单号 / 邮箱 / 商品名称 / 优惠券码"
                   className={cn(adminListControlClass, "w-full pl-9 pr-8")}
                 />
                 {search ? (

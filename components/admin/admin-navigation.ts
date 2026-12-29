@@ -52,7 +52,6 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
       "/admin/coupons",
     ],
     children: [
-      { label: "查单工作台", href: "/admin/lookup" },
       { label: "订单管理", href: "/admin/orders" },
       { label: "支付流水", href: "/admin/payments" },
       { label: "充值管理", href: "/admin/recharges" },

@@ -97,19 +97,20 @@ test("[LOOKUP-SECURITY] /api/admin/lookup is strictly read-only, admin-guarded, 
   assert.doesNotMatch(serviceSrc, /encrypted_content/);
 });
 
-test("[LIQUID-GLASS-P1] glass primitives are pure CSS with reduced-motion fallback and 6-group nav includes /admin/lookup", () => {
+test("[LIQUID-GLASS-P1] glass primitives are pure CSS with reduced-motion fallback and main nav hides /admin/lookup button while keeping route prefix", () => {
   const css = read("components/admin/glass/AdminLiquidGlass.module.css");
   const nav = read("components/admin/admin-navigation.ts");
   const topBar = read("components/admin/AdminTopBar.tsx");
 
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
   assert.match(css, /backdrop-filter:/);
-  assert.match(nav, /key: "trade"[\s\S]*label: "查单工作台", href: "\/admin\/lookup"/);
+  assert.match(nav, /key: "trade"[\s\S]*routePrefixes:\s*\[[\s\S]*"\/admin\/lookup"/);
+  assert.doesNotMatch(nav, /label: "查单工作台"/);
   assert.match(nav, /key: "products"[\s\S]*label: "商品与货源"/);
   assert.match(nav, /key: "users"[\s\S]*label: "用户与客服"/);
   assert.match(nav, /key: "operations"[\s\S]*label: "运营设置"/);
   assert.match(nav, /key: "system"[\s\S]*label: "系统运维"/);
-  assert.match(topBar, /href="\/admin\/lookup"/);
+  assert.doesNotMatch(topBar, /href="\/admin\/lookup"/);
 });
 
 test("[P3-GOVERNANCE-AND-SAFETY] wires user governance, risk decisions, mark_failed, SNPay fee lock, and deduped TG announcement", () => {

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronDown, Menu, SearchCode, User } from "lucide-react";
+import { ChevronDown, Menu, User } from "lucide-react";
 
 import { AdminAttentionBell } from "./AdminAttentionBell";
 import AdminGlobalSearch from "./AdminGlobalSearch";
@@ -55,7 +55,7 @@ export default function AdminTopBar() {
               <SheetTitle className="sr-only">后台导航</SheetTitle>
               <div className="flex h-[var(--admin-header-height)] items-center border-b border-[var(--admin-v2-border)] px-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-[var(--admin-v2-control-radius)] bg-[var(--admin-v2-text-primary)] text-xs font-bold text-white">
+                  <div className={cn("flex h-8 w-8 items-center justify-center rounded-[10px] text-xs font-bold text-white", glass.brandMark)}>
                     JL
                   </div>
                   <div>
@@ -99,29 +99,37 @@ export default function AdminTopBar() {
                           >
                             <Icon className="h-4 w-4 shrink-0 stroke-[1.75]" />
                             <span className="flex-1">{item.label}</span>
-                            <ChevronDown className={cn("h-4 w-4 transition-transform duration-150", open && "rotate-180")} />
+                            <ChevronDown className={cn("h-4 w-4 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]", open && "rotate-180")} />
                           </button>
-                          {open && (
-                            <ul className="mt-1 space-y-0.5 border-l border-[var(--admin-v2-border)] pl-6" id={`admin-mobile-group-${item.key}`}>
-                              {item.children.map((child) => (
-                                <li key={child.href}>
-                                  <Link
-                                    prefetch={false} href={child.href}
-                                    aria-current={isAdminNavigationLinkActive(pathname, child.href, searchParams.get("view"), searchParams.get("tab")) ? "page" : undefined}
-                                    onClick={() => setMobileNavigationOpen(false)}
-                                    className={cn(
-                                      "block min-h-10 rounded-[var(--admin-v2-control-radius)] px-2.5 py-2 text-[13px] leading-6 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-v2-primary)] focus-visible:ring-inset",
-                                      isAdminNavigationLinkActive(pathname, child.href, searchParams.get("view"), searchParams.get("tab"))
-                                        ? "bg-[var(--admin-v2-selected)] font-medium text-[var(--admin-v2-primary)]"
-                                        : "text-[var(--admin-v2-text-secondary)] hover:bg-[var(--admin-v2-surface-muted)] hover:text-[var(--admin-v2-text-primary)]"
-                                    )}
-                                  >
-                                    {child.label}
-                                  </Link>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
+                          <div
+                            className={glass.navGroupCollapse}
+                            data-open={open ? "true" : "false"}
+                            aria-hidden={!open}
+                          >
+                            <div className={glass.navGroupInner}>
+                              <ul className="mt-1 space-y-0.5 border-l border-[var(--admin-v2-border)] pl-6" id={`admin-mobile-group-${item.key}`}>
+                                {item.children.map((child) => (
+                                  <li key={child.href}>
+                                    <Link
+                                      prefetch={false}
+                                      href={child.href}
+                                      tabIndex={open ? undefined : -1}
+                                      aria-current={isAdminNavigationLinkActive(pathname, child.href, searchParams.get("view"), searchParams.get("tab")) ? "page" : undefined}
+                                      onClick={() => setMobileNavigationOpen(false)}
+                                      className={cn(
+                                        "block min-h-10 rounded-[var(--admin-v2-control-radius)] px-2.5 py-2 text-[13px] leading-6 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-v2-primary)] focus-visible:ring-inset",
+                                        isAdminNavigationLinkActive(pathname, child.href, searchParams.get("view"), searchParams.get("tab"))
+                                          ? "bg-[var(--admin-v2-selected)] font-medium text-[var(--admin-v2-primary)]"
+                                          : "text-[var(--admin-v2-text-secondary)] hover:bg-[var(--admin-v2-surface-muted)] hover:text-[var(--admin-v2-text-primary)]"
+                                      )}
+                                    >
+                                      {child.label}
+                                    </Link>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          </div>
                         </li>
                       );
                     }
@@ -155,26 +163,12 @@ export default function AdminTopBar() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <Link
-            prefetch={false}
-            href="/admin/lookup"
-            aria-current={pathname === "/admin/lookup" ? "page" : undefined}
-            className={cn(
-              "hidden h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors duration-150 sm:inline-flex",
-              pathname === "/admin/lookup"
-                ? "border-[#cddbf8] bg-[var(--admin-v2-selected)] text-[var(--admin-v2-primary)]"
-                : "border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface-muted)] text-[var(--admin-v2-text-secondary)] hover:text-[var(--admin-v2-text-primary)]"
-            )}
-          >
-            <SearchCode className="h-3.5 w-3.5 shrink-0" />
-            <span>查单工作台</span>
-          </Link>
           <AdminAttentionBell />
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--admin-v2-surface-muted)]">
-              <User className="h-4 w-4 text-[var(--admin-v2-text-muted)]" />
+          <div className={glass.adminProfileChip}>
+            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--admin-v2-surface-muted)]">
+              <User className="h-3.5 w-3.5 text-[var(--admin-v2-text-secondary)]" />
             </div>
-            <span className="hidden text-xs text-[var(--admin-v2-text-muted)] sm:inline">管理员</span>
+            <span className="hidden text-xs font-medium text-[var(--admin-v2-text-secondary)] sm:inline">管理员</span>
           </div>
         </div>
       </div>

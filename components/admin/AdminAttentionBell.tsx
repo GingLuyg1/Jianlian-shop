@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Bell } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import glass from "./v2/AdminPremiumGlass.module.css";
 
 const queues = [
   ["payments", "支付与充值异常", "/admin/payments?view=exceptions"],
@@ -46,11 +48,11 @@ export function AdminAttentionBell() {
   return (
     <Sheet open={open} onOpenChange={(next) => { if (next) refresh(); setOpen(next); }}>
       <SheetTrigger asChild>
-        <button type="button" aria-label="查看运营提醒" className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-slate-100 focus-visible:ring-2">
+        <button type="button" aria-label="查看运营提醒" className="flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-200 hover:bg-[#edf2fd]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-v2-primary)]">
           <Bell className="h-4 w-4" aria-hidden="true" />
         </button>
       </SheetTrigger>
-      <SheetContent side="right" className="w-full sm:max-w-sm">
+      <SheetContent side="right" className={cn(glass.detailDrawer, "w-full sm:max-w-sm")}>
         <SheetTitle>运营提醒</SheetTitle>
         <p className="mt-2 text-xs text-slate-500" role="status">
           {failed ? "读取失败，请重试" : snapshot ? "查询时间 " + new Date(snapshot.checkedAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) + "（北京时间）" : "正在读取待办…"}

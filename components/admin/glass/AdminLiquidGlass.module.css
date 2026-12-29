@@ -34,12 +34,14 @@
 
 .glassCardInteractive {
   transition:
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    background-color 180ms ease;
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .glassCardInteractive:hover {
+  transform: translateY(-1px);
   border-color: rgb(196 212 246 / 95%);
   box-shadow:
     inset 0 1px 0 #ffffff,
@@ -159,7 +161,7 @@
   font-weight: 500;
   color: #52627b;
   white-space: nowrap;
-  transition: color 160ms ease;
+  transition: color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .segmentedButton:hover {
@@ -192,5 +194,8 @@
   .segmentedIndicator,
   .segmentedButton {
     transition: none !important;
+  }
+  .glassCardInteractive:hover {
+    transform: none !important;
   }
 }

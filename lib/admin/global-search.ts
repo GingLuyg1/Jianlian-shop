@@ -107,6 +107,7 @@ export async function runAdminGlobalSearch(
 
   const [
     orderRows,
+    orderItemRows,
     sessionRows,
     paymentRows,
     rechargeRows,
@@ -124,6 +125,14 @@ export async function runAdminGlobalSearch(
         .or(`order_no.ilike.${like},customer_email.ilike.${like}`)
         .order("created_at", { ascending: false })
         .limit(8)
+    ),
+    safeQuery<Record<string, unknown>>(() =>
+      supabase
+        .from("order_items")
+        .select("order_id,product_id,product_name,product_slug,sku_title,sku_code,created_at")
+        .or(`product_name.ilike.${like},product_slug.ilike.${like},sku_title.ilike.${like},sku_code.ilike.${like}`)
+        .order("created_at", { ascending: false })
+        .limit(40)
     ),
     safeQuery<Record<string, unknown>>(() =>
       supabase
@@ -209,7 +218,34 @@ export async function runAdminGlobalSearch(
     ),
   ]);
 
-  // If searching by third-party platform order no. / payment session no., also pull linked orders & recharges
+  // Also resolve orders linked via matched products (covers historical orders after product rename)
+  const matchedProductIds = Array.from(
+    new Set(productRows.rows.map((r) => text(r.id)).filter((v): v is string => Boolean(v)))
+  ).slice(0, 20);
+  const productOrderItemRes = matchedProductIds.length > 0
+    ? await safeQuery<Record<string, unknown>>(() =>
+        supabase
+          .from("order_items")
+          .select("order_id,product_id,product_name,product_slug,sku_title,sku_code,created_at")
+          .in("product_id", matchedProductIds)
+          .order("created_at", { ascending: false })
+          .limit(40)
+      )
+    : { rows: [] as Record<string, unknown>[] };
+
+  const orderItemTitleMap = new Map<string, string>();
+  const matchedItemOrderIds: string[] = [];
+  for (const row of [...orderItemRows.rows, ...productOrderItemRes.rows]) {
+    const oid = text(row.order_id);
+    if (!oid) continue;
+    matchedItemOrderIds.push(oid);
+    if (!orderItemTitleMap.has(oid)) {
+      const title = text(row.product_name) ?? text(row.sku_title) ?? text(row.product_slug) ?? text(row.sku_code);
+      if (title) orderItemTitleMap.set(oid, title);
+    }
+  }
+
+  // If searching by third-party platform order no. / payment session no. / product name, also pull linked orders & recharges
   const existingOrderIds = new Set(orderRows.rows.map((r) => String(r.id ?? "")));
   const extraOrderIds = Array.from(
     new Set(
@@ -218,9 +254,10 @@ export async function runAdminGlobalSearch(
           .filter((r) => r.business_type === "order" && text(r.business_id))
           .map((r) => String(r.business_id)),
         ...paymentRows.rows.filter((r) => text(r.order_id)).map((r) => String(r.order_id)),
+        ...matchedItemOrderIds,
       ].filter((id) => id && !existingOrderIds.has(id))
     )
-  ).slice(0, 8);
+  ).slice(0, 12);
   const existingRechargeIds = new Set(rechargeRows.rows.map((r) => String(r.id ?? "")));
   const extraRechargeIds = Array.from(
     new Set(
@@ -250,7 +287,13 @@ export async function runAdminGlobalSearch(
       : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
   ]);
 
-  const mergedOrderRows = [...orderRows.rows, ...extraOrderRes.rows];
+  const mergedOrderRowMap = new Map<string, Record<string, unknown>>();
+  for (const row of [...orderRows.rows, ...extraOrderRes.rows]) {
+    const id = String(row.id ?? "");
+    if (!id || mergedOrderRowMap.has(id)) continue;
+    mergedOrderRowMap.set(id, row);
+  }
+  const mergedOrderRows = Array.from(mergedOrderRowMap.values());
   const mergedRechargeRows = [...rechargeRows.rows, ...extraRechargeRes.rows];
 
   const linkedBusinessIds = Array.from(
@@ -306,6 +349,7 @@ export async function runAdminGlobalSearch(
             businessNo: no,
             title: `订单 ${no}`,
             subtitle: [
+              orderItemTitleMap.get(String(row.id)) ? `商品：${orderItemTitleMap.get(String(row.id))}` : null,
               `订单状态：${statusLabel(row.status)} / 支付：${statusLabel(row.payment_status)}`,
               providerNo ? `平台单号：${providerNo}` : null,
             ]
@@ -563,5 +607,15 @@ export async function runAdminGlobalSearch(
   ];
 
   const nonEmptyGroups = groups.map((group) => ({ ...group, results: group.results.slice(0, 10) }));
-  return { keyword, groups: nonEmptyGroups, total: nonEmptyGroups.reduce((sum, group) => sum + group.results.length, 0) };
+  // When searching users (email / display name / UUID), always surface the user account group first.
+  const userGroupIndex = nonEmptyGroups.findIndex((group) => group.group === "users" && group.results.length > 0);
+  const orderedGroups =
+    userGroupIndex > 0
+      ? [
+          nonEmptyGroups[userGroupIndex],
+          ...nonEmptyGroups.slice(0, userGroupIndex),
+          ...nonEmptyGroups.slice(userGroupIndex + 1),
+        ]
+      : nonEmptyGroups;
+  return { keyword, groups: orderedGroups, total: orderedGroups.reduce((sum, group) => sum + group.results.length, 0) };
 }

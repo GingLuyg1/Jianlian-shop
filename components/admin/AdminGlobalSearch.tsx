@@ -5,10 +5,11 @@ import { statusLabel } from '@/lib/admin/display-labels';
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Search } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, Search, UserCheck, X } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import glass from "./v2/AdminPremiumGlass.module.css";
 
 type SearchResult = {
   id: string;
@@ -44,21 +45,47 @@ function formatDate(value: string | null) {
   return new Date(value).toLocaleString("zh-CN", { hour12: false });
 }
 
+const DEFAULT_GROUP_VISIBLE_COUNT = 5;
+
 export default function AdminGlobalSearch() {
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [keyword, setKeyword] = useState("");
   const [payload, setPayload] = useState<SearchPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 
-  const flatResults = useMemo(() => payload?.groups.flatMap((group) => group.results) ?? [], [payload]);
+  const visibleGroups = useMemo(() => {
+    if (!payload) return [];
+    return payload.groups.map((group) => {
+      const expanded = Boolean(expandedGroups[group.group]);
+      const limit = expanded || group.group === "users" ? group.results.length : DEFAULT_GROUP_VISIBLE_COUNT;
+      return {
+        ...group,
+        totalCount: group.results.length,
+        expanded,
+        visibleResults: group.results.slice(0, limit),
+      };
+    });
+  }, [payload, expandedGroups]);
+
+  const flatResults = useMemo(() => visibleGroups.flatMap((group) => group.visibleResults), [visibleGroups]);
+
+  useEffect(() => {
+    setActiveIndex((prev) => {
+      if (flatResults.length === 0) return 0;
+      return Math.min(prev, flatResults.length - 1);
+    });
+  }, [flatResults.length]);
 
   useEffect(() => {
     const value = keyword.trim();
     setActiveIndex(0);
+    setExpandedGroups({});
     if (value.length === 0) {
       setPayload(null);
       setError("");
@@ -108,7 +135,16 @@ export default function AdminGlobalSearch() {
       if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
+        if (keyword.trim()) setOpen(true);
+      }
     };
     window.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
@@ -116,7 +152,7 @@ export default function AdminGlobalSearch() {
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [keyword]);
 
   function openActiveResult() {
     const result = flatResults[activeIndex];
@@ -129,6 +165,7 @@ export default function AdminGlobalSearch() {
     <div ref={containerRef} className="relative min-w-0 w-full max-w-xl flex-1">
       <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--admin-v2-text-muted)]" />
       <Input
+        ref={inputRef}
         id="admin-global-search-input"
         role="combobox"
         aria-autocomplete="list"
@@ -157,16 +194,41 @@ export default function AdminGlobalSearch() {
           }
         }}
         placeholder="搜索订单号、支付/平台单号、用户邮箱、商品名称..."
-        className="h-9 w-full rounded-[var(--admin-v2-control-radius)] border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface-muted)] pl-9 pr-9 text-sm text-[var(--admin-v2-text-primary)] transition-colors duration-150 placeholder:text-[var(--admin-v2-text-muted)] focus-visible:border-[var(--admin-v2-primary)] focus-visible:bg-[var(--admin-v2-surface)] focus-visible:ring-[var(--admin-v2-primary)]"
+        className="h-9 w-full rounded-[var(--admin-v2-control-radius)] border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface-muted)] pl-9 pr-16 text-sm text-[var(--admin-v2-text-primary)] transition-[background-color,border-color,box-shadow] duration-200 placeholder:text-[var(--admin-v2-text-muted)] focus-visible:border-[var(--admin-v2-primary)] focus-visible:bg-[var(--admin-v2-surface)] focus-visible:ring-[var(--admin-v2-primary)]"
       />
-      {loading ? <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[var(--admin-v2-text-muted)]" /> : null}
+      {loading ? (
+        <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[var(--admin-v2-text-muted)]" />
+      ) : keyword ? (
+        <button
+          type="button"
+          aria-label="清空搜索"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            setKeyword("");
+            setPayload(null);
+            setError("");
+            setOpen(false);
+            inputRef.current?.focus();
+          }}
+          className="absolute right-2.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-[var(--admin-v2-text-muted)] transition-colors duration-150 hover:bg-[#e5ecf9] hover:text-[var(--admin-v2-text-primary)]"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      ) : (
+        <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 items-center rounded-md border border-[#d6e0f0] bg-white/80 px-1.5 py-0.5 font-sans text-[10px] font-medium text-[var(--admin-v2-text-muted)] sm:inline-flex">
+          Ctrl K
+        </kbd>
+      )}
 
       {open && keyword.trim() ? (
-        <div id="admin-global-search-results" role="listbox" aria-label="全局搜索结果" className="absolute left-0 right-0 top-11 z-50 max-h-[min(560px,calc(100dvh-88px))] overflow-hidden rounded-[var(--admin-v2-surface-radius)] border border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface)] shadow-lg">
+        <div id="admin-global-search-results" role="listbox" aria-label="全局搜索结果" className={cn(glass.searchPopover, "absolute left-0 right-0 top-11 z-50 max-h-[min(560px,calc(100dvh-88px))] overflow-hidden")}>
           {error ? (
             <div className="px-4 py-5 text-sm text-[var(--admin-v2-danger-foreground)]">{error}</div>
           ) : loading && !payload ? (
-            <div className="px-4 py-5 text-sm text-[var(--admin-v2-text-muted)]">正在搜索...</div>
+            <div className="flex items-center gap-2 px-4 py-5 text-sm text-[var(--admin-v2-text-muted)]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>正在搜索...</span>
+            </div>
           ) : payload && payload.total === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-[var(--admin-v2-text-muted)]">
               <div className="font-semibold text-[var(--admin-v2-text-primary)]">未找到相关业务记录</div>
@@ -174,16 +236,26 @@ export default function AdminGlobalSearch() {
             </div>
           ) : payload ? (
             <div className="max-h-[min(560px,calc(100dvh-88px))] overflow-y-auto py-2">
-              {payload.groups.map((group) => {
-                if (!group.results.length && !group.error) return null;
+              {visibleGroups.map((group, groupIdx) => {
+                if (!group.visibleResults.length && !group.error) return null;
+                const hiddenCount = Math.max(0, group.totalCount - group.visibleResults.length);
+                const isPinnedUsers = group.group === "users" && group.visibleResults.length > 0;
                 return (
-                  <div key={group.group} className="py-1">
+                  <div key={group.group} className={cn("py-1.5", groupIdx > 0 && "border-t border-[#e8eef8]/80")}>
                     <div className="flex items-center justify-between px-4 py-1 text-xs font-semibold text-[var(--admin-v2-text-muted)]">
-                      <span>{group.label}</span>
-                      {group.error ? <span className="text-[var(--admin-v2-danger-foreground)]">{group.error}</span> : <span>{group.results.length}</span>}
+                      <span className="inline-flex items-center gap-2">
+                        <span>{group.label}</span>
+                        {isPinnedUsers ? (
+                          <span className={glass.userPinBadge}>
+                            <UserCheck className="h-3 w-3" />
+                            <span>账户直达</span>
+                          </span>
+                        ) : null}
+                      </span>
+                      {group.error ? <span className="text-[var(--admin-v2-danger-foreground)]">{group.error}</span> : <span className="font-mono text-[11px]">{group.totalCount}</span>}
                     </div>
                     <div className="space-y-1 px-2">
-                      {group.results.map((result) => {
+                      {group.visibleResults.map((result) => {
                         const index = flatResults.findIndex((item) => item.id === result.id && item.group === result.group);
                         return (
                           <Link
@@ -194,8 +266,11 @@ export default function AdminGlobalSearch() {
                             href={result.href}
                             onClick={() => setOpen(false)}
                             className={cn(
-                              "block rounded-[var(--admin-v2-control-radius)] px-3 py-2 text-sm transition-colors",
-                              index === activeIndex ? "bg-[var(--admin-v2-selected)]" : "hover:bg-[var(--admin-v2-surface-muted)]"
+                              glass.searchItem,
+                              "block rounded-xl px-3 py-2 text-sm",
+                              index === activeIndex
+                                ? cn(glass.searchItemActive, "bg-[var(--admin-v2-selected)]")
+                                : "hover:bg-[var(--admin-v2-surface-muted)]"
                             )}
                           >
                             <div className="flex items-start justify-between gap-3">
@@ -218,6 +293,30 @@ export default function AdminGlobalSearch() {
                         );
                       })}
                     </div>
+                    {group.group !== "users" && group.totalCount > DEFAULT_GROUP_VISIBLE_COUNT ? (
+                      <div className="px-3 pt-1.5">
+                        <button
+                          type="button"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() =>
+                            setExpandedGroups((prev) => ({ ...prev, [group.group]: !prev[group.group] }))
+                          }
+                          className="inline-flex items-center gap-1 rounded-full border border-[#d9e3f4] bg-[#f4f7fd] px-3 py-1 text-xs font-medium text-[var(--admin-v2-primary)] transition-colors duration-150 hover:border-[#bdd0f5] hover:bg-[#e9f0ff]"
+                        >
+                          {group.expanded ? (
+                            <>
+                              <ChevronUp className="h-3.5 w-3.5" />
+                              <span>收起</span>
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="h-3.5 w-3.5" />
+                              <span>展开剩余 {hiddenCount} 条</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}

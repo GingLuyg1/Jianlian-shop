@@ -39,7 +39,9 @@ test("desktop and mobile admin navigation use one production menu contract", () 
   assert.match(navigationState, /pathname === href \|\| pathname\.startsWith\(`\$\{href\}\/`\)/);
 
   assert.match(navigation, /key: "trade"/);
-  assert.match(navigation, /label: "查单工作台", href: "\/admin\/lookup"/);
+  assert.match(navigation, /routePrefixes:\s*\[[\s\S]*"\/admin\/lookup"/);
+  assert.doesNotMatch(navigation, /label: "查单工作台"/);
+  assert.match(navigation, /label: "订单管理", href: "\/admin\/orders"/);
   assert.match(navigation, /key: "products"/);
   assert.match(navigation, /key: "users"/);
   assert.match(navigation, /key: "operations"/);

@@ -124,8 +124,10 @@ export default function AdminSidebar() {
     if (!nav || !indicator) return;
 
     const updateIndicator = () => {
+      const pageLinks = Array.from(nav.querySelectorAll<HTMLElement>('[aria-current="page"]'));
+      const visibleActiveLink = pageLinks.find((el) => !el.closest('[data-open="false"]')) ?? null;
       const activeLink =
-        nav.querySelector<HTMLElement>('[aria-current="page"]') ??
+        visibleActiveLink ??
         nav.querySelector<HTMLElement>('[data-group-active="true"]');
       if (!activeLink) {
         indicator.dataset.visible = "false";
@@ -166,8 +168,16 @@ export default function AdminSidebar() {
     updateIndicator();
     const ro = new ResizeObserver(updateIndicator);
     ro.observe(nav);
+    for (const groupNode of Array.from(nav.querySelectorAll<HTMLElement>("[data-open]"))) {
+      ro.observe(groupNode);
+    }
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (event.propertyName === "grid-template-rows") updateIndicator();
+    };
+    nav.addEventListener("transitionend", onTransitionEnd);
     return () => {
       ro.disconnect();
+      nav.removeEventListener("transitionend", onTransitionEnd);
     };
   }, [pathname, productView, agentTab, openSections]);
 
@@ -189,7 +199,7 @@ export default function AdminSidebar() {
     <aside data-admin-shell-sidebar className="flex h-full w-[var(--admin-sidebar-width)] shrink-0 flex-col overflow-hidden border-r border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface)]">
       <div className="flex h-[var(--admin-header-height)] items-center border-b border-[var(--admin-v2-border)] px-4">
         <Link prefetch={false} href="/admin" className="flex min-w-0 items-center gap-2 rounded-[var(--admin-v2-control-radius)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-v2-primary)] focus-visible:ring-offset-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--admin-v2-control-radius)] bg-[var(--admin-v2-text-primary)] text-xs font-bold text-white">
+          <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-xs font-bold text-white", glass.brandMark)}>
             JL
           </div>
           <div className="min-w-0">
@@ -239,36 +249,44 @@ export default function AdminSidebar() {
                       {groupBadge}
                     </span>
                   )}
-                  <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 transition-transform duration-150", open && "rotate-180")} />
+                  <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]", open && "rotate-180")} />
                 </button>
-                {open && (
-                  <div className="mt-1 space-y-0.5 border-l border-[var(--admin-v2-border)] pl-6" id={`admin-sidebar-group-${item.key}`}>
-                    {item.children.map((child) => {
-                      const childActive = isAdminNavigationLinkActive(pathname, child.href, productView, agentTab);
-                      const childBadge = getChildBadgeCount(child.href);
-                      return (
-                        <Link
-                          key={child.href}
-                          prefetch={false} href={child.href}
-                          aria-current={childActive ? "page" : undefined}
-                          className={cn(
-                            "mx-auto flex items-center justify-between min-h-[43px] w-[calc(100%-5px)] min-w-0 truncate rounded-[var(--admin-v2-control-radius)] px-2.5 py-[9.5px] text-[13px] leading-6 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-v2-primary)] focus-visible:ring-inset",
-                            childActive
-                              ? "bg-[var(--admin-v2-selected)] font-medium text-[var(--admin-v2-primary)]"
-                              : "text-[var(--admin-v2-text-secondary)] hover:bg-[var(--admin-v2-surface-muted)] hover:text-[var(--admin-v2-text-primary)]"
-                          )}
-                        >
-                          <span className="truncate">{child.label}</span>
-                          {childBadge > 0 && (
-                            <span className="ml-1.5 inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 font-mono text-[10px] font-bold leading-none text-white">
-                              {childBadge}
-                            </span>
-                          )}
-                        </Link>
-                      );
-                    })}
+                <div
+                  className={glass.navGroupCollapse}
+                  data-open={open ? "true" : "false"}
+                  aria-hidden={!open}
+                >
+                  <div className={glass.navGroupInner}>
+                    <div className="mt-1 space-y-0.5 border-l border-[var(--admin-v2-border)] pl-6" id={`admin-sidebar-group-${item.key}`}>
+                      {item.children.map((child) => {
+                        const childActive = isAdminNavigationLinkActive(pathname, child.href, productView, agentTab);
+                        const childBadge = getChildBadgeCount(child.href);
+                        return (
+                          <Link
+                            key={child.href}
+                            prefetch={false}
+                            href={child.href}
+                            tabIndex={open ? undefined : -1}
+                            aria-current={childActive ? "page" : undefined}
+                            className={cn(
+                              "mx-auto flex items-center justify-between min-h-[43px] w-[calc(100%-5px)] min-w-0 truncate rounded-[var(--admin-v2-control-radius)] px-2.5 py-[9.5px] text-[13px] leading-6 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-v2-primary)] focus-visible:ring-inset",
+                              childActive
+                                ? "bg-[var(--admin-v2-selected)] font-medium text-[var(--admin-v2-primary)]"
+                                : "text-[var(--admin-v2-text-secondary)] hover:bg-[var(--admin-v2-surface-muted)] hover:text-[var(--admin-v2-text-primary)]"
+                            )}
+                          >
+                            <span className="truncate">{child.label}</span>
+                            {childBadge > 0 && (
+                              <span className="ml-1.5 inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 font-mono text-[10px] font-bold leading-none text-white">
+                                {childBadge}
+                              </span>
+                            )}
+                          </Link>
+                        );
+                      })}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
             );
           }
