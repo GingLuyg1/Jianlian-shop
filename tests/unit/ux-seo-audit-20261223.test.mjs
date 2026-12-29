@@ -37,7 +37,7 @@ test("[Audit-2] Floating live-chat bubble stays strictly inside viewport safe ar
   const widget = read("components/support/LiveChatBubbleWidget.tsx");
   assert.match(widget, /const DOCK_HIDDEN_OFFSET = 0;/);
   assert.match(widget, /const DOCK_REVEAL_INSET = 18;/);
-  assert.match(widget, /viewportWidth < 768 \? 116 : 44/);
+  assert.match(widget, /viewportWidth < 768 \? 148 : 88/);
   assert.match(widget, /right: `\$\{DOCK_REVEAL_INSET\}px`/);
   assert.match(widget, /href="\/tickets"/);
 });

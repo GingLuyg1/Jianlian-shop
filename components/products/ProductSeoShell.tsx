@@ -16,9 +16,11 @@ import {
   SITE_NAME,
 } from "@/lib/seo";
 import {
+  buildCleanEnglishProductSummary,
   buildEnglishProductSeoDescription,
   buildEnglishProductSeoTitle,
   formatApproxUsdtHint,
+  hasSignificantCjkText,
   translateSeoTextToEnglish,
 } from "@/lib/seo-i18n";
 import { formatCnyAsUsd } from "@/lib/i18n/storefront-currency";
@@ -365,17 +367,53 @@ export async function ProductSeoLayoutShell(props: {
   const initialCategories = toInitialPublicCategories(categories);
   const usdHint = formatApproxUsdtHint(product.price, usdtRate);
   const usdDisplay = usdtRate ? formatCnyAsUsd(Number(product.price ?? 0), usdtRate, { unit: "usd" }) : usdHint;
-  const displayName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
-  const displayCategory =
+  const activeSkuPrices = (product.initial_skus ?? [])
+    .filter((sku) => sku.status === "active" && Number.isFinite(Number(sku.price)) && Number(sku.price) > 0)
+    .map((sku) => Number(sku.price));
+  const lowSkuPrice = activeSkuPrices.length > 0 ? Math.min(...activeSkuPrices) : null;
+  const highSkuPrice = activeSkuPrices.length > 0 ? Math.max(...activeSkuPrices) : null;
+  const translatedDisplayName =
+    locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
+  const displayName =
+    locale === "en" && hasSignificantCjkText(translatedDisplayName)
+      ? `${toPublicMerchantSku(product.slug, product.id)} — ${SITE_NAME}`
+      : translatedDisplayName;
+  const rawDisplayCategory =
     locale === "en" && categoryPath ? translateSeoTextToEnglish(categoryPath) : categoryPath;
-  const displayShortDesc =
+  const displayCategory =
+    locale === "en" && hasSignificantCjkText(rawDisplayCategory) ? "Digital Goods" : rawDisplayCategory;
+  const rawDisplayShortDesc =
     locale === "en"
       ? translateSeoTextToEnglish(product.short_description || "")
       : (product.short_description || "");
-  const displayDesc =
+  const displayShortDesc =
+    locale === "en" && hasSignificantCjkText(rawDisplayShortDesc) ? "" : rawDisplayShortDesc;
+  const rawDisplayDesc =
     locale === "en"
       ? translateSeoTextToEnglish(product.description || product.short_description || "")
       : (product.description || product.short_description || "");
+  const cleanEnFallbackSummary =
+    locale === "en"
+      ? buildCleanEnglishProductSummary({
+          name: product.name,
+          categoryPath,
+          sku: toPublicMerchantSku(product.slug, product.id),
+          price: product.price,
+          lowPrice: lowSkuPrice,
+          highPrice: highSkuPrice,
+          optionCount: activeSkuPrices.length,
+          stockCount: Number(product.effective_stock ?? product.stock ?? 0),
+          deliveryType: product.delivery_type,
+          metadata: product.metadata,
+          usdtRate,
+        })
+      : "";
+  const displayDesc =
+    locale === "en"
+      ? !rawDisplayDesc || hasSignificantCjkText(rawDisplayDesc)
+        ? cleanEnFallbackSummary
+        : rawDisplayDesc
+      : rawDisplayDesc;
   const stockCount = Number(product.effective_stock ?? product.stock ?? 0);
   const deliveryCopy = resolvePublicDeliveryCopy({
     deliveryType: product.delivery_type,

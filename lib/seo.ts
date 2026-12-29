@@ -9,6 +9,7 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
 import {
   buildEnglishProductSeoDescription,
+  hasSignificantCjkText,
   translateSeoTextToEnglish,
 } from "@/lib/seo-i18n";
 import {
@@ -664,7 +665,11 @@ export function productJsonLd(
   const isPhysicalShipping = product.delivery_type === "shipping";
   const servedRegions = ["HK", "US", "SG", "JP", "GB"];
   const rawName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
-  const safeProductName = normalizeMerchantProductName(rawName, publicSlug);
+  const safeRawName =
+    locale === "en" && hasSignificantCjkText(rawName)
+      ? `${normalizeMerchantSku(product.slug, product.id)} — ${SITE_NAME}`
+      : rawName;
+  const safeProductName = normalizeMerchantProductName(safeRawName, publicSlug);
   const safeDescription =
     locale === "en"
       ? buildEnglishProductSeoDescription({
@@ -680,17 +685,63 @@ export function productJsonLd(
       : (product.short_description || product.description || SITE_DESCRIPTION)
           .replace(/\s+/g, " ")
           .slice(0, 300);
-  const safeCategory =
+  const rawCategory =
     locale === "en" && categoryPath ? translateSeoTextToEnglish(categoryPath) : categoryPath;
+  const safeCategory =
+    locale === "en" && hasSignificantCjkText(rawCategory) ? "Digital Goods" : rawCategory;
   const offerCurrency = locale === "en" ? "USD" : "CNY";
   const resolvedRate = normalizeUsdtCnyRate(
     usdtRate ?? process.env.BITREFILL_USD_CNY_RATE ?? process.env.CNY_USDT_FIXED_RATE,
     DEFAULT_STOREFRONT_USDT_RATE
   );
-  const offerPrice =
-    locale === "en"
-      ? convertCnyToUsd(Number(product.price ?? 0), resolvedRate).toFixed(2)
-      : Number(product.price ?? 0).toFixed(2);
+  const toOfferPrice = (cny: number) =>
+    locale === "en" ? convertCnyToUsd(cny, resolvedRate).toFixed(2) : cny.toFixed(2);
+  const offerPrice = toOfferPrice(Number(product.price ?? 0));
+  const pricedActiveSkus = (product.initial_skus ?? []).filter(
+    (sku) => sku.status === "active" && Number.isFinite(Number(sku.price)) && Number(sku.price) > 0
+  );
+  const skuPrices = pricedActiveSkus.map((sku) => Number(sku.price));
+  const minSkuCny = skuPrices.length > 0 ? Math.min(...skuPrices) : 0;
+  const maxSkuCny = skuPrices.length > 0 ? Math.max(...skuPrices) : 0;
+  const useAggregateOffer = pricedActiveSkus.length >= 2 && maxSkuCny > minSkuCny;
+  const sharedShippingAndReturn = {
+    shippingDetails: {
+      "@type": "OfferShippingDetails",
+      shippingRate: {
+        "@type": "MonetaryAmount",
+        value: "0.00",
+        currency: offerCurrency,
+      },
+      shippingDestination: {
+        "@type": "DefinedRegion",
+        addressCountry: servedRegions,
+      },
+      deliveryTime: {
+        "@type": "ShippingDeliveryTime",
+        handlingTime: {
+          "@type": "QuantitativeValue",
+          minValue: 0,
+          maxValue: isPhysicalShipping ? 1 : 0,
+          unitCode: "DAY",
+        },
+        transitTime: {
+          "@type": "QuantitativeValue",
+          minValue: isPhysicalShipping ? 1 : 0,
+          maxValue: isPhysicalShipping ? 5 : 0,
+          unitCode: "DAY",
+        },
+      },
+    },
+    hasMerchantReturnPolicy: {
+      "@type": "MerchantReturnPolicy",
+      applicableCountry: servedRegions,
+      returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+    },
+    seller: {
+      "@type": "Organization",
+      name: SITE_NAME,
+    },
+  };
 
   return {
     "@context": "https://schema.org",
@@ -704,52 +755,52 @@ export function productJsonLd(
       name: SITE_NAME,
     },
     category: safeCategory || undefined,
-    offers: {
-      "@type": "Offer",
-      url: absoluteUrl(path),
-      priceCurrency: offerCurrency,
-      price: offerPrice,
-      validFrom,
-      priceValidUntil,
-      availability,
-      itemCondition: "https://schema.org/NewCondition",
-      shippingDetails: {
-        "@type": "OfferShippingDetails",
-        shippingRate: {
-          "@type": "MonetaryAmount",
-          value: "0.00",
-          currency: offerCurrency,
+    offers: useAggregateOffer
+      ? {
+          "@type": "AggregateOffer",
+          url: absoluteUrl(path),
+          priceCurrency: offerCurrency,
+          lowPrice: toOfferPrice(minSkuCny),
+          highPrice: toOfferPrice(maxSkuCny),
+          offerCount: pricedActiveSkus.length,
+          availability,
+          offers: pricedActiveSkus.slice(0, 20).map((sku) => {
+            const skuTitleRaw =
+              locale === "en"
+                ? translateSeoTextToEnglish(sku.sku_title || sku.sku_code || "")
+                : String(sku.sku_title || sku.sku_code || "");
+            const skuName =
+              skuTitleRaw && !(locale === "en" && hasSignificantCjkText(skuTitleRaw))
+                ? normalizeMerchantProductName(skuTitleRaw, publicSlug)
+                : undefined;
+            return {
+              "@type": "Offer",
+              url: absoluteUrl(path),
+              name: skuName,
+              priceCurrency: offerCurrency,
+              price: toOfferPrice(Number(sku.price)),
+              validFrom,
+              priceValidUntil,
+              availability:
+                Number(sku.stock ?? 0) > 0 || isPreorder
+                  ? "https://schema.org/InStock"
+                  : "https://schema.org/OutOfStock",
+              itemCondition: "https://schema.org/NewCondition",
+              ...sharedShippingAndReturn,
+            };
+          }),
+        }
+      : {
+          "@type": "Offer",
+          url: absoluteUrl(path),
+          priceCurrency: offerCurrency,
+          price: offerPrice,
+          validFrom,
+          priceValidUntil,
+          availability,
+          itemCondition: "https://schema.org/NewCondition",
+          ...sharedShippingAndReturn,
         },
-        shippingDestination: {
-          "@type": "DefinedRegion",
-          addressCountry: servedRegions,
-        },
-        deliveryTime: {
-          "@type": "ShippingDeliveryTime",
-          handlingTime: {
-            "@type": "QuantitativeValue",
-            minValue: 0,
-            maxValue: isPhysicalShipping ? 1 : 0,
-            unitCode: "DAY",
-          },
-          transitTime: {
-            "@type": "QuantitativeValue",
-            minValue: isPhysicalShipping ? 1 : 0,
-            maxValue: isPhysicalShipping ? 5 : 0,
-            unitCode: "DAY",
-          },
-        },
-      },
-      hasMerchantReturnPolicy: {
-        "@type": "MerchantReturnPolicy",
-        applicableCountry: servedRegions,
-        returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
-      },
-      seller: {
-        "@type": "Organization",
-        name: SITE_NAME,
-      },
-    },
   };
 }
 
@@ -768,19 +819,27 @@ export function productBreadcrumbJsonLd(
     },
   ];
   if (category) {
+    const rawCatName =
+      locale === "en" ? translateSeoTextToEnglish(category.name) || category.name : category.name;
+    const safeCatName =
+      locale === "en" && hasSignificantCjkText(rawCatName) ? "Digital Goods" : rawCatName;
     items.push({
       "@type": "ListItem",
       position: 2,
-      name: locale === "en" ? translateSeoTextToEnglish(category.name) || category.name : category.name,
+      name: safeCatName,
       item: absoluteUrl(`${prefix}${category.path}`),
     });
   }
   const rawName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
   const publicSlug = toPublicProductSlug(product.slug) || product.id;
+  const safeBreadcrumbName =
+    locale === "en" && hasSignificantCjkText(rawName)
+      ? `${normalizeMerchantSku(product.slug, product.id)} — ${SITE_NAME}`
+      : rawName;
   items.push({
     "@type": "ListItem",
     position: items.length + 1,
-    name: normalizeMerchantProductName(rawName, publicSlug),
+    name: normalizeMerchantProductName(safeBreadcrumbName, publicSlug),
     item: absoluteUrl(`${prefix}/products/${publicSlug}`),
   });
   return {
@@ -790,23 +849,126 @@ export function productBreadcrumbJsonLd(
   };
 }
 
-export function organizationJsonLd() {
+export function organizationJsonLd(locale: SeoLocale = "zh-CN") {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
     name: SITE_NAME,
     url: SITE_URL,
     logo: absoluteUrl(DEFAULT_OG_IMAGE),
+    description: locale === "en" ? SITE_DESCRIPTION_EN : SITE_DESCRIPTION,
+    contactPoint: {
+      "@type": "ContactPoint",
+      email: "Xilu@jianlian.shop",
+      contactType: "customer support",
+      availableLanguage: ["zh-CN", "en"],
+    },
+    sameAs: ["https://t.me/XiluHub", "https://t.me/XiluHubTZ"],
   };
 }
 
-export function websiteJsonLd() {
+export function websiteJsonLd(locale: SeoLocale = "zh-CN") {
+  const prefix = locale === "en" ? "/en" : "";
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: SITE_NAME,
-    url: SITE_URL,
-    description: SITE_DESCRIPTION,
-    inLanguage: ["zh-CN", "en"],
+    url: locale === "en" ? absoluteUrl("/en") : SITE_URL,
+    description: locale === "en" ? SITE_DESCRIPTION_EN : SITE_DESCRIPTION,
+    inLanguage: locale === "en" ? "en" : "zh-CN",
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: `${SITE_URL}${prefix}/products/all?q={search_term_string}`,
+      },
+      "query-input": "required name=search_term_string",
+    },
+  };
+}
+
+export function homeItemListJsonLd(locale: SeoLocale = "zh-CN") {
+  const isEn = locale === "en";
+  const prefix = isEn ? "/en" : "";
+  const items = isEn
+    ? [
+        { name: "Global SIM & eSIM Cards", path: "/products/sim-cards" },
+        { name: "Digital & Social Accounts", path: "/products/digital-accounts" },
+        { name: "AI Membership & Subscriptions", path: "/products/ai-membership" },
+        { name: "Global Gift Cards & Top-Up PINs", path: "/products/gift-cards" },
+        { name: "Global Cloud SMS Verification", path: "/temp-phone" },
+        { name: "API Email OTP Workbench", path: "/api-otp" },
+      ]
+    : [
+        { name: "国际通讯卡（实体 SIM / 全球 eSIM）", path: "/products/sim-cards" },
+        { name: "数字 / 社媒账号（Apple ID / Telegram）", path: "/products/digital-accounts" },
+        { name: "AI 会员充值（ChatGPT / Claude / Gemini）", path: "/products/ai-membership" },
+        { name: "全球礼品卡 / 充值卡（Apple / Google Play / Steam）", path: "/products/gift-cards" },
+        { name: "全球接码（180+ 国家云端短信）", path: "/temp-phone" },
+        { name: "API 接码邮箱工作台", path: "/api-otp" },
+      ];
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: isEn ? `${SITE_NAME} Featured Categories` : `${SITE_NAME} 核心商品类目`,
+    itemListElement: items.map((item, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: item.name,
+      url: absoluteUrl(`${prefix}${item.path}`),
+    })),
+  };
+}
+
+export function homeFaqJsonLd(locale: SeoLocale = "zh-CN") {
+  const isEn = locale === "en";
+  const faqs = isEn
+    ? [
+        {
+          q: "What payment methods does Jianlian Shop support?",
+          a: "We support USDT (BEP20/TRC20), Alipay, WeChat Pay, and instant account balance checkout.",
+        },
+        {
+          q: "How fast are digital goods and gift cards delivered?",
+          a: "Automated products are delivered 24/7 within seconds after payment confirmation, synced to both your order page and email.",
+        },
+        {
+          q: "Do international eSIM plans work on all smartphones?",
+          a: "Devices with built-in eSIM support can scan the GSMA QR code directly; phones without built-in eSIM require a removable eSIM adapter card.",
+        },
+        {
+          q: "How can I retrieve an order or contact support?",
+          a: "Sign in to My Orders or use Guest Order Lookup with your email verification code. You can also reach live support via the floating chat button or Xilu@jianlian.shop.",
+        },
+      ]
+    : [
+        {
+          q: "Jianlian Shop 支持哪些支付方式？",
+          a: "支持支付宝、微信支付、USDT（BEP20/TRC20）及站内余额支付，系统确认到账后自动处理。",
+        },
+        {
+          q: "数字商品和礼品卡下单后多久发货？",
+          a: "自动发货类商品 7×24 小时秒级交付，完成支付后可在订单页直接查看卡密或账密，并同步发送至下单邮箱；人工发码类由客服按单核验发放。",
+        },
+        {
+          q: "国行手机可以用全球流量 eSIM 吗？",
+          a: "内置 eSIM 芯片的手机可直接扫码激活；国行无内置 eSIM 手机需配合外置写卡贴（如 9eSIM / eSIM.me）使用。",
+        },
+        {
+          q: "下单后找不到订单或遇到售后问题怎么办？",
+          a: "可随时通过「订单查询」使用下单邮箱验证找回，或点击右下角悬浮在线客服及发送邮件至 Xilu@jianlian.shop 联系我们。",
+        },
+      ];
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.a,
+      },
+    })),
   };
 }

@@ -961,4 +961,7 @@ export const SIM_TOPUP_DETAILS_EN_MAP: Record<string, string> = {
   "查看国际通讯卡专区": "Browse International SIM Cards",
   "下单前必读：运营商隔离与防踩坑注意事项": "Must-Read Before Ordering: Carrier Isolation & Important Notes",
   "还没有海外实体 SIM 卡？": "Don't have an international physical SIM card yet?",
+  "本站同步现货供应英国 Giffgaff、新西兰 One NZ、美国/日本/香港/欧洲原生保号卡。":
+    "We also stock physical UK Giffgaff, NZ One NZ, US, Japan, Hong Kong & Europe keep-number SIM cards for direct delivery.",
+  "选购国际通讯卡": "Shop Global SIM & eSIM",
 };

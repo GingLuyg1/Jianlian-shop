@@ -1055,7 +1055,11 @@ function SyncedProductConveyorStage({
     seq: 0,
   }));
 
-  const tripledItems = useMemo(() => [...items, ...items, ...items], [items]);
+  const [hasMounted, setHasMounted] = useState(false);
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
+  const tripledItems = useMemo(() => (hasMounted ? [...items, ...items, ...items] : items), [hasMounted, items]);
 
   const computeCompletedRaw = useCallback(
     (offset: number, vpWidth: number) => {
@@ -1299,11 +1303,15 @@ function SyncedProductConveyorStage({
           className={styles.conveyorContinuousTrack}
         >
           {tripledItems.map((item, idx) => {
+            const isClone = idx >= items.length;
             const isFocus = idx === activeState.rawIdx;
             return (
               <button
                 key={`${item.id}-${idx}`}
                 type="button"
+                aria-hidden={isClone || undefined}
+                data-nosnippet={isClone ? "true" : undefined}
+                tabIndex={isClone ? -1 : undefined}
                 data-conveyor-focus={isFocus ? "true" : "false"}
                 onClick={() => handleManualSelect(idx)}
                 className={cn(
@@ -1421,7 +1429,11 @@ function SyncedGlobalSmsStage({
     seq: 0,
   }));
 
-  const tripledItems = useMemo(() => [...items, ...items, ...items], [items]);
+  const [hasMounted, setHasMounted] = useState(false);
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
+  const tripledItems = useMemo(() => (hasMounted ? [...items, ...items, ...items] : items), [hasMounted, items]);
 
   const computeCompletedRaw = useCallback(
     (offset: number, vpWidth: number) => {
@@ -1688,11 +1700,15 @@ function SyncedGlobalSmsStage({
       >
         <div ref={trackRef} className={styles.conveyorContinuousTrack}>
           {tripledItems.map((item, idx) => {
+            const isClone = idx >= items.length;
             const isFocus = idx === activeState.rawIdx;
             return (
               <button
                 key={`${item.id}-${idx}`}
                 type="button"
+                aria-hidden={isClone || undefined}
+                data-nosnippet={isClone ? "true" : undefined}
+                tabIndex={isClone ? -1 : undefined}
                 data-conveyor-focus={isFocus ? "true" : "false"}
                 onClick={() => handleManualSelect(idx)}
                 className={cn(
@@ -2334,6 +2350,10 @@ export default function FlagshipHomeExperience({
   mobileSecondaryItems,
   onNavigateClick,
 }: FlagshipHomeExperienceProps) {
+  const [hasMounted, setHasMounted] = useState(false);
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
   const [activeSectionIndex, setActiveSectionIndex] = useState(0);
   const [stickyChapterIndex, setStickyChapterIndex] = useState(0);
   const [productChapterIndex, setProductChapterIndex] = useState(0);
@@ -3004,12 +3024,16 @@ export default function FlagshipHomeExperience({
         <div className="mx-auto w-full max-w-[1440px] space-y-3.5 px-2">
           <div className={styles.marqueeViewport}>
             <div className={styles.marqueeTrackLeft}>
-              {[...marqueeProducts, ...marqueeProducts].map((item, idx) => {
+              {(hasMounted ? [...marqueeProducts, ...marqueeProducts] : marqueeProducts).map((item, idx) => {
+                const isClone = idx >= marqueeProducts.length;
                 const localizedHref = localizeStorefrontHref(item.href, locale);
                 return (
                 <Link
                   key={`${item.id}-${idx}`}
                   href={localizedHref}
+                  aria-hidden={isClone || undefined}
+                  data-nosnippet={isClone ? "true" : undefined}
+                  tabIndex={isClone ? -1 : undefined}
                   onClick={(e) => onNavigateClick(e, localizedHref)}
                   className="group inline-flex shrink-0 items-center gap-3 rounded-full border border-white/90 bg-white/90 px-5 py-2 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_10px_24px_-18px_rgba(89,56,30,0.3)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C85A26]/40 hover:bg-white"
                 >
@@ -3028,15 +3052,20 @@ export default function FlagshipHomeExperience({
 
           <div className={styles.marqueeViewport}>
             <div className={styles.marqueeTrackRight}>
-              {[...ATELIER_BRAND_STREAM, ...ATELIER_BRAND_STREAM].map((brand, idx) => (
+              {(hasMounted ? [...ATELIER_BRAND_STREAM, ...ATELIER_BRAND_STREAM] : ATELIER_BRAND_STREAM).map((brand, idx) => {
+                const isClone = idx >= ATELIER_BRAND_STREAM.length;
+                return (
                 <div
                   key={`${brand}-${idx}`}
+                  aria-hidden={isClone || undefined}
+                  data-nosnippet={isClone ? "true" : undefined}
                   className="inline-flex shrink-0 items-center gap-7 text-[11.5px] font-bold tracking-[0.34em] text-[#7D6654]/62"
                 >
                   <span>{brand}</span>
                   <span className="text-[8px] text-[#C85A26]/45">◆</span>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
@@ -3391,18 +3420,23 @@ export default function FlagshipHomeExperience({
                     </div>
                   </div>
 
-                  {/* 连续滚动开发者能力带 */}
+                  {/* 连续滚动开发者能力带：SSR 仅渲染原始 1 份，客户端挂载后再渲染视觉无缝副本防 SEO 重复 */}
                   <div className={styles.stageReelViewport}>
                     <div className={styles.stageReelTrackLeft}>
-                      {[...API_CAPABILITY_REEL, ...API_CAPABILITY_REEL].map((cap, idx) => (
+                      {(hasMounted ? [...API_CAPABILITY_REEL, ...API_CAPABILITY_REEL] : API_CAPABILITY_REEL).map((cap, idx) => {
+                        const isClone = idx >= API_CAPABILITY_REEL.length;
+                        return (
                         <div
                           key={`${cap.title}-${idx}`}
+                          aria-hidden={isClone || undefined}
+                          data-nosnippet={isClone ? "true" : undefined}
                           className="w-[186px] shrink-0 rounded-2xl border border-[#8A5E3A]/15 bg-white/95 px-3.5 py-2.5 text-center text-xs"
                         >
                           <div className="font-extrabold text-[#17120E]">{cap.title}</div>
                           <div className="mt-0.5 truncate text-[11px] text-[#7A685B]">{cap.desc}</div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -3939,10 +3973,15 @@ export default function FlagshipHomeExperience({
               {/* 第一行：从左到右（靠左起始、右侧提前渐隐截断） */}
               <div data-testid="closing-marquee-row-1" className={cn(styles.closingReelViewport, "w-full lg:w-[86%] lg:mr-auto")}>
                 <div className={styles.closingRowLTR}>
-                  {[...CLOSING_BRAND_ROW_1, ...CLOSING_BRAND_ROW_1].map((brand, idx) => (
+                  {(hasMounted ? [...CLOSING_BRAND_ROW_1, ...CLOSING_BRAND_ROW_1] : CLOSING_BRAND_ROW_1).map((brand, idx) => {
+                    const isClone = idx >= CLOSING_BRAND_ROW_1.length;
+                    return (
                     <Link
                       key={`r1-${brand.name}-${idx}`}
                       href={localizeStorefrontHref(brand.href, locale)}
+                      aria-hidden={isClone || undefined}
+                      data-nosnippet={isClone ? "true" : undefined}
+                      tabIndex={isClone ? -1 : undefined}
                       onClick={(e) => onNavigateClick(e, localizeStorefrontHref(brand.href, locale))}
                       className={cn(
                         "group flex min-w-[236px] shrink-0 items-center gap-4 rounded-[26px] px-5 py-4",
@@ -3950,7 +3989,7 @@ export default function FlagshipHomeExperience({
                       )}
                     >
                       <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#EFE3D6] bg-white p-1.5 shadow-sm">
-                        <img src={brand.src} alt={brand.name} className="h-full w-full rounded-xl object-contain" />
+                        <img src={brand.src} alt={isClone ? "" : brand.name} className="h-full w-full rounded-xl object-contain" />
                       </span>
                       <div className="min-w-0">
                         <div className="truncate text-[15px] font-black text-[#17120E] group-hover:text-[#C24D18]">
@@ -3959,17 +3998,23 @@ export default function FlagshipHomeExperience({
                         <div className="mt-0.5 truncate text-xs font-medium text-[#7A685B]">{brand.sub}</div>
                       </div>
                     </Link>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
               {/* 第二行：从右到左（向右错开缩进、延伸至最右侧渐隐截断） */}
               <div data-testid="closing-marquee-row-2" className={cn(styles.closingReelViewport, "w-full lg:w-[90%] lg:ml-auto")}>
                 <div className={styles.closingRowRTL}>
-                  {[...CLOSING_BRAND_ROW_2, ...CLOSING_BRAND_ROW_2].map((brand, idx) => (
+                  {(hasMounted ? [...CLOSING_BRAND_ROW_2, ...CLOSING_BRAND_ROW_2] : CLOSING_BRAND_ROW_2).map((brand, idx) => {
+                    const isClone = idx >= CLOSING_BRAND_ROW_2.length;
+                    return (
                     <Link
                       key={`r2-${brand.name}-${idx}`}
                       href={localizeStorefrontHref(brand.href, locale)}
+                      aria-hidden={isClone || undefined}
+                      data-nosnippet={isClone ? "true" : undefined}
+                      tabIndex={isClone ? -1 : undefined}
                       onClick={(e) => onNavigateClick(e, localizeStorefrontHref(brand.href, locale))}
                       className={cn(
                         "group flex min-w-[236px] shrink-0 items-center gap-4 rounded-[26px] px-5 py-4",
@@ -3977,7 +4022,7 @@ export default function FlagshipHomeExperience({
                       )}
                     >
                       <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#EFE3D6] bg-white p-1.5 shadow-sm">
-                        <img src={brand.src} alt={brand.name} className="h-full w-full rounded-xl object-contain" />
+                        <img src={brand.src} alt={isClone ? "" : brand.name} className="h-full w-full rounded-xl object-contain" />
                       </span>
                       <div className="min-w-0">
                         <div className="truncate text-[15px] font-black text-[#17120E] group-hover:text-[#C24D18]">
@@ -3986,17 +4031,23 @@ export default function FlagshipHomeExperience({
                         <div className="mt-0.5 truncate text-xs font-medium text-[#7A685B]">{brand.sub}</div>
                       </div>
                     </Link>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
               {/* 第三行：从左到右（中段微错峰、左右各留呼吸边距） */}
               <div data-testid="closing-marquee-row-3" className={cn(styles.closingReelViewport, "w-full lg:w-[86%] lg:ml-[6%]")}>
                 <div className={styles.closingRowLTRSlow}>
-                  {[...CLOSING_BRAND_ROW_3, ...CLOSING_BRAND_ROW_3].map((brand, idx) => (
+                  {(hasMounted ? [...CLOSING_BRAND_ROW_3, ...CLOSING_BRAND_ROW_3] : CLOSING_BRAND_ROW_3).map((brand, idx) => {
+                    const isClone = idx >= CLOSING_BRAND_ROW_3.length;
+                    return (
                     <Link
                       key={`r3-${brand.name}-${idx}`}
                       href={localizeStorefrontHref(brand.href, locale)}
+                      aria-hidden={isClone || undefined}
+                      data-nosnippet={isClone ? "true" : undefined}
+                      tabIndex={isClone ? -1 : undefined}
                       onClick={(e) => onNavigateClick(e, localizeStorefrontHref(brand.href, locale))}
                       className={cn(
                         "group flex min-w-[236px] shrink-0 items-center gap-4 rounded-[26px] px-5 py-4",
@@ -4004,7 +4055,7 @@ export default function FlagshipHomeExperience({
                       )}
                     >
                       <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#EFE3D6] bg-white p-1.5 shadow-sm">
-                        <img src={brand.src} alt={brand.name} className="h-full w-full rounded-xl object-contain" />
+                        <img src={brand.src} alt={isClone ? "" : brand.name} className="h-full w-full rounded-xl object-contain" />
                       </span>
                       <div className="min-w-0">
                         <div className="truncate text-[15px] font-black text-[#17120E] group-hover:text-[#C24D18]">
@@ -4013,7 +4064,8 @@ export default function FlagshipHomeExperience({
                         <div className="mt-0.5 truncate text-xs font-medium text-[#7A685B]">{brand.sub}</div>
                       </div>
                     </Link>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>

@@ -464,6 +464,7 @@ export const FLAGSHIP_HOME_EN_MAP: Record<string, string> = {
   "海外原生实体号码，长期稳定保号。": "Native Overseas Physical SIMs, Built for Long-Term Keep-Alive.",
   "涵盖 Giffgaff 英国、Ultra Mobile 美国与 One NZ 新西兰等海外原生实体号码，中国大陆漫游免费收短信，轻松应对海外长期验证。": "Native physical SIMs including UK Giffgaff, US Ultra Mobile & NZ One NZ — free roaming SMS for long-term global verification.",
   "选购国际 SIM 卡": "Shop Global SIMs",
+  "选购国际通讯卡": "Shop Global SIM & eSIM",
   "查看保号指南": "Keep-Alive Guide",
   "多地区数字与社媒账号，纯净独立可用。": "Multi-Region Digital & Social Accounts, Clean & Dedicated.",
   "覆盖美区 / 日区 / 港区 / 台区 / 韩区 Apple ID，以及 Gmail、Outlook、Steam、Telegram 等 50+ 细分常用海外账号。": "US / JP / HK / TW / KR Apple IDs plus Gmail, Outlook, Steam, Telegram & 50+ global account categories.",

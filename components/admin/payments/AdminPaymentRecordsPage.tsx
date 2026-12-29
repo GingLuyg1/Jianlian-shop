@@ -16,6 +16,7 @@ import AdminBep20UnderpaymentPanel from "@/components/admin/payments/AdminBep20U
 import AdminPaymentCallbackPanel from "@/components/admin/payments/AdminPaymentCallbackPanel";
 import AdminReconciliationPanel from "@/components/admin/payments/AdminReconciliationPanel";
 import { AdminConfirmDialog } from "@/components/admin/v2/AdminConfirmDialog";
+import { AdminGlassSelect } from "@/components/admin/v2/AdminGlassSelect";
 import AdminDateRangePicker from "@/components/admin/v2/AdminDateRangePicker";
 import { AdminDetailDrawer } from "@/components/admin/v2/AdminDetail";
 import { AdminInfoGrid, AdminInfoItem } from "@/components/admin/v2/AdminInfoGrid";
@@ -395,7 +396,20 @@ export default function AdminPaymentRecordsPage({ mode }: Props) {
               <Button size="sm" variant={view === "callbacks" ? "default" : "ghost"} onClick={() => updateView("callbacks")}>回调记录</Button>
               <Button size="sm" variant={view === "underpayments" ? "default" : "ghost"} onClick={() => updateView("underpayments")}>欠额转余额</Button>
               <Button size="sm" variant={view === "reconciliations" ? "default" : "ghost"} onClick={() => updateView("reconciliations")}>对账记录</Button>
-              {view === "exceptions" ? <select aria-label="异常类型" value={exceptionType} onChange={(event) => { setExceptionType(event.target.value); setPage(1); }} className={cn(adminListControlClass, "px-3")}><option value="all">全部异常类型</option>{PAYMENT_EXCEPTION_TYPES.map((item) => <option key={item} value={item}>{getExceptionTypeLabel(item)}</option>)}</select> : null}
+              {view === "exceptions" ? (
+                <div className="w-[152px] shrink-0">
+                  <AdminGlassSelect
+                    ariaLabel="异常类型"
+                    value={exceptionType}
+                    onChange={(next) => { setExceptionType(next); setPage(1); }}
+                    options={[
+                      { value: "all", label: "全部异常类型" },
+                      ...PAYMENT_EXCEPTION_TYPES.map((item) => ({ value: item, label: getExceptionTypeLabel(item) })),
+                    ]}
+                    compact
+                  />
+                </div>
+              ) : null}
             </div>
             {view === "exceptions" ? <span className="text-xs text-slate-500">超时/关闭会话为历史只读追踪；需补单重查请切换「对账记录」</span> : null}
           </div>
@@ -405,11 +419,44 @@ export default function AdminPaymentRecordsPage({ mode }: Props) {
           className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8"
           primary={<>
             <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1"><span className="sr-only">搜索支付记录</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder={isRechargePage ? "充值单号 / 平台单号 / 用户邮箱" : "支付单号 / 业务单号 / 平台单号 / 用户邮箱"} className={cn(adminListControlClass, "pl-9")} /></label>
-            <select aria-label="支付渠道" value={channel} onChange={(event) => { setChannel(event.target.value); setPage(1); }} className={cn(adminListControlClass, "px-3")}><option value="all">全部渠道</option>{(isRechargePage ? PAYMENT_CHANNELS : PAYMENT_RECORD_FILTER_CHANNELS).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
-            <select aria-label="支付状态" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className={cn(adminListControlClass, "px-3")}><option value="all">全部状态</option>{PAYMENT_STATUS_VALUES.map((item) => <option key={item} value={item}>{getUnifiedPaymentStatusLabel(item)}</option>)}</select>
+            <AdminGlassSelect
+              ariaLabel="支付渠道"
+              value={channel}
+              onChange={(next) => { setChannel(next); setPage(1); }}
+              options={[
+                { value: "all", label: "全部渠道" },
+                ...(isRechargePage ? PAYMENT_CHANNELS : PAYMENT_RECORD_FILTER_CHANNELS).map((item) => ({
+                  value: item.id,
+                  label: item.label,
+                })),
+              ]}
+            />
+            <AdminGlassSelect
+              ariaLabel="支付状态"
+              value={status}
+              onChange={(next) => { setStatus(next); setPage(1); }}
+              options={[
+                { value: "all", label: "全部状态" },
+                ...PAYMENT_STATUS_VALUES.map((item) => ({
+                  value: item,
+                  label: getUnifiedPaymentStatusLabel(item),
+                })),
+              ]}
+            />
           </>}
           advanced={<>
-            {!isRechargePage ? <select aria-label="业务类型" value={businessType} onChange={(event) => { setBusinessType(event.target.value); setPage(1); }} className={cn(adminListControlClass, "px-3")}><option value="all">全部业务</option><option value="order">商品订单</option><option value="recharge">账户充值</option></select> : null}
+            {!isRechargePage ? (
+              <AdminGlassSelect
+                ariaLabel="业务类型"
+                value={businessType}
+                onChange={(next) => { setBusinessType(next); setPage(1); }}
+                options={[
+                  { value: "all", label: "全部业务" },
+                  { value: "order", label: "商品订单" },
+                  { value: "recharge", label: "账户充值" },
+                ]}
+              />
+            ) : null}
             <AdminDateRangePicker
               startDate={startDate}
               endDate={endDate}
@@ -419,7 +466,17 @@ export default function AdminPaymentRecordsPage({ mode }: Props) {
                 setPage(1);
               }}
             />
-            <select aria-label="排序" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }} className={cn(adminListControlClass, "px-3")}><option value="created_desc">最新创建</option><option value="created_asc">最早创建</option><option value="amount_desc">金额从高到低</option><option value="amount_asc">金额从低到高</option></select>
+            <AdminGlassSelect
+              ariaLabel="排序"
+              value={sort}
+              onChange={(next) => { setSort(next); setPage(1); }}
+              options={[
+                { value: "created_desc", label: "最新创建" },
+                { value: "created_asc", label: "最早创建" },
+                { value: "amount_desc", label: "金额从高到低" },
+                { value: "amount_asc", label: "金额从低到高" },
+              ]}
+            />
             <Button variant="outline" size="sm" className="h-11 sm:h-9" onClick={resetFilters}>重置</Button>
           </>}
         />

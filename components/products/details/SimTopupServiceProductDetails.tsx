@@ -2155,7 +2155,8 @@ export default function SimTopupServiceProductDetails({
           <span className="flex items-center gap-2 font-medium text-amber-950">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
             <span>
-              <strong>还没有海外实体 SIM 卡？</strong> 本站同步现货供应英国 Giffgaff、新西兰 One NZ、美国/日本/香港/欧洲原生保号卡。
+              <strong>还没有海外实体 SIM 卡？</strong>{" "}
+              <span>本站同步现货供应英国 Giffgaff、新西兰 One NZ、美国/日本/香港/欧洲原生保号卡。</span>
             </span>
           </span>
           <Link

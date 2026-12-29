@@ -9,6 +9,7 @@ import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
+import { AdminGlassSelect } from "@/components/admin/v2/AdminGlassSelect";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import AdminOrderDetailDrawer from "@/components/admin/orders/AdminOrderDetailDrawer";
@@ -729,18 +730,15 @@ function NativeSelect({
   compact?: boolean;
 }) {
   return (
-    <label className={cn("block min-w-0", compact ? "w-[120px]" : "w-full")}>
-      <span className="sr-only">{label}</span>
-      <select
+    <div className={cn("block min-w-0", compact ? "w-[120px]" : "w-full")}>
+      <AdminGlassSelect
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(
-          adminListControlClass,
-          "w-full min-w-0 truncate px-2.5 text-xs outline-none transition-colors sm:text-sm"
-        )}
+        onChange={onChange}
+        ariaLabel={label}
+        compact={compact}
       >
         {children}
-      </select>
-    </label>
+      </AdminGlassSelect>
+    </div>
   );
 }

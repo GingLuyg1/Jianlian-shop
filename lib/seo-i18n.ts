@@ -81,6 +81,73 @@ const EXTRA_SEO_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
   ["账号", "Account"],
   ["卡付", "Card-Billed"],
   ["（已售罄）", " (Out of Stock)"],
+  ["国际通讯卡", "Global SIM & eSIM"],
+  ["漫游流量", "Roaming Data"],
+  ["全球流量", "Global Data"],
+  ["中国香港", "Hong Kong"],
+  ["中国澳门", "Macau"],
+  ["中国台湾", "Taiwan"],
+  ["澳大利亚", "Australia"],
+  ["巴基斯坦", "Pakistan"],
+  ["马来西亚", "Malaysia"],
+  ["菲律宾", "Philippines"],
+  ["墨西哥", "Mexico"],
+  ["新西兰", "New Zealand"],
+  ["意大利", "Italy"],
+  ["加拿大", "Canada"],
+  ["奥地利", "Austria"],
+  ["大洋洲", "Oceania"],
+  ["非香港出口", "Non-HK Exit IP"],
+  ["非港出口", "Non-HK Exit IP"],
+  ["不建议直连", "not recommended for direct"],
+  ["标准 GSMA eSIM 二维码", "Standard GSMA eSIM QR Code"],
+  ["人工极速发码", "Fast Manual QR Delivery"],
+  ["人工发码", "Manual QR Delivery"],
+  ["自动秒发", "Instant Auto-Delivery"],
+  ["多规格可选", "Multiple Options"],
+  ["免费收短信", "Free SMS Receiving"],
+  ["收短信", "SMS Receiving"],
+  ["话费代充", "Mobile Top-Up"],
+  ["无密保", "No Security Q&A"],
+  ["含密保", "With Security Q&A"],
+  ["按需定制", "Custom Order"],
+  ["半年老号", "6-Month Aged"],
+  ["一周新号", "1-Week Fresh"],
+  ["小火箭", "Shadowrocket"],
+  ["免实名", "No KYC"],
+  ["无月租", "No Monthly Fee"],
+  ["预付卡", "Prepaid Card"],
+  ["储值卡", "Top-Up Card"],
+  ["流量卡", "Data Plan"],
+  ["半年卡", "6-Month Plan"],
+  ["年卡", "Annual Plan"],
+  ["季卡", "Quarterly Plan"],
+  ["月卡", "Monthly Plan"],
+  ["日卡", "Daily Plan"],
+  ["满7天", "7d+ Aged"],
+  ["韩国", "South Korea"],
+  ["法国", "France"],
+  ["瑞士", "Switzerland"],
+  ["希腊", "Greece"],
+  ["沙特", "Saudi Arabia"],
+  ["巴西", "Brazil"],
+  ["泰国", "Thailand"],
+  ["印尼", "Indonesia"],
+  ["印度", "India"],
+  ["荷兰", "Netherlands"],
+  ["瑞典", "Sweden"],
+  ["欧洲", "Europe"],
+  ["亚洲", "Asia"],
+  ["美洲", "Americas"],
+  ["中东", "Middle East"],
+  ["全球", "Global"],
+  ["保号", "Keep-Number"],
+  ["出口", "Exit IP"],
+  ["可开", "Works with"],
+  ["支持", "Supports"],
+  ["直连", "Direct Access"],
+  ["随机", "Random"],
+  ["天", " Days"],
 ];
 
 const COMBINED_SEO_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
@@ -187,6 +254,92 @@ export function buildEnglishProductSeoTitle(
   return combined.length <= 140 ? combined : `${base.slice(0, 125).trim()}…`;
 }
 
+/**
+ * Detect whether a string still contains substantial CJK characters after translation.
+ * Used to guarantee English product pages (/en/products/*) never leak Chinese prose
+ * into titles, meta descriptions, JSON-LD, or SSR semantic summaries.
+ */
+export function hasSignificantCjkText(value: string | null | undefined): boolean {
+  const s = String(value ?? "").trim();
+  if (!s) return false;
+  const cjkMatches = s.match(/[\u3400-\u9FFF\uF900-\uFAFF]/g);
+  if (!cjkMatches || cjkMatches.length === 0) return false;
+  if (cjkMatches.length >= 6) return true;
+  const nonSpaceLen = s.replace(/\s+/g, "").length;
+  return nonSpaceLen > 0 && cjkMatches.length / nonSpaceLen > 0.1;
+}
+
+export function buildCleanEnglishProductSummary(input: {
+  name: string;
+  categoryPath?: string;
+  sku?: string | null;
+  price?: number | null;
+  lowPrice?: number | null;
+  highPrice?: number | null;
+  optionCount?: number;
+  stockCount?: number;
+  deliveryType?: string | null;
+  metadata?: unknown;
+  usdtRate?: number | null;
+}): string {
+  const translatedName = translateSeoTextToEnglish(input.name) || "";
+  const safeName =
+    translatedName && !hasSignificantCjkText(translatedName)
+      ? translatedName
+      : input.sku
+        ? `Digital Product (${input.sku})`
+        : "Global Digital Product";
+  const translatedCat = input.categoryPath ? translateSeoTextToEnglish(input.categoryPath) : "";
+  const safeCat = translatedCat && !hasSignificantCjkText(translatedCat) ? translatedCat : "Digital Goods";
+  const deliveryCopy = resolvePublicDeliveryCopy({
+    deliveryType: input.deliveryType,
+    metadata: input.metadata,
+  });
+  const rate = resolveSeoFallbackUsdtRate(input.usdtRate);
+  const priceText = (() => {
+    if (
+      input.lowPrice !== null &&
+      input.lowPrice !== undefined &&
+      input.highPrice !== null &&
+      input.highPrice !== undefined &&
+      Number.isFinite(input.lowPrice) &&
+      Number.isFinite(input.highPrice) &&
+      input.highPrice > input.lowPrice
+    ) {
+      const lowUsd = convertCnyToUsd(input.lowPrice, rate).toFixed(2);
+      const highUsd = convertCnyToUsd(input.highPrice, rate).toFixed(2);
+      return `Prices range from $${lowUsd} to $${highUsd} USDT`;
+    }
+    const hint = formatApproxUsdtHint(input.price, input.usdtRate);
+    return hint ? `Price: ${hint} (USD)` : "";
+  })();
+  const optionText =
+    input.optionCount && input.optionCount > 1
+      ? `Choose from ${input.optionCount} available plans/options.`
+      : "";
+  const stockText =
+    typeof input.stockCount === "number"
+      ? input.stockCount > 0
+        ? `In stock (${input.stockCount} available).`
+        : "Currently out of stock."
+      : "";
+  const skuText = input.sku ? `Catalog SKU: ${input.sku}.` : "";
+
+  return [
+    `Buy ${safeName} (${safeCat}) on Jianlian Shop.`,
+    skuText,
+    priceText ? `${priceText}.` : "",
+    optionText,
+    stockText,
+    deliveryCopy.ssrSummarySentenceEn,
+    "Pay securely with USDT (BEP20/TRC20), Alipay, or WeChat Pay.",
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function buildEnglishProductSeoDescription(input: {
   name: string;
   shortDescription?: string | null;
@@ -197,15 +350,20 @@ export function buildEnglishProductSeoDescription(input: {
   metadata?: unknown;
   usdtRate?: number | null;
 }): string {
-  const enName = translateSeoTextToEnglish(input.name) || input.name;
+  const translatedName = translateSeoTextToEnglish(input.name) || "";
+  const enName =
+    translatedName && !hasSignificantCjkText(translatedName) ? translatedName : "Jianlian Digital Product";
   const rawDesc = input.shortDescription || input.description || "";
-  const enDesc = translateSeoTextToEnglish(rawDesc);
+  const translatedDesc = translateSeoTextToEnglish(rawDesc);
+  const enDesc =
+    translatedDesc && !hasSignificantCjkText(translatedDesc) ? translatedDesc : "";
   const usdHint = formatApproxUsdtHint(input.price, input.usdtRate);
   const deliveryLabel = resolvePublicDeliveryCopy({
     deliveryType: input.deliveryType,
     metadata: input.metadata,
   }).metaDeliveryLabelEn;
-  const catText = input.categoryPath ? translateSeoTextToEnglish(input.categoryPath) : "";
+  const translatedCat = input.categoryPath ? translateSeoTextToEnglish(input.categoryPath) : "";
+  const catText = translatedCat && !hasSignificantCjkText(translatedCat) ? translatedCat : "";
 
   const parts = [
     `Buy ${enName} on Jianlian Shop.`,

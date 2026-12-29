@@ -11,6 +11,7 @@ import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import AdminDateRangePicker from "@/components/admin/v2/AdminDateRangePicker";
+import { AdminGlassSelect } from "@/components/admin/v2/AdminGlassSelect";
 import { AdminListPagination } from "@/components/admin/v2/AdminList";
 import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import { Badge } from "@/components/ui/badge";
@@ -412,27 +413,29 @@ export default function AdminRefundsPage() {
               </button>
             ) : null}
           </div>
-          <select
-            aria-label="退款渠道"
-            value={channelFilter}
-            onChange={(event) => { setChannelFilter(event.target.value); setPage(1); }}
-            className="h-9 rounded-xl border border-white/80 bg-white/80 px-2.5 text-xs text-slate-800 shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none"
-          >
-            <option value="all">全部退回渠道</option>
-            <option value="balance">退回平台余额</option>
-            <option value="alipay">支付宝原路退回</option>
-            <option value="wechat">微信原路退回</option>
-            <option value="usdt">USDT 原路退回</option>
-            <option value="other">USDT / 其他外部退回</option>
-          </select>
-          <select
-            aria-label="退款状态"
-            value={status}
-            onChange={(event) => { setStatus(event.target.value); setPage(1); }}
-            className="h-9 rounded-xl border border-white/80 bg-white/80 px-2.5 text-xs text-slate-800 shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none"
-          >
-            {STATUS_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-          </select>
+          <div className="w-[152px] shrink-0">
+            <AdminGlassSelect
+              ariaLabel="退款渠道"
+              value={channelFilter}
+              onChange={(next) => { setChannelFilter(next); setPage(1); }}
+              options={[
+                { value: "all", label: "全部退回渠道" },
+                { value: "balance", label: "退回平台余额" },
+                { value: "alipay", label: "支付宝原路退回" },
+                { value: "wechat", label: "微信原路退回" },
+                { value: "usdt", label: "USDT 原路退回" },
+                { value: "other", label: "USDT / 其他外部退回" },
+              ]}
+            />
+          </div>
+          <div className="w-[140px] shrink-0">
+            <AdminGlassSelect
+              ariaLabel="退款状态"
+              value={status}
+              onChange={(next) => { setStatus(next); setPage(1); }}
+              options={STATUS_OPTIONS}
+            />
+          </div>
           <AdminDateRangePicker
             startDate={startDate}
             endDate={endDate}

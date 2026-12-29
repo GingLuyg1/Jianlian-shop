@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 
 import HomePageClient from "@/components/home/HomePageClient";
-import { buildPageMetadata } from "@/lib/seo";
+import {
+  buildPageMetadata,
+  homeFaqJsonLd,
+  homeItemListJsonLd,
+} from "@/lib/seo";
 import {
   HOME_SEO_DESCRIPTION_EN,
   HOME_SEO_TITLE_EN,
@@ -19,5 +23,15 @@ export const metadata: Metadata = {
 };
 
 export default function EnglishHomePage() {
-  return <HomePageClient locale="en" />;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify([homeItemListJsonLd("en"), homeFaqJsonLd("en")]).replace(/</g, "\\u003c"),
+        }}
+      />
+      <HomePageClient locale="en" />
+    </>
+  );
 }
