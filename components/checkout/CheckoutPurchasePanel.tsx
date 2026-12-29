@@ -151,7 +151,13 @@ export function CheckoutPurchasePanel({
           {hasSku && skuOptions.length > 1 ? (
             <div
               data-testid="checkout-sku-scroll"
-              className="shrink-0 overflow-y-auto px-1 py-1 -mx-1 pr-1.5 sidebar-scroll lg:max-h-[168px]"
+              data-sku-expanded={!paymentDropdownOpen ? "true" : "false"}
+              className={cn(
+                "min-h-0 overflow-y-auto px-1 py-1 -mx-1 pr-1.5 sidebar-scroll transition-[max-height] duration-300 ease-apple",
+                paymentDropdownOpen
+                  ? "shrink-0 lg:max-h-[112px]"
+                  : "flex-[0_1_auto] lg:max-h-[340px]"
+              )}
             >
               <SkuSelector
                 options={skuOptions}

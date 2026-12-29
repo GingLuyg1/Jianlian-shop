@@ -299,6 +299,7 @@ export function ProductDetailCard({
           </div>
         </div>
 
+        <div data-testid="checkout-detail-section" className="mt-5 sm:mt-6">
         {loading && !product.description && !product.detail ? (
           <ProductDetailSkeleton />
         ) : (product.name.toLowerCase().includes("gemini") &&
@@ -420,6 +421,7 @@ export function ProductDetailCard({
             </div>
           </div>
         )}
+        </div>
         </div>
       </CardContent>
       {!isMobile ? (
