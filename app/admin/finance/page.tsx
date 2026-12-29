@@ -172,6 +172,8 @@ export default function AdminFinancePage() {
   const [feeDrafts, setFeeDrafts] = useState<FeeDraftEntry[]>([]);
   const [feeNoteDraft, setFeeNoteDraft] = useState("");
   const [productSortBy, setProductSortBy] = useState<"sales" | "profit" | "margin" | "cost">("sales");
+  const [activeDetailTab, setActiveDetailTab] = useState<"products" | "channels" | "recharge">("products");
+  const [onlyUnconfiguredCost, setOnlyUnconfiguredCost] = useState(false);
   const summaryAbortRef = useRef<AbortController | null>(null);
 
   const [editingCostRow, setEditingCostRow] = useState<FinanceProductCostRow | null>(null);
@@ -346,11 +348,18 @@ export default function AdminFinancePage() {
       return b.salesAmount - a.salesAmount;
     });
 
+    const balanceDepositDelta = Number((summaryData.rangeRechargeAmount - summaryData.balancePaidAmount).toFixed(2));
+    const displayedProductList = onlyUnconfiguredCost
+      ? productList.filter((item) => item.cost === null)
+      : productList;
+
     return {
       ...summaryData,
+      balanceDepositDelta,
       productList,
+      displayedProductList,
     };
-  }, [productSortBy, summaryData]);
+  }, [onlyUnconfiguredCost, productSortBy, summaryData]);
 
   return (
     <AdminPageShell
@@ -430,9 +439,29 @@ export default function AdminFinancePage() {
               <div className="mt-1 text-lg font-bold tabular-nums text-slate-900">
                 {loading ? "…" : formatMoney(metrics.totalRevenue)}
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-400">
-                GMV {formatMoney(metrics.rangeGmv)} − 余额支付 {formatMoney(metrics.balancePaidAmount)} + 成功充值 {formatMoney(metrics.rangeRechargeAmount)}
-              </div>
+              {loading ? (
+                <div className="mt-0.5 text-[10px] text-slate-400">口径汇总中…</div>
+              ) : (
+                <div
+                  className="mt-0.5 space-y-0.5 text-[10px] leading-snug"
+                  title={`GMV ${formatMoney(metrics.rangeGmv)} − 余额支付 ${formatMoney(metrics.balancePaidAmount)} + 成功充值 ${formatMoney(metrics.rangeRechargeAmount)}`}
+                >
+                  <div className="text-slate-500">
+                    有效订单 GMV {formatMoney(metrics.rangeGmv)}（已扣退款）
+                  </div>
+                  {metrics.balanceDepositDelta > 0.005 ? (
+                    <div className="font-medium text-amber-700">
+                      含未消费余额沉淀 +{formatMoney(metrics.balanceDepositDelta)}（预存款，不计利润）
+                    </div>
+                  ) : metrics.balanceDepositDelta < -0.005 ? (
+                    <div className="font-medium text-blue-700">
+                      消耗往期余额 {formatMoney(Math.abs(metrics.balanceDepositDelta))}（已计入 GMV）
+                    </div>
+                  ) : (
+                    <div className="text-slate-400">余额充值与余额消费持平</div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -441,9 +470,20 @@ export default function AdminFinancePage() {
                 {loading ? "…" : formatMoney(metrics.totalCost)}
               </div>
               <div className="mt-0.5 text-[10px] text-slate-400">
-                {metrics.unconfiguredCostItemCount > 0
-                  ? `含 ${metrics.unconfiguredCostItemCount} 款未填成本商品`
-                  : "按上游实际采购价 / SKU 底价核算"}
+                {metrics.unconfiguredCostItemCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveDetailTab("products");
+                      setOnlyUnconfiguredCost(true);
+                    }}
+                    className="font-medium text-amber-700 underline decoration-amber-400/80 underline-offset-2 transition-colors hover:text-orange-700"
+                  >
+                    含 {metrics.unconfiguredCostItemCount} 款未填成本商品，点此筛出补填
+                  </button>
+                ) : (
+                  "按上游实际采购价 / SKU 底价核算"
+                )}
               </div>
             </div>
 
@@ -453,7 +493,7 @@ export default function AdminFinancePage() {
                 {loading ? "…" : formatMoney(metrics.grossProfit)}
               </div>
               <div className="mt-0.5 text-[10px] text-emerald-600/80">
-                订单 GMV - 商品采购成本
+                {loading ? "订单 GMV - 商品采购成本" : `GMV ${formatMoney(metrics.rangeGmv)} − 成本 ${formatMoney(metrics.totalCost)}（已扣退款）`}
               </div>
             </div>
 
@@ -495,7 +535,7 @@ export default function AdminFinancePage() {
                 {loading ? "…" : formatMoney(metrics.netProfit)}
               </div>
               <div className="mt-0.5 text-[10px] text-emerald-700/80">
-                {`毛利 − 通道费 − 返佣 ${formatMoney(metrics.referralCommission ?? 0)}`}
+                {loading ? "…" : `（已扣退款）毛利 − 通道费 − 返佣 ${formatMoney(metrics.referralCommission ?? 0)}`}
               </div>
             </div>
           </div>
@@ -531,7 +571,15 @@ export default function AdminFinancePage() {
             </Link>
           </div>
 
-          <Tabs defaultValue="products" className="flex min-h-0 flex-1 flex-col space-y-2">
+          <Tabs
+            value={activeDetailTab}
+            onValueChange={(value) => {
+              if (value === "products" || value === "channels" || value === "recharge") {
+                setActiveDetailTab(value);
+              }
+            }}
+            className="flex min-h-0 flex-1 flex-col space-y-2"
+          >
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
               <TabsList className="bg-slate-100 p-1">
                 <TabsTrigger value="products">已售商品成本与毛利明细</TabsTrigger>
@@ -552,7 +600,21 @@ export default function AdminFinancePage() {
                       {periodLabel}共有 {metrics.productList.length} 款商品产生成交，成本基于 SKU 原价/供货底价核算
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {metrics.unconfiguredCostItemCount > 0 || onlyUnconfiguredCost ? (
+                      <button
+                        type="button"
+                        onClick={() => setOnlyUnconfiguredCost((prev) => !prev)}
+                        className={cn(
+                          "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+                          onlyUnconfiguredCost
+                            ? "border-amber-400 bg-amber-100 text-amber-900 shadow-2xs"
+                            : "border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100/80"
+                        )}
+                      >
+                        仅看未填成本 ({metrics.unconfiguredCostItemCount})
+                      </button>
+                    ) : null}
                     <span className="text-xs text-slate-500">排序：</span>
                     <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
                       {(
@@ -587,6 +649,13 @@ export default function AdminFinancePage() {
                     </div>
                   ) : metrics.productList.length === 0 ? (
                     <AdminEmptyState title="当前时段暂无已售商品数据" description="所选日期范围内暂无付款成功的商品订单记录。" />
+                  ) : metrics.displayedProductList.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+                      <div className="text-sm font-medium text-emerald-700">所有已售商品均已填写成本</div>
+                      <Button size="sm" variant="outline" onClick={() => setOnlyUnconfiguredCost(false)}>
+                        查看全部商品
+                      </Button>
+                    </div>
                   ) : (
                     <div className="overflow-x-auto">
                       <Table>
@@ -603,7 +672,7 @@ export default function AdminFinancePage() {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {metrics.productList.map((item) => (
+                          {metrics.displayedProductList.map((item) => (
                             <TableRow key={item.id} className="text-xs">
                               <TableCell className="max-w-[240px] font-medium text-slate-900" title={item.name}>
                                 <div className="flex items-center gap-1.5 min-w-0">
