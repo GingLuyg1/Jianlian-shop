@@ -54,7 +54,7 @@ const MAX_IMAGE_EDGE = 1280;
 const POLL_OPEN_MS = 6000;
 // Egress guard: closed-panel polling only refreshes the unread badge; opening the panel fetches immediately.
 const POLL_CLOSED_MS = 120000;
-const PANEL_EXIT_MS = 220;
+const PANEL_EXIT_MS = 340;
 const LIGHTBOX_EXIT_MS = 160;
 const BUBBLE_SIZE = 52;
 const DOCK_HIDDEN_OFFSET = 0; // Keep bubble fully within viewport safe area (no right-edge clipping)
@@ -107,6 +107,7 @@ export default function LiveChatBubbleWidget({
   const [open, setOpen] = useState(false);
   const [panelRendered, setPanelRendered] = useState(false);
   const [panelClosing, setPanelClosing] = useState(false);
+  const [panelMorphExpanded, setPanelMorphExpanded] = useState(false);
   const [view, setView] = useState<"chat" | "list">("chat");
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [counts, setCounts] = useState<TicketCounts>({
@@ -159,6 +160,7 @@ export default function LiveChatBubbleWidget({
   const ticketsRef = useRef<TicketItem[]>([]);
   ticketsRef.current = tickets;
   const panelExitTimerRef = useRef<number | null>(null);
+  const morphRafRef = useRef<{ outer: number | null; inner: number | null }>({ outer: null, inner: null });
   const lightboxExitTimerRef = useRef<number | null>(null);
   const proximityHideTimerRef = useRef<number | null>(null);
   const dropRevealTimerRef = useRef<number | null>(null);
@@ -173,32 +175,66 @@ export default function LiveChatBubbleWidget({
   } | null>(null);
   const prevRouteKeyRef = useRef<string>(routeKey);
 
+  const cancelMorphFrames = useCallback(() => {
+    if (morphRafRef.current.outer !== null) {
+      window.cancelAnimationFrame(morphRafRef.current.outer);
+      morphRafRef.current.outer = null;
+    }
+    if (morphRafRef.current.inner !== null) {
+      window.cancelAnimationFrame(morphRafRef.current.inner);
+      morphRafRef.current.inner = null;
+    }
+  }, []);
+
+  const prefersReducedMotion = () =>
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   const openPanel = useCallback(() => {
     if (panelExitTimerRef.current !== null) {
       window.clearTimeout(panelExitTimerRef.current);
       panelExitTimerRef.current = null;
     }
+    cancelMorphFrames();
     setPanelClosing(false);
     setPanelRendered(true);
     setOpen(true);
-  }, []);
+    if (prefersReducedMotion()) {
+      setPanelMorphExpanded(true);
+      return;
+    }
+    setPanelMorphExpanded(false);
+    morphRafRef.current.outer = window.requestAnimationFrame(() => {
+      morphRafRef.current.outer = null;
+      morphRafRef.current.inner = window.requestAnimationFrame(() => {
+        morphRafRef.current.inner = null;
+        setPanelMorphExpanded(true);
+      });
+    });
+  }, [cancelMorphFrames]);
 
   const closePanel = useCallback(() => {
+    cancelMorphFrames();
     if (!panelRendered) {
       setOpen(false);
+      setPanelMorphExpanded(false);
       return;
     }
     setOpen(false);
     setPanelClosing(true);
+    setPanelMorphExpanded(false);
     if (panelExitTimerRef.current !== null) {
       window.clearTimeout(panelExitTimerRef.current);
     }
+    const exitMs = prefersReducedMotion() ? 0 : PANEL_EXIT_MS;
     panelExitTimerRef.current = window.setTimeout(() => {
       setPanelRendered(false);
       setPanelClosing(false);
+      setPanelMorphExpanded(false);
       panelExitTimerRef.current = null;
-    }, PANEL_EXIT_MS);
-  }, [panelRendered]);
+    }, exitMs);
+  }, [panelRendered, cancelMorphFrames]);
 
   const togglePanel = useCallback(() => {
     if (open && !panelClosing) {
@@ -263,12 +299,13 @@ export default function LiveChatBubbleWidget({
   useEffect(() => {
     return () => {
       if (panelExitTimerRef.current !== null) window.clearTimeout(panelExitTimerRef.current);
+      cancelMorphFrames();
       if (lightboxExitTimerRef.current !== null) window.clearTimeout(lightboxExitTimerRef.current);
       if (proximityHideTimerRef.current !== null) window.clearTimeout(proximityHideTimerRef.current);
       if (dropRevealTimerRef.current !== null) window.clearTimeout(dropRevealTimerRef.current);
       if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
     };
-  }, []);
+  }, [cancelMorphFrames]);
 
   // Restore saved bubble dock side & vertical position and track viewport resizes
   useEffect(() => {
@@ -516,20 +553,56 @@ export default function LiveChatBubbleWidget({
     }
   }, [broadcastTicketsSync]);
 
-  const chatWindowStyle = useMemo(() => {
-    const estimatedHeight = Math.min(590, Math.max(360, viewport.height - 110));
-    const preferAbove = currentTop + BUBBLE_SIZE / 2 > viewport.height * 0.5;
-    const desiredTop = preferAbove
-      ? currentTop - estimatedHeight - 12
-      : currentTop + BUBBLE_SIZE + 12;
-    const top = Math.round(
-      clampValue(desiredTop, 16, Math.max(16, viewport.height - estimatedHeight - 16))
+  const morphGeometry = useMemo(() => {
+    const bubbleSize = viewport.width < 768 ? 44 : BUBBLE_SIZE;
+    const bubbleLeft =
+      dockSide === "left"
+        ? DOCK_REVEAL_INSET
+        : Math.max(DOCK_REVEAL_INSET, viewport.width - bubbleSize - DOCK_REVEAL_INSET);
+    const bubbleTop = currentTop;
+    const winWidth = Math.min(356, Math.max(280, viewport.width - 24));
+    const winHeight = Math.min(540, Math.max(360, viewport.height - 104));
+    const horizontalInset = viewport.width < 768 ? 12 : DOCK_REVEAL_INSET;
+    const winLeft =
+      dockSide === "left"
+        ? horizontalInset
+        : Math.max(12, viewport.width - winWidth - horizontalInset);
+    const preferAbove = bubbleTop + bubbleSize / 2 > viewport.height * 0.5;
+    const desiredTop = preferAbove ? bubbleTop + bubbleSize - winHeight : bubbleTop;
+    const winTop = Math.round(
+      clampValue(desiredTop, 16, Math.max(16, viewport.height - winHeight - 16))
     );
-    if (dockSide === "left") {
-      return { left: 16, top };
-    }
-    return { right: 16, top };
-  }, [currentTop, dockSide, viewport.height]);
+    return {
+      bubbleSize,
+      bubbleLeft,
+      bubbleTop,
+      winWidth,
+      winHeight,
+      winLeft,
+      winTop,
+      preferAbove,
+    };
+  }, [currentTop, dockSide, viewport.height, viewport.width]);
+
+  const chatWindowStyle = useMemo(
+    () =>
+      panelMorphExpanded
+        ? {
+            left: morphGeometry.winLeft,
+            top: morphGeometry.winTop,
+            width: morphGeometry.winWidth,
+            height: morphGeometry.winHeight,
+            borderRadius: 24,
+          }
+        : {
+            left: morphGeometry.bubbleLeft,
+            top: morphGeometry.bubbleTop,
+            width: morphGeometry.bubbleSize,
+            height: morphGeometry.bubbleSize,
+            borderRadius: 9999,
+          },
+    [panelMorphExpanded, morphGeometry]
+  );
 
   useEffect(() => {
     if (!panelRendered && !previewImage) return;
@@ -887,12 +960,28 @@ export default function LiveChatBubbleWidget({
             aria-label="Jianlian 在线客服对话窗"
             data-testid="live-chat-window"
             data-state={panelClosing ? "closing" : "open"}
+            data-morph-state={panelMorphExpanded ? "expanded" : "orb"}
             style={chatWindowStyle}
             className={cn(
-              "fixed z-[61] flex h-[min(540px,calc(100dvh-128px))] w-[calc(100vw-24px)] max-w-[356px] flex-col overflow-hidden rounded-[24px] border border-orange-200/80 bg-white/95 shadow-[0_24px_64px_-16px_rgba(124,62,22,0.28),0_4px_18px_-4px_rgba(15,23,42,0.08)] backdrop-blur-xl",
+              "live-chat-morph-shell fixed z-[61] overflow-hidden border border-orange-200/80 bg-white/95 backdrop-blur-xl",
               panelClosing ? "live-chat-panel-exit" : "live-chat-panel-enter"
             )}
           >
+            {/* Orb surface overlay: smoothly dissolves into header during expand and reappears while shrinking back */}
+            <div aria-hidden="true" className="live-chat-morph-orb flex items-center justify-center text-white">
+              <MessageCircle className="h-5.5 w-5.5" />
+            </div>
+
+            {/* Fixed-size inner canvas anchored to the dock corner so text never squishes during morph */}
+            <div
+              style={{
+                width: morphGeometry.winWidth,
+                height: morphGeometry.winHeight,
+                ...(dockSide === "right" ? { right: 0 } : { left: 0 }),
+                ...(morphGeometry.preferAbove ? { bottom: 0 } : { top: 0 }),
+              }}
+              className="live-chat-morph-content absolute flex flex-col overflow-hidden"
+            >
             {/* Header */}
             <header className="flex shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-[#eb6f24] via-[#e2611b] to-[#d25112] px-4 py-3 text-white">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -1427,7 +1516,7 @@ export default function LiveChatBubbleWidget({
                       onChange={(e) => setDraft(e.target.value)}
                       onKeyDown={handleKeyDown}
                       onPaste={handlePaste}
-                      placeholder="输入消息，Enter 发送，支持粘贴截图…"
+                      placeholder="输入消息，Enter 发送 / 粘贴截图"
                       className="max-h-24 min-h-[32px] flex-1 resize-none bg-transparent py-1.5 text-[13px] leading-5 text-slate-800 placeholder:text-slate-400 focus:outline-none"
                     />
                     <button
@@ -1443,6 +1532,7 @@ export default function LiveChatBubbleWidget({
                 </div>
               </>
             )}
+            </div>
           </section>
         ) : null}
 
@@ -1482,12 +1572,14 @@ export default function LiveChatBubbleWidget({
           }
           className={cn(
             "group fixed z-[59] flex h-11 w-11 md:h-[52px] md:w-[52px] touch-none select-none items-center justify-center rounded-full bg-gradient-to-br from-[#f27c2e] via-[#e4621b] to-[#cf4e10] text-white shadow-[0_12px_28px_-6px_rgba(216,88,20,0.52),inset_0_1px_0_rgba(255,255,255,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
-            isDragging
-              ? "cursor-grabbing scale-[1.08] brightness-105 shadow-[0_20px_38px_-6px_rgba(216,88,20,0.62),inset_0_1px_0_rgba(255,255,255,0.45)] transition-none"
-              : cn(
-                  "cursor-grab transition-[left,right,top,transform,box-shadow,filter,opacity] duration-300 ease-apple hover:scale-[1.04] hover:brightness-105 hover:shadow-[0_16px_34px_-6px_rgba(216,88,20,0.58),inset_0_1px_0_rgba(255,255,255,0.45)] active:scale-95",
-                  !bubbleExpanded && "opacity-95 shadow-[0_10px_22px_-6px_rgba(216,88,20,0.42),inset_0_1px_0_rgba(255,255,255,0.35)]"
-                )
+            panelRendered
+              ? "pointer-events-none opacity-0 transition-none"
+              : isDragging
+                ? "cursor-grabbing scale-[1.08] brightness-105 shadow-[0_20px_38px_-6px_rgba(216,88,20,0.62),inset_0_1px_0_rgba(255,255,255,0.45)] transition-none"
+                : cn(
+                    "cursor-grab transition-[left,right,top,transform,box-shadow,filter,opacity] duration-300 ease-apple hover:scale-[1.04] hover:brightness-105 hover:shadow-[0_16px_34px_-6px_rgba(216,88,20,0.58),inset_0_1px_0_rgba(255,255,255,0.45)] active:scale-95",
+                    !bubbleExpanded && "opacity-95 shadow-[0_10px_22px_-6px_rgba(216,88,20,0.42),inset_0_1px_0_rgba(255,255,255,0.35)]"
+                  )
           )}
         >
           <span
