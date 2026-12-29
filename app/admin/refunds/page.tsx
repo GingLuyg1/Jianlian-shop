@@ -117,6 +117,20 @@ export default function AdminRefundsPage() {
   const requestVersion = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const [selected, setSelected] = useState<RefundRow | null>(null);
+  const [reconcileAction, setReconcileAction] = useState<"confirm_external_succeeded" | "mark_external_failed">("confirm_external_succeeded");
+  const [reconcileNote, setReconcileNote] = useState("");
+  const [reconcileProviderRef, setReconcileProviderRef] = useState("");
+  const [reconcileConfirmText, setReconcileConfirmText] = useState("");
+  const [reconcileSubmitting, setReconcileSubmitting] = useState(false);
+  const [reconcileError, setReconcileError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setReconcileAction("confirm_external_succeeded");
+    setReconcileNote("");
+    setReconcileProviderRef(selected?.providerRefundId ?? "");
+    setReconcileConfirmText("");
+    setReconcileError(null);
+  }, [selected?.id, selected?.providerRefundId]);
 
   useEffect(() => {
     const paramQ = searchParams.get("search") ?? searchParams.get("q");
@@ -222,6 +236,82 @@ export default function AdminRefundsPage() {
   const selectedChannel = selected ? getChannelMeta(selected) : null;
   const selectedReasonLabel = selected ? getReasonLabel(selected) : "";
   const isSelectedAttentionStatus = Boolean(selected && ["processing", "failed", "rejected", "requested", "reviewing"].includes(selected.status));
+  const canManualReconcileSelected = Boolean(
+    selected &&
+      selected.status === "processing" &&
+      selected.refundMethod === "external" &&
+      selected.providerStatus !== "balance_credited_ledger_pending"
+  );
+
+  const handleManualReconcile = async () => {
+    if (!selected || reconcileSubmitting) return;
+    const trimmedNote = reconcileNote.trim();
+    if (trimmedNote.length < 2) {
+      setReconcileError("请填写至少 2 个字的核实说明。");
+      return;
+    }
+    if (reconcileConfirmText.trim() !== "CONFIRM") {
+      setReconcileError("请输入大写 CONFIRM 完成二次确认。");
+      return;
+    }
+    setReconcileSubmitting(true);
+    setReconcileError(null);
+    try {
+      const response = await fetch(`/api/admin/refunds/${encodeURIComponent(selected.id)}/reconcile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: reconcileAction,
+          confirmText: reconcileConfirmText.trim(),
+          note: trimmedNote,
+          providerRefundId: reconcileProviderRef.trim() || undefined,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        auditWarning?: string;
+        result?: {
+          status?: string;
+          provider_status?: string;
+          provider_refund_id?: string | null;
+        };
+      };
+      if (!response.ok) {
+        setReconcileError(payload.error || "退款人工核销失败，请刷新后重试。");
+        return;
+      }
+      const nextStatus = payload.result?.status || (reconcileAction === "mark_external_failed" ? "failed" : "succeeded");
+      toast.success(
+        reconcileAction === "mark_external_failed"
+          ? `已将退款单 ${selected.refundNo} 标记为失败并释放锁定`
+          : `已人工核销退款单 ${selected.refundNo} 为已完成`
+      );
+      if (payload.auditWarning) {
+        toast.warning(payload.auditWarning);
+      }
+      setSelected((prev) =>
+        prev && prev.id === selected.id
+          ? {
+              ...prev,
+              status: nextStatus,
+              providerStatus: payload.result?.provider_status ?? prev.providerStatus,
+              providerRefundId: payload.result?.provider_refund_id ?? prev.providerRefundId,
+              reviewNote: [prev.reviewNote, trimmedNote].filter(Boolean).join("｜"),
+            }
+          : prev
+      );
+      setReconcileNote("");
+      setReconcileConfirmText("");
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("jianlian-admin-badges-updated"));
+      }
+      await loadRefunds();
+    } catch (err) {
+      setReconcileError(err instanceof Error ? err.message : "网络异常，退款人工核销失败。");
+    } finally {
+      setReconcileSubmitting(false);
+    }
+  };
 
   const handleExportFilteredCsv = async () => {
     if (exporting) return;
@@ -700,6 +790,123 @@ export default function AdminRefundsPage() {
                     </div>
                   </div>
                 </DetailSection>
+
+                {canManualReconcileSelected ? (
+                  <DetailSection title="处理中外部退款人工核销（超管）">
+                    <div className="space-y-3 text-xs text-slate-700">
+                      <p className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 leading-5 text-amber-950">
+                        仅用于处理卡在「处理中」的外部原路退款单：核实外部通道实际打款结果后在此完结或解锁。操作全程写状态日志与审计日志，<strong>绝不会增加客户站内余额</strong>。
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+                        <button
+                          type="button"
+                          disabled={reconcileSubmitting}
+                          onClick={() => {
+                            setReconcileAction("confirm_external_succeeded");
+                            setReconcileError(null);
+                          }}
+                          className={cn(
+                            "rounded-lg px-2.5 py-2 font-semibold transition",
+                            reconcileAction === "confirm_external_succeeded"
+                              ? "bg-white text-emerald-700 shadow-sm"
+                              : "text-slate-600 hover:text-slate-900"
+                          )}
+                        >
+                          确认外部已退并完结
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reconcileSubmitting}
+                          onClick={() => {
+                            setReconcileAction("mark_external_failed");
+                            setReconcileError(null);
+                          }}
+                          className={cn(
+                            "rounded-lg px-2.5 py-2 font-semibold transition",
+                            reconcileAction === "mark_external_failed"
+                              ? "bg-white text-rose-700 shadow-sm"
+                              : "text-slate-600 hover:text-slate-900"
+                          )}
+                        >
+                          标记退款失败并解锁
+                        </button>
+                      </div>
+
+                      {reconcileAction === "confirm_external_succeeded" ? (
+                        <div className="space-y-1">
+                          <label className="block font-semibold text-slate-700">外部渠道退款参考号（选填）</label>
+                          <Input
+                            value={reconcileProviderRef}
+                            onChange={(e) => setReconcileProviderRef(e.target.value)}
+                            placeholder="如支付宝 / 微信 / 德云付退款流水号"
+                            disabled={reconcileSubmitting}
+                            maxLength={120}
+                            className="h-9 bg-white font-mono text-xs"
+                          />
+                        </div>
+                      ) : null}
+
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">核实说明（必填，2–300 字）*</label>
+                        <Input
+                          value={reconcileNote}
+                          onChange={(e) => setReconcileNote(e.target.value)}
+                          placeholder={
+                            reconcileAction === "mark_external_failed"
+                              ? "例如：已核对德云付后台未扣款，释放锁定后重新发起退款"
+                              : "例如：已通过支付宝手工原路退回 ¥50.00，确认结清该处理中单"
+                          }
+                          disabled={reconcileSubmitting}
+                          maxLength={300}
+                          className="h-9 bg-white text-xs"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block font-semibold text-slate-700">
+                          二次确认（请输入大写 <span className="font-mono text-rose-600">CONFIRM</span>）*
+                        </label>
+                        <Input
+                          value={reconcileConfirmText}
+                          onChange={(e) => setReconcileConfirmText(e.target.value)}
+                          placeholder="CONFIRM"
+                          disabled={reconcileSubmitting}
+                          className="h-9 bg-white font-mono text-xs"
+                        />
+                      </div>
+
+                      {reconcileError ? (
+                        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                          {reconcileError}
+                        </div>
+                      ) : null}
+
+                      <div className="flex justify-end">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={
+                            reconcileSubmitting ||
+                            reconcileNote.trim().length < 2 ||
+                            reconcileConfirmText.trim() !== "CONFIRM"
+                          }
+                          onClick={() => void handleManualReconcile()}
+                          className={cn(
+                            "h-9 rounded-xl px-4 text-xs font-semibold text-white",
+                            reconcileAction === "mark_external_failed"
+                              ? "bg-rose-600 hover:bg-rose-700"
+                              : "bg-emerald-600 hover:bg-emerald-700"
+                          )}
+                        >
+                          {reconcileSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                          {reconcileAction === "mark_external_failed"
+                            ? "确认标记失败并解锁"
+                            : `确认已退 ${formatMoney(selected.approvedAmount ?? selected.requestedAmount, selected.currency)} 并完结`}
+                        </Button>
+                      </div>
+                    </div>
+                  </DetailSection>
+                ) : null}
 
                 <DetailSection title="操作入口说明">
                   <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3.5 text-sm text-slate-700 sm:flex-row sm:items-center sm:justify-between">
