@@ -67,6 +67,9 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  typescript: {
+    ignoreBuildErrors: process.env.SKIP_NEXT_TYPECHECK === "true",
+  },
   experimental: {
     optimizePackageImports: ["lucide-react", "date-fns"],
     webpackMemoryOptimizations: true,
