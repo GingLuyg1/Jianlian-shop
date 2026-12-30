@@ -75,6 +75,11 @@ export const EN_PRODUCT_SSR_EXTRA_MAP: Record<string, string> = {
   "打开菜单": "Open Menu",
   "关闭菜单": "Close Menu",
   "© 2026 Jianlian · 一站式数字商品服务": "© 2026 Jianlian · All-in-One Digital Goods",
+  "一站式数字商品服务": "All-in-One Digital Goods",
+  "一站式": "All-in-One",
+  "本机拨号": "Dial ",
+  "或拨打": "or call",
+  "Official DirectTop-Up Card密": "Official Top-Up PIN",
 
   // Default announcement banner
   "请牢记域名www.jianlian.shop，本站不提供任何中国大陆业务。网站出售的商品以及社媒服务仅限个人或团体合法电商拓客使用。严禁任何人利用购买的商品进行任何违法犯罪活动！":
@@ -500,6 +505,8 @@ export const EN_PRODUCT_SSR_EXTRA_PATTERNS: ReadonlyArray<{
   pattern: RegExp;
   replace: (match: RegExpMatchArray) => string;
 }> = [
+  { pattern: /^©\s*(\d{4})\s*Jianlian\s*·\s*一站式[\s\S]*$/i, replace: (m) => `© ${m[1]} Jianlian · All-in-One Digital Goods` },
+  { pattern: /^\/\/\s*AT&T[\s\S]*\*888\*PIN#[\s\S]*611$/i, replace: () => "// AT&T US Official Top-Up PIN · Dial *888*PIN# or call 611" },
   { pattern: /^AT&T\s+US\s*\(仅限\s*Prepaid\s*预付费(?:Account|账号|号码)\)$/i, replace: () => "AT&T US (Prepaid accounts only)" },
   { pattern: /^\/\/\s*AT&T\s+US[\s\S]*?(\*888\*PIN#)[\s\S]*?(\d+)$/i, replace: (m) => `// AT&T US Official Top-Up PIN · Dial ${m[1]} or call ${m[2]}` },
   { pattern: /^仅限\s*Prepaid\s*预付费(?:Account|账号|号码)$/i, replace: () => "Prepaid accounts only" },
