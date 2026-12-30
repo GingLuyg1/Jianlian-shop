@@ -15,6 +15,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 function getDisplayName(user: User | null) {
   if (!user?.email) return "我的账号";
@@ -25,6 +27,8 @@ function getDisplayName(user: User | null) {
 }
 
 export default function MobileTopBarAuth() {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const router = useRouter();
   const pathname = usePathname();
   const { user: rawUser, authReady, balance, signOut } = usePublicAuthProfile();
@@ -131,7 +135,7 @@ export default function MobileTopBarAuth() {
     );
   }
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="flex shrink-0 items-center">
       <Button
         size="sm"
@@ -144,5 +148,5 @@ export default function MobileTopBarAuth() {
         </Link>
       </Button>
     </div>
-  );
+  )));
 }

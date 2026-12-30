@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 export const SIM_SERVICE_CATEGORY_ID = "94319387-0291-4e58-b9fd-e25fbdfbfaf1";
 
@@ -1808,6 +1810,8 @@ export default function SimTopupServiceProductDetails({
   product: SimTopupDetailProduct;
   skus?: SimTopupDetailSku[];
 }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const [tab, setTab] = useState<"web" | "dial">("web");
   const carrierKey = resolveSimTopupCarrier(product) ?? "generic";
@@ -1828,7 +1832,7 @@ export default function SimTopupServiceProductDetails({
 
   const isExternalUrl = profile.officialHref.startsWith("http");
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-6 w-full space-y-5 sm:mt-8 sm:space-y-6">
       {/* 1. 运营商专属旗舰 Hero + 4 格核心参数条 + 6 大带徽章亮点卡片 */}
       <section className={`overflow-hidden rounded-2xl border ${theme.accentBorder} bg-white shadow-sm`}>
@@ -2229,5 +2233,5 @@ export default function SimTopupServiceProductDetails({
         </div>
       </section>
     </div>
-  );
+  )));
 }

@@ -39,6 +39,8 @@ import {
 import type { SkuOption } from "@/components/checkout/checkout-helpers";
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 export type { SimDetailLayoutVariant };
 
@@ -213,6 +215,8 @@ export default function StructuredSimProductDetails({
   product,
   skuOptions,
 }: StructuredSimProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const parsed = parseStructuredSimDetail(product.detail || product.description || "");
   if (!parsed) return null;
 
@@ -792,7 +796,7 @@ export default function StructuredSimProductDetails({
   // =========================================================================
   // 版型 5：暖金票据券版（注册卡 / 成品接码卡 — 对标 Haha 经典票据质感）
   // =========================================================================
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
       <section className="relative overflow-hidden rounded-3xl border border-amber-200/80 bg-[#fdfbf7] p-5 text-slate-900 shadow-sm sm:p-7">
         <div className="pointer-events-none absolute -right-20 -top-20 h-60 w-60 rounded-full bg-amber-400/15 blur-3xl" />
@@ -944,5 +948,5 @@ export default function StructuredSimProductDetails({
 
       <ShippingAndSupportFooter shipping={parsed.shipping} shippingMode={shippingMode} isEsim={false} isCloud={false} />
     </div>
-  );
+  )));
 }

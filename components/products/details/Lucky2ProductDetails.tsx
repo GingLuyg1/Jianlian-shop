@@ -23,6 +23,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface Lucky2ProductDetailsProps {
   product: {
@@ -36,6 +38,8 @@ interface Lucky2ProductDetailsProps {
 }
 
 export default function Lucky2ProductDetails({ product }: Lucky2ProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const comparisonItems = [
     {
       category: "持有与保号成本",
@@ -140,7 +144,7 @@ export default function Lucky2ProductDetails({ product }: Lucky2ProductDetailsPr
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 space-y-8">
       {/* 1. 独家视觉 Header Banner */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-red-950 via-rose-900 to-amber-950 p-6 text-white shadow-xl sm:p-8">
@@ -338,5 +342,5 @@ export default function Lucky2ProductDetails({ product }: Lucky2ProductDetailsPr
         </button>
       </div>
     </div>
-  );
+  )));
 }

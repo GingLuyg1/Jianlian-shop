@@ -19,6 +19,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface MovistarSimProductDetailsProps {
   product: {
@@ -32,6 +34,8 @@ interface MovistarSimProductDetailsProps {
 }
 
 export default function MovistarSimProductDetails({ product }: MovistarSimProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const networkMetrics = [
     { label: "运营商归属", value: "Telefónica 西班牙电信", sub: "百年国家级电信集团", color: "text-blue-700" },
     { label: "西班牙本土覆盖率", value: "99%+ 全境覆盖", sub: "基站数量居全国第一", color: "text-emerald-700" },
@@ -77,7 +81,7 @@ export default function MovistarSimProductDetails({ product }: MovistarSimProduc
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 space-y-8">
       {/* 1. 皇家深蓝 Header */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 p-6 text-white shadow-xl sm:p-8">
@@ -189,5 +193,5 @@ export default function MovistarSimProductDetails({ product }: MovistarSimProduc
         </button>
       </div>
     </div>
-  );
+  )));
 }

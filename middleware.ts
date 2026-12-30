@@ -117,6 +117,9 @@ function buildForwardedHeaders(request: NextRequest, pathname: string) {
   // Strip any client-supplied internal header and stamp trusted pathname for app/admin/layout.tsx.
   nextHeaders.delete("x-admin-pathname");
   nextHeaders.set("x-admin-pathname", pathname);
+  nextHeaders.delete("x-storefront-locale");
+  const routeLocale = pathname === "/en" || pathname.startsWith("/en/") ? "en" : "zh-CN";
+  nextHeaders.set("x-storefront-locale", routeLocale);
   return nextHeaders;
 }
 

@@ -62,6 +62,8 @@ import {
   VodafoneSimProductDetails,
 } from "@/components/checkout/checkout-detail-registry";
 import { DetailMetric, ProductArtwork } from "@/components/checkout/CheckoutProductWidgets";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 const AntigravityVerifyPassDetails = dynamic(
   () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.AntigravityVerifyPassDetails),
@@ -121,6 +123,8 @@ export function CheckoutLoadingShell({
   layoutHint?: Partial<CheckoutLayoutHint> | null;
   onClose?: () => void;
 } = {}) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const inner = (
     <CheckoutModalSkeleton
       isModal={isModal}
@@ -132,11 +136,11 @@ export function CheckoutLoadingShell({
     />
   );
   if (isModal) return inner;
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <PublicLayout mobileNavigationUntilLg viewportLocked contentClassName="mx-auto max-w-[1520px] py-3 lg:mt-0 lg:overflow-hidden">
       {inner}
     </PublicLayout>
-  );
+  )));
 }
 
 export function ProductDetailCard({
@@ -154,6 +158,8 @@ export function ProductDetailCard({
   closeHref: string;
   isModal?: boolean;
 }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const router = useRouter();
   const { isMobile } = useMobileStorefront();
   const family = resolveRechargeProductFamily(product);
@@ -183,7 +189,7 @@ export function ProductDetailCard({
     };
   }, [product.id, loading, isMobile, isModal]);
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <Card data-testid="checkout-product-detail" className={cn("relative h-auto min-h-0 overflow-hidden rounded-b-none lg:h-full", isModal && "!border-0 !bg-transparent !shadow-none !rounded-t-[18px] !rounded-b-none")}>
       {!isModal ? (
         <button
@@ -438,7 +444,7 @@ export function ProductDetailCard({
         />
       ) : null}
     </Card>
-  );
+  )));
 }
 
 function AppleGiftCardDetails({

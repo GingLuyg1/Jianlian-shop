@@ -24,6 +24,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface TMobileProductDetailsProps {
   product: {
@@ -37,6 +39,8 @@ interface TMobileProductDetailsProps {
 }
 
 export default function TMobileProductDetails({ product }: TMobileProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const coreMetrics = [
     {
       label: "号码归属地",
@@ -154,7 +158,7 @@ export default function TMobileProductDetails({ product }: TMobileProductDetails
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 space-y-7">
       {/* 顶部 T-Mobile 洋红旗舰 Hero 横幅 */}
       <section className="relative overflow-hidden rounded-3xl border border-pink-500/30 bg-gradient-to-br from-slate-950 via-pink-950/60 to-slate-950 p-6 text-white shadow-xl sm:p-8">
@@ -437,5 +441,5 @@ export default function TMobileProductDetails({ product }: TMobileProductDetails
         </div>
       </div>
     </div>
-  );
+  )));
 }

@@ -16,6 +16,8 @@ import {
 import type { Product } from "@/lib/types";
 import { resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 /**
  * 谷歌 Gmail 邮箱成品号通用富样式详情页组件：
@@ -23,6 +25,8 @@ import { openPublicSupport } from "@/lib/support/open-public-support";
  * - 内置醒目登录防验证提示与网易邮箱大师官方下载超链接（https://dashi.163.com）。
  */
 export default function GmailAccountProductDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const deliveryCopy = resolvePublicDeliveryCopy({
     deliveryType: (product as unknown as { delivery_type?: string | null }).delivery_type,
     deliveryMethod: product.deliveryMethod,
@@ -119,7 +123,7 @@ export default function GmailAccountProductDetails({ product }: { product: Produ
     ],
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div data-testid="gmail-account-rich-details" className="mt-8 w-full space-y-5">
       {/* 顶部主头图 */}
       <section className="overflow-hidden rounded-2xl border border-blue-200/80 bg-white shadow-sm">
@@ -301,5 +305,5 @@ export default function GmailAccountProductDetails({ product }: { product: Produ
         </ul>
       </section>
     </div>
-  );
+  )));
 }

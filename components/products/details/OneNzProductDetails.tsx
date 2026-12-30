@@ -25,6 +25,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface OneNzProductDetailsProps {
   product: {
@@ -38,6 +40,8 @@ interface OneNzProductDetailsProps {
 }
 
 export default function OneNzProductDetails({ product }: OneNzProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const supportedPills = [
     { name: "ChatGPT / OpenAI", cat: "AI 顶流", color: "bg-emerald-50 text-emerald-800 border-emerald-200" },
@@ -77,7 +81,7 @@ export default function OneNzProductDetails({ product }: OneNzProductDetailsProp
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-6">
       {/* 极光翡翠翠绿 · 资产仪表盘 Hero */}
       <section className="relative overflow-hidden rounded-3xl border border-emerald-400/40 bg-gradient-to-br from-emerald-600 via-teal-700 to-slate-900 p-6 text-white shadow-xl sm:p-8">
@@ -290,5 +294,5 @@ export default function OneNzProductDetails({ product }: OneNzProductDetailsProp
         </div>
       </div>
     </div>
-  );
+  )));
 }

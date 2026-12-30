@@ -31,6 +31,8 @@ import {
   type GiftCardDetailProduct,
   type GiftCardDetailSku,
 } from "./gift-card-brand-catalog";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 const HIGHLIGHT_ICONS = [ShieldCheck, Zap, CreditCard, Gift, Clock3, Globe];
 
@@ -41,6 +43,8 @@ export default function BrandGiftCardProductDetails({
   product: GiftCardDetailProduct;
   skus?: GiftCardDetailSku[];
 }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const [tab, setTab] = useState<"primary" | "secondary">("primary");
   const brandKey = resolveGiftCardBrand(product);
@@ -67,7 +71,7 @@ export default function BrandGiftCardProductDetails({
   const warnings = brand.warnings(region.regionLabel, region.countryName, region.currencyCode);
   const faqs = brand.faqs(region.regionLabel, region.countryName, region.currencyCode, region.code);
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-6 w-full space-y-5 sm:mt-8 sm:space-y-6">
       {/* 1. 品牌专属旗舰 Hero + 4 格核心参数 + 6 大核心亮点卡片 */}
       <section className={`overflow-hidden rounded-2xl border ${theme.accentBorder} bg-white shadow-sm`}>
@@ -439,5 +443,5 @@ export default function BrandGiftCardProductDetails({
         </div>
       </section>
     </div>
-  );
+  )));
 }

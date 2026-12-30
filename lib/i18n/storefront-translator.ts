@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import type { DynamicPatternRule } from "./dynamic-patterns";
 import {
   convertCnyTextToUsd,
@@ -1247,22 +1248,27 @@ export function applyStorefrontLocale(locale: StorefrontLocale) {
 }
 
 export function useStorefrontLocale() {
-  const [locale, setLocale] = useState<StorefrontLocale>("zh-CN");
+  const pathname = usePathname();
+  const routeLocale: StorefrontLocale =
+    pathname === "/en" || pathname?.startsWith("/en/") ? "en" : "zh-CN";
+  const [locale, setLocale] = useState<StorefrontLocale>(routeLocale);
 
   useEffect(() => {
-    setLocale(getSavedStorefrontLocale());
+    const nextInitial: StorefrontLocale =
+      routeLocale === "en" ? "en" : getSavedStorefrontLocale();
+    setLocale(nextInitial);
 
     const handleLocaleEvent = (event: Event) => {
       const detail = (event as CustomEvent<{ locale?: StorefrontLocale }>).detail;
       if (detail?.locale === "en" || detail?.locale === "zh-CN") {
         setLocale(detail.locale);
       } else {
-        setLocale(getSavedStorefrontLocale());
+        setLocale(routeLocale === "en" ? "en" : getSavedStorefrontLocale());
       }
     };
     const handleStorage = (event: StorageEvent) => {
       if (event.key !== STOREFRONT_LOCALE_STORAGE_KEY) return;
-      const next = getSavedStorefrontLocale();
+      const next = routeLocale === "en" ? "en" : getSavedStorefrontLocale();
       setLocale(next);
       applyStorefrontLocale(next);
     };
@@ -1273,7 +1279,7 @@ export function useStorefrontLocale() {
       window.removeEventListener(STOREFRONT_LOCALE_CHANGE_EVENT, handleLocaleEvent);
       window.removeEventListener("storage", handleStorage);
     };
-  }, []);
+  }, [routeLocale]);
 
   const toggleLocale = () => {
     const next: StorefrontLocale = locale === "zh-CN" ? "en" : "zh-CN";

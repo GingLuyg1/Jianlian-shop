@@ -29,6 +29,7 @@ import { resolveClaudeManualVariant, type ClaudeManualVariant } from "@/lib/prod
 import { resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 /**
  * 详情横幅主标题精炼器：顶部商品卡片已经完整展示了带 `|` 规格串的 SKU 全名，
@@ -69,6 +70,8 @@ function parseAppleIdProfile(product: Product) {
 }
 
 export function GeminiIosOfficialDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const { locale } = useStorefrontLocale();
   const isEn = locale === "en";
   const lowerName = product.name.toLowerCase();
@@ -371,7 +374,7 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
         "虚拟订阅服务一旦开始充值或开通成功，非商品/渠道原因不支持无理由退换；如遇到账延迟或状态异常，请第一时间联系在线客服排查。",
       ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div data-testid="gemini-ios-official-details" className="mt-8 w-full space-y-5">
       {/* 拍前必读 · 账号资格自检（无0元购 · 不可覆盖） */}
       <section className="rounded-2xl border-2 border-amber-300/90 bg-gradient-to-br from-amber-50/85 via-orange-50/40 to-white p-5 shadow-xs">
@@ -694,10 +697,12 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
 
       <GeminiGoogleTutorialFooter />
     </div>
-  );
+  )));
 }
 
 export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const deliveryCopy = resolvePublicDeliveryCopy({
     deliveryType: (product as unknown as { delivery_type?: string | null }).delivery_type,
@@ -735,7 +740,7 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
     ],
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-5">
       {/* 顶部醒目红字风控与免责警示 */}
       <section className="rounded-2xl border-2 border-red-300 bg-red-50/85 p-5 shadow-xs">
@@ -906,10 +911,12 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
         </ul>
       </section>
     </div>
-  );
+  )));
 }
 
 export function AntigravityVerifyPassDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const { locale } = useStorefrontLocale();
   const isEn = locale === "en";
@@ -1030,7 +1037,7 @@ export function AntigravityVerifyPassDetails({ product }: { product: Product }) 
         ],
       ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div data-testid="antigravity-verify-pass-details" className="mt-8 w-full space-y-5">
       {/* 顶部最高优先级红色警戒卡 + 双选项对比示例图 */}
       <section className="rounded-2xl border-2 border-red-300 bg-red-50/90 p-5 shadow-xs">
@@ -1210,10 +1217,12 @@ export function AntigravityVerifyPassDetails({ product }: { product: Product }) 
         </div>
       </section>
     </div>
-  );
+  )));
 }
 
 export function GeminiGmailFixGuideDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const methods = [
     {
@@ -1238,7 +1247,7 @@ export function GeminiGmailFixGuideDetails({ product }: { product: Product }) {
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-5">
       {/* 顶部醒目红字免责声明 */}
       <section className="rounded-2xl border-2 border-red-300 bg-red-50/85 p-5 shadow-xs">
@@ -1373,10 +1382,12 @@ export function GeminiGmailFixGuideDetails({ product }: { product: Product }) {
         </div>
       </section>
     </div>
-  );
+  )));
 }
 
 export function AppleIdCustomDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const highlights = [
     {
@@ -1480,7 +1491,7 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-5">
       <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
         <div className="relative bg-gradient-to-br from-slate-900 via-blue-900 to-indigo-900 px-6 py-8 text-white">
@@ -1642,10 +1653,12 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
         </ul>
       </section>
     </div>
-  );
+  )));
 }
 
 export function AppleIdDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const profile = parseAppleIdProfile(product);
   const { isNoSecurity, bannerTitle } = profile;
@@ -1950,7 +1963,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-5">
       <section className="overflow-hidden rounded-2xl border border-sky-200 bg-white">
         <div className="relative bg-gradient-to-br from-sky-500 via-blue-600 to-blue-900 px-6 py-7 text-white">
@@ -2149,10 +2162,12 @@ export function AppleIdDetails({ product }: { product: Product }) {
         </button>
       </div>
     </div>
-  );
+  )));
 }
 
 export function GptPremadeAccountDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const deliveryCopy = resolvePublicDeliveryCopy({
     deliveryType: (product as unknown as { delivery_type?: string | null }).delivery_type,
@@ -2194,7 +2209,7 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
     ["推荐配置", "配合指纹浏览器独立环境或无痕浏览器窗口使用，杜绝多账号共用同一浏览器缓存导致风控关联"],
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-6">
       {/* 1. 第一栏：产品介绍和特点 */}
       <section className="relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-teal-500/10 p-5 sm:p-6">
@@ -2411,7 +2426,7 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
         </div>
       </section>
     </div>
-  );
+  )));
 }
 
 function ChatGptGuideHeroBanner({
@@ -2450,6 +2465,8 @@ function ChatGptGuideHeroBanner({
 }
 
 export function GptRechargeDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const steps = [
     {
       num: "1",
@@ -2486,7 +2503,7 @@ export function GptRechargeDetails({ product }: { product: Product }) {
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-5">
       {/* 头部品牌横幅：服务亮点与商品说明与交付规则 */}
       <section className="relative overflow-hidden rounded-2xl border border-orange-200/90 bg-gradient-to-br from-orange-500/10 via-amber-500/5 to-orange-500/10 p-5 sm:p-6">
@@ -2634,10 +2651,12 @@ export function GptRechargeDetails({ product }: { product: Product }) {
         </ul>
       </section>
     </div>
-  );
+  )));
 }
 
 export function GrokRechargeDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const highlights = [
     {
       icon: Zap,
@@ -2700,7 +2719,7 @@ export function GrokRechargeDetails({ product }: { product: Product }) {
     "常见封号原因包括：批量注册的 3.5 账号、账号共享、频繁更换 IP、敏感问题、翻译敏感话术等，封号通常不是充值本身导致。",
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-5">
       <section className="rounded-2xl border border-sky-200 bg-sky-50/70 p-5">
         <div className="inline-flex rounded-full border border-sky-200 bg-white px-3 py-1 text-xs font-semibold text-sky-700">
@@ -2798,7 +2817,7 @@ export function GrokRechargeDetails({ product }: { product: Product }) {
         </ul>
       </section>
     </div>
-  );
+  )));
 }
 
 function renderTextWithLinks(text: string) {
@@ -2925,6 +2944,8 @@ function GeminiGoogleTutorialFooter() {
 }
 
 export function GeminiRechargeDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const isLegacyPixelTemplate = GEMINI_RECHARGE_PRODUCT_IDS.includes(product.id);
   const customDetail = (product.detail || "").trim();
 
@@ -3024,7 +3045,7 @@ export function GeminiRechargeDetails({ product }: { product: Product }) {
     "账号异常、频繁更换 IP、地区不匹配、共享账号或违规使用导致的限制，通常不属于商品本身问题。",
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-5">
       <section className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5">
         <div className="inline-flex rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-semibold text-indigo-700">
@@ -3125,10 +3146,12 @@ export function GeminiRechargeDetails({ product }: { product: Product }) {
 
       <GeminiGoogleTutorialFooter />
     </div>
-  );
+  )));
 }
 
 export function ClaudeManualServiceDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const variant = resolveClaudeManualVariant(product);
   const isVerificationChannel =
     variant === "kyc_us" ||
@@ -3371,7 +3394,7 @@ export function ClaudeManualServiceDetails({ product }: { product: Product }) {
 
   const activeConfig = configMap[variant];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-5">
       {/* 顶部人工发货必读提醒（客服按钮统一收敛至下方主头图，避免重复） */}
       <section className="rounded-2xl border-2 border-amber-300 bg-amber-50/90 p-5 shadow-xs">
@@ -3500,7 +3523,7 @@ export function ClaudeManualServiceDetails({ product }: { product: Product }) {
         </ul>
       </section>
     </div>
-  );
+  )));
 }
 
 function RechargeLink({ href, label = "自助兑换站" }: { href: string; label?: string }) {

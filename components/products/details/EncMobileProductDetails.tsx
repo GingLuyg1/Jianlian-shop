@@ -21,6 +21,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface EncMobileProductDetailsProps {
   product: {
@@ -92,9 +94,11 @@ const PENETRATION_MATRIX = [
 ];
 
 export default function EncMobileProductDetails({ product }: EncMobileProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const [selectedBand, setSelectedBand] = useState(0);
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-8 select-none">
       {/* 1. 赛博 5G 极客终端 Hero Console */}
       <section className="relative overflow-hidden rounded-3xl border border-emerald-500/30 bg-[#090d16] p-6 text-white shadow-[0_20px_60px_-15px_rgba(0,255,157,0.15)] sm:p-8">
@@ -339,5 +343,5 @@ export default function EncMobileProductDetails({ product }: EncMobileProductDet
         </div>
       </section>
     </div>
-  );
+  )));
 }

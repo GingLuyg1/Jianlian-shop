@@ -14,6 +14,8 @@ import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { getProductImage, type SkuOption } from "@/components/checkout/checkout-helpers";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 export function SkuSelector({
   options,
@@ -26,11 +28,13 @@ export function SkuSelector({
   onSelectSku: (skuId: string) => void;
   disabled?: boolean;
 }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const [hoveredSkuId, setHoveredSkuId] = useState<string | null>(null);
 
   if (options.length <= 1) return null;
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div onMouseLeave={() => setHoveredSkuId(null)}>
       <div className="grid grid-cols-2 gap-2.5">
         {options.map((sku) => {
@@ -129,7 +133,7 @@ export function SkuSelector({
         })}
       </div>
     </div>
-  );
+  )));
 }
 
 export function resolveArtworkGlowColor(product: Product): string {
@@ -146,6 +150,8 @@ export function resolveArtworkGlowColor(product: Product): string {
 }
 
 export function ProductArtwork({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const imageSrc = getProductImage(product);
   const stageRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef(0);
@@ -252,7 +258,7 @@ export function ProductArtwork({ product }: { product: Product }) {
   const effectiveRx = tilt.rx * pressGain;
   const effectiveRy = tilt.ry * pressGain;
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div
       ref={stageRef}
       data-testid="product-artwork-stage"
@@ -362,7 +368,7 @@ export function ProductArtwork({ product }: { product: Product }) {
         />
       </div>
     </div>
-  );
+  )));
 }
 
 export function DetailMetric({
@@ -380,7 +386,9 @@ export function DetailMetric({
   success?: boolean;
   danger?: boolean;
 }) {
-  return (
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="min-w-0">
       <div className="truncate text-[11px] text-muted-foreground sm:text-sm">{label}</div>
       <div
@@ -399,7 +407,7 @@ export function DetailMetric({
         ) : null}
       </div>
     </div>
-  );
+  )));
 }
 
 export function getProductFallbackIcon(product: Product) {

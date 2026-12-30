@@ -64,6 +64,8 @@ import { JianlianBrandLockup } from "@/components/brand/JianlianBrandLockup";
 import SidebarSlidingList from "./SidebarSlidingList";
 import styles from "./PublicSidebarGlass.module.css";
 import selectionMotion from "@/components/ui/SelectionMotion.module.css";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 const menuItems = [
   { label: "首页", href: "/", icon: Home },
@@ -140,6 +142,8 @@ export default function PublicSidebar({
   revealOnMount = false,
   edgeHandleVariant = "caramel",
 }: PublicSidebarProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const pathname = usePathname();
   const router = useRouter();
   const { isMobile } = useMobileStorefront();
@@ -1240,7 +1244,7 @@ export default function PublicSidebar({
     </button>
   ) : null;
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <>
       {drawerMode && !isMobile ? (
         <div
@@ -1336,5 +1340,5 @@ export default function PublicSidebar({
         </div>
       </aside>
     </>
-  );
+  )));
 }

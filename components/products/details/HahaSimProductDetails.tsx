@@ -25,6 +25,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface HahaSimProductDetailsProps {
   product: {
@@ -38,10 +40,12 @@ interface HahaSimProductDetailsProps {
 }
 
 export default function HahaSimProductDetails({ product }: HahaSimProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const [activeBillTab, setActiveBillTab] = useState<"standard" | "comparison">("standard");
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-8 select-none">
       {/* 1. 经典票据质感 Hero Ledger Card */}
       <section className="relative overflow-hidden rounded-3xl border border-amber-200/80 bg-[#fdfbf7] p-6 text-slate-900 shadow-md sm:p-8">
@@ -261,5 +265,5 @@ export default function HahaSimProductDetails({ product }: HahaSimProductDetails
         </div>
       </section>
     </div>
-  );
+  )));
 }

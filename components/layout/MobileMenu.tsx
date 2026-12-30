@@ -59,6 +59,8 @@ import {
   SheetTrigger,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 const menuItems = [
   { label: "首页", href: "/", icon: Home },
@@ -85,6 +87,8 @@ type MobileMenuProps = {
 };
 
 export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = false }: MobileMenuProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -208,7 +212,7 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
     return normalizedPathname.startsWith(href);
   };
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <Sheet
       open={open}
       onOpenChange={(nextOpen) => {
@@ -562,5 +566,5 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
         ) : null}
       </SheetContent>
     </Sheet>
-  );
+  )));
 }

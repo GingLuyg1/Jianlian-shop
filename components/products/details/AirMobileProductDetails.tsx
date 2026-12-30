@@ -23,6 +23,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface AirMobileProductDetailsProps {
   product: {
@@ -36,6 +38,8 @@ interface AirMobileProductDetailsProps {
 }
 
 export default function AirMobileProductDetails({ product }: AirMobileProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const paygoFeatures = [
     {
       title: "极致低月租",
@@ -109,7 +113,7 @@ export default function AirMobileProductDetails({ product }: AirMobileProductDet
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 space-y-8">
       {/* 1. 蔚蓝极客 Header */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-sky-950 via-slate-900 to-indigo-950 p-6 text-white shadow-xl sm:p-8">
@@ -262,5 +266,5 @@ export default function AirMobileProductDetails({ product }: AirMobileProductDet
         </button>
       </div>
     </div>
-  );
+  )));
 }

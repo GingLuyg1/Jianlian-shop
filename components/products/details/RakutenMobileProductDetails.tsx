@@ -26,6 +26,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface RakutenMobileProductDetailsProps {
   product: {
@@ -39,6 +41,8 @@ interface RakutenMobileProductDetailsProps {
 }
 
 export default function RakutenMobileProductDetails({ product }: RakutenMobileProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const comparisonItems = [
     {
@@ -74,7 +78,7 @@ export default function RakutenMobileProductDetails({ product }: RakutenMobilePr
     { key: "APN 协议", val: "IPv4 / IPv6" },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-6">
       {/* 科技极客黑曜红主卡：日系双栏信息流 */}
       <section className="relative overflow-hidden rounded-3xl border border-rose-500/30 bg-gradient-to-br from-slate-950 via-[#180a0e] to-slate-900 p-6 text-white shadow-xl sm:p-8">
@@ -253,5 +257,5 @@ export default function RakutenMobileProductDetails({ product }: RakutenMobilePr
         </div>
       </div>
     </div>
-  );
+  )));
 }

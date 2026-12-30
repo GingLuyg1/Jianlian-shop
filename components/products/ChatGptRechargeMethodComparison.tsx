@@ -1,3 +1,5 @@
+"use client";
+
 import type { ReactNode } from "react";
 import {
   AppWindow,
@@ -9,6 +11,8 @@ import {
   Smartphone,
   Sparkles,
 } from "lucide-react";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 const methods = [
   {
@@ -67,7 +71,9 @@ function CompactList({ values }: { values: readonly string[] }) {
 }
 
 export default function ChatGptRechargeMethodComparison() {
-  return (
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
+  return localizeReactNodeForEn(__jlIsEn, ((
     <section
       data-testid="chatgpt-recharge-method-comparison"
       className="overflow-hidden rounded-2xl border border-orange-200 bg-white"
@@ -131,5 +137,5 @@ export default function ChatGptRechargeMethodComparison() {
         </div>
       </div>
     </section>
-  );
+  )));
 }

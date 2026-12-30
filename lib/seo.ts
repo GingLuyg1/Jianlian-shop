@@ -664,7 +664,20 @@ export function productJsonLd(
       : now.toISOString();
   const isPhysicalShipping = product.delivery_type === "shipping";
   const servedRegions = ["HK", "US", "SG", "JP", "GB"];
-  const rawName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
+  const enOverrideName =
+    product.metadata &&
+    typeof product.metadata === "object" &&
+    !Array.isArray(product.metadata) &&
+    product.metadata.en &&
+    typeof product.metadata.en === "object" &&
+    !Array.isArray(product.metadata.en) &&
+    typeof (product.metadata.en as Record<string, unknown>).name === "string"
+      ? String((product.metadata.en as Record<string, unknown>).name).trim()
+      : "";
+  const rawName =
+    locale === "en"
+      ? enOverrideName || translateSeoTextToEnglish(product.name) || product.name
+      : product.name;
   const safeRawName =
     locale === "en" && hasSignificantCjkText(rawName)
       ? `${normalizeMerchantSku(product.slug, product.id)} — ${SITE_NAME}`
@@ -830,7 +843,20 @@ export function productBreadcrumbJsonLd(
       item: absoluteUrl(`${prefix}${category.path}`),
     });
   }
-  const rawName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
+  const enOverrideName =
+    product.metadata &&
+    typeof product.metadata === "object" &&
+    !Array.isArray(product.metadata) &&
+    product.metadata.en &&
+    typeof product.metadata.en === "object" &&
+    !Array.isArray(product.metadata.en) &&
+    typeof (product.metadata.en as Record<string, unknown>).name === "string"
+      ? String((product.metadata.en as Record<string, unknown>).name).trim()
+      : "";
+  const rawName =
+    locale === "en"
+      ? enOverrideName || translateSeoTextToEnglish(product.name) || product.name
+      : product.name;
   const publicSlug = toPublicProductSlug(product.slug) || product.id;
   const safeBreadcrumbName =
     locale === "en" && hasSignificantCjkText(rawName)

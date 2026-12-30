@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 export interface AppleGiftCardDetailProduct {
   id?: string;
@@ -489,6 +491,8 @@ export default function AppleGiftCardProductDetails({
   product: AppleGiftCardDetailProduct;
   skus?: AppleGiftCardDetailSku[];
 }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const [deviceTab, setDeviceTab] = useState<"ios" | "mac">("ios");
   const region = resolveRegionProfile(product);
@@ -668,7 +672,7 @@ export default function AppleGiftCardProductDetails({
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-6 w-full space-y-5 sm:mt-8">
       {/* 1. 旗舰黑金 + 暖铜光感头图区 */}
       <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
@@ -1107,5 +1111,5 @@ export default function AppleGiftCardProductDetails({
         </div>
       </div>
     </div>
-  );
+  )));
 }

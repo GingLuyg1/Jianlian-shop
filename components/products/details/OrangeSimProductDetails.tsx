@@ -19,6 +19,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface OrangeSimProductDetailsProps {
   product: {
@@ -32,6 +34,8 @@ interface OrangeSimProductDetailsProps {
 }
 
 export default function OrangeSimProductDetails({ product }: OrangeSimProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const euCountries = [
     "西班牙", "法国", "德国", "意大利", "葡萄牙",
     "荷兰", "比利时", "瑞士", "奥地利", "希腊",
@@ -77,7 +81,7 @@ export default function OrangeSimProductDetails({ product }: OrangeSimProductDet
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 space-y-8">
       {/* 1. 活力橙 Header */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-orange-950 via-zinc-900 to-amber-950 p-6 text-white shadow-xl sm:p-8">
@@ -194,5 +198,5 @@ export default function OrangeSimProductDetails({ product }: OrangeSimProductDet
         </button>
       </div>
     </div>
-  );
+  )));
 }

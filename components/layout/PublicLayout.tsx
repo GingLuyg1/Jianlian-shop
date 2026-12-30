@@ -36,6 +36,8 @@ import { clearPublicProductPages } from "@/lib/catalog/public-product-query-cach
 import { invalidatePublicRechargeChannels, schedulePublicRechargeChannelsPrefetch } from "@/lib/catalog/public-recharge-channels";
 import { ensureAccountRecordPreload } from "@/lib/account/record-auth";
 import { applyStorefrontLocale, getSavedStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface PublicLayoutProps {
   children: ReactNode;
@@ -100,6 +102,8 @@ function resolveSupportTelegramUrl(value: string | undefined) {
 }
 
 function PublicLayoutContent({ children, contentClassName, viewportLocked = false, mobileViewportLocked = false, mobileNavigationUntilLg = false, immersiveHome = false, drawerSidebar = false, mobileFooterBottomInset = false }: PublicLayoutProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const [supportOpen, setSupportOpen] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
   const [homeSidebarOpen, setHomeSidebarOpen] = useState(false);
@@ -431,7 +435,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
 
   const effectivePreviewMaxWidth = previewWidth ? `${previewWidth}px` : undefined;
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div
       ref={layoutRootRef}
       data-storefront-ui
@@ -901,5 +905,5 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         </DialogContent>
       </Dialog>
     </div>
-  );
+  )));
 }

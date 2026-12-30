@@ -23,6 +23,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface UltraMobileProductDetailsProps {
   product: {
@@ -36,6 +38,8 @@ interface UltraMobileProductDetailsProps {
 }
 
 export default function UltraMobileProductDetails({ product }: UltraMobileProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const [activeTab, setActiveTab] = useState<"finance" | "ai" | "social" | "ecommerce">("finance");
 
   const tabContent = {
@@ -93,7 +97,7 @@ export default function UltraMobileProductDetails({ product }: UltraMobileProduc
     ["号码格式", "美国本土原生手机号码段（+1 xxx xxx xxxx，正规真实运营商属性）"],
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-6">
       {/* 现代高奢 Hero Banner */}
       <section className="relative overflow-hidden rounded-3xl border border-purple-300/30 bg-gradient-to-br from-[#1a0f2e] via-[#24123a] to-slate-900 p-6 text-white shadow-xl sm:p-8">
@@ -367,5 +371,5 @@ export default function UltraMobileProductDetails({ product }: UltraMobileProduc
         </div>
       </div>
     </div>
-  );
+  )));
 }

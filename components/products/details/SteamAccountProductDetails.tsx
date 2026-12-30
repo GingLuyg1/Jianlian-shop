@@ -15,6 +15,8 @@ import {
 import type { Product } from "@/lib/types";
 import { resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 /**
  * Steam 低价区账号成品号专属富样式详情页组件：
@@ -22,6 +24,8 @@ import { openPublicSupport } from "@/lib/support/open-public-support";
  * - 内置低价区防红信、防跨区锁区、首次登录与改密换绑规范。
  */
 export default function SteamAccountProductDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const deliveryCopy = resolvePublicDeliveryCopy({
     deliveryType: (product as unknown as { delivery_type?: string | null }).delivery_type,
     deliveryMethod: product.deliveryMethod,
@@ -100,7 +104,7 @@ export default function SteamAccountProductDetails({ product }: { product: Produ
     { label: "售后窗口", value: "首登核验（收货 24 小时内未改密前异常可联系处理）" },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div data-testid="steam-account-rich-details" className="mt-8 w-full space-y-5">
       <div className="rounded-2xl border border-orange-200/80 bg-gradient-to-br from-orange-50/90 via-white to-amber-50/70 p-5 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
@@ -200,5 +204,5 @@ export default function SteamAccountProductDetails({ product }: { product: Produ
         </div>
       </div>
     </div>
-  );
+  )));
 }

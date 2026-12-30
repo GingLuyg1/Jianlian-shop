@@ -24,6 +24,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface EuropeanSimProductDetailsProps {
   product: {
@@ -67,13 +69,15 @@ const COUNTRIES: CountryInfo[] = [
 ];
 
 export default function EuropeanSimProductDetails({ product }: EuropeanSimProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const [selectedRegion, setSelectedRegion] = useState<"all" | "west" | "south" | "central" | "north">("all");
 
   const filteredCountries = selectedRegion === "all"
     ? COUNTRIES
     : COUNTRIES.filter((c) => c.region === selectedRegion);
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-8 select-none">
       {/* 1. 皇家欧蓝头等舱登机通票式 Hero Card (Euro Travel Boarding Pass) */}
       <section className="relative overflow-hidden rounded-3xl border border-blue-400/30 bg-[#0c1838] p-6 text-white shadow-2xl sm:p-8">
@@ -273,5 +277,5 @@ export default function EuropeanSimProductDetails({ product }: EuropeanSimProduc
         </div>
       </section>
     </div>
-  );
+  )));
 }

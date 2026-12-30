@@ -19,6 +19,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface VodafoneSimProductDetailsProps {
   product: {
@@ -32,6 +34,8 @@ interface VodafoneSimProductDetailsProps {
 }
 
 export default function VodafoneSimProductDetails({ product }: VodafoneSimProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const fintechMatrix = [
     { name: "Wise (TransferWise)", type: "国际多币种账户", status: "完美支持", desc: "大额跨国资金流转与绑定接收动态 SMS 验证码" },
     { name: "N26 德国数字银行", type: "欧洲纯正 IBAN", status: "最高权重", desc: "官方认可物理实体号码，秒过风控与护照开户核验" },
@@ -79,7 +83,7 @@ export default function VodafoneSimProductDetails({ product }: VodafoneSimProduc
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 space-y-8">
       {/* 1. 沃达丰烈焰红 Header */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-red-950 via-zinc-900 to-rose-950 p-6 text-white shadow-xl sm:p-8">
@@ -201,5 +205,5 @@ export default function VodafoneSimProductDetails({ product }: VodafoneSimProduc
         </button>
       </div>
     </div>
-  );
+  )));
 }

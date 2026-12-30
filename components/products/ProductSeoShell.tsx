@@ -52,6 +52,7 @@ function pickPublicProductMetadata(raw: Record<string, unknown> | null | undefin
     "region",
     "country",
     "sales_boost",
+    "en",
   ]) {
     if (key in raw) safe[key] = raw[key];
   }

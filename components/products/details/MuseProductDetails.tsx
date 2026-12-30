@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 
 import type { Product } from "@/lib/types";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 export function isMuseInviteBoostProduct(
   product: { name?: string | null; slug?: string | null; detail?: string | null; description?: string | null } | null | undefined
@@ -21,6 +23,8 @@ export function isMuseInviteBoostProduct(
 }
 
 export default function MuseProductDetails({ product }: { product: Product }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const isInviteBoost = isMuseInviteBoostProduct(product);
 
   if (isInviteBoost) {
@@ -145,7 +149,7 @@ export default function MuseProductDetails({ product }: { product: Product }) {
   const tokenLabel = is31Billion ? "310 亿 Token" : "10 亿 Token";
   const tokenBadgeLabel = is31Billion ? "310 亿超高 Token 成品号" : "10 亿 Token 成品号";
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-6 space-y-4">
       <section className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/85 via-white to-indigo-50/50 p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -224,5 +228,5 @@ export default function MuseProductDetails({ product }: { product: Product }) {
         </ul>
       </section>
     </div>
-  );
+  )));
 }

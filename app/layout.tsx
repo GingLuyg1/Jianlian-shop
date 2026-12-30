@@ -1,5 +1,6 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Suspense } from "react";
 
 export const viewport: Viewport = {
@@ -48,18 +49,28 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  let locale: "zh-CN" | "en" = "zh-CN";
+  try {
+    const hdrs = await headers();
+    if (hdrs.get("x-storefront-locale") === "en") {
+      locale = "en";
+    }
+  } catch {
+    locale = "zh-CN";
+  }
+
   return (
-    <html lang="zh-CN">
+    <html lang={locale}>
       <body>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify([organizationJsonLd(), websiteJsonLd()]).replace(/</g, "\\u003c"),
+            __html: JSON.stringify([organizationJsonLd(locale), websiteJsonLd(locale)]).replace(/</g, "\\u003c"),
           }}
         />
         <StorefrontGlobalProviders>

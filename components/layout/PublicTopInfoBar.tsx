@@ -39,6 +39,8 @@ import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition
 import LiquidGlobalSearchBar from "./LiquidGlobalSearchBar";
 import StorefrontAnnouncementModal from "./StorefrontAnnouncementModal";
 import liquidStyles from "./LiquidGlassTopBar.module.css";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface PublicTopInfoBarProps {
   announcementText?: string;
@@ -112,7 +114,9 @@ function getAnnouncementAnimationDelay() {
 }
 
 export function InlineMobileAnnouncementPill({ announcementText }: { announcementText: string }) {
-  return (
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div
       data-testid="mobile-header-inline-announcement"
       className="flex h-8 min-w-0 flex-1 items-center gap-1.5 overflow-hidden rounded-full border border-orange-100/90 bg-white/[0.45] px-2.5 shadow-xs shadow-orange-100/50"
@@ -134,7 +138,7 @@ export function InlineMobileAnnouncementPill({ announcementText }: { announcemen
         </div>
       </div>
     </div>
-  );
+  )));
 }
 
 export default function PublicTopInfoBar({
@@ -147,6 +151,8 @@ export default function PublicTopInfoBar({
   sidebarPushed = false,
   offsetForDockedSidebar = false,
 }: PublicTopInfoBarProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const router = useRouter();
   const pathname = usePathname();
   const { isMobile } = useMobileStorefront();
@@ -398,7 +404,7 @@ export default function PublicTopInfoBar({
     (hasLeftSidebarSpace && compactWithSidebar);
   const showSearchMode = centerMode === "search" || searchActive;
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <>
       <div
         data-storefront-topbar
@@ -699,5 +705,5 @@ export default function PublicTopInfoBar({
         fallbackAnnouncementText={resolvedAnnouncement}
       />
     </>
-  );
+  )));
 }

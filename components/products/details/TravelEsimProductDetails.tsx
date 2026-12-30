@@ -11,6 +11,8 @@ import {
   Wifi,
   Zap,
 } from "lucide-react";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 type TravelEsimDetailProduct = {
   id: string;
@@ -38,6 +40,8 @@ export function TravelEsimProductDetails({
   skus?: TravelEsimDetailSku[];
   skuOptions?: Array<{ id?: string; label?: string }>;
 }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const planLabels = (
     skus && skus.length > 0
       ? skus.map((s) => String(s.sku_title ?? "").trim())
@@ -53,7 +57,7 @@ export function TravelEsimProductDetails({
     deliveryMode === "manual" ||
     String(product.delivery_type ?? "").trim().toLowerCase() === "manual";
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="space-y-5 text-sm text-slate-700" data-testid="travel-esim-product-details">
       {/* 1. Core Delivery & Digital Highlight Banner */}
       <section className="rounded-2xl border border-sky-200/80 bg-gradient-to-br from-slate-900 via-sky-950 to-slate-900 p-5 text-white shadow-sm">
@@ -224,7 +228,7 @@ export function TravelEsimProductDetails({
         </div>
       </section>
     </div>
-  );
+  )));
 }
 
 export default TravelEsimProductDetails;

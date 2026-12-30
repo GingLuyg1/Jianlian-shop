@@ -237,13 +237,34 @@ export function formatApproxUsdtHint(
   return `$${usd.toFixed(2)} USDT`;
 }
 
+function pickPublicEnOverride(metadata: unknown): {
+  name?: string;
+  short_description?: string;
+  description?: string;
+} | null {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
+  const en = (metadata as Record<string, unknown>).en;
+  if (!en || typeof en !== "object" || Array.isArray(en)) return null;
+  const rec = en as Record<string, unknown>;
+  const out: { name?: string; short_description?: string; description?: string } = {};
+  if (typeof rec.name === "string" && rec.name.trim()) out.name = rec.name.trim();
+  if (typeof rec.short_description === "string" && rec.short_description.trim()) {
+    out.short_description = rec.short_description.trim();
+  }
+  if (typeof rec.description === "string" && rec.description.trim()) {
+    out.description = rec.description.trim();
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 export function buildEnglishProductSeoTitle(
   name: string,
   isSoldOut = false,
   deliveryType?: string | null,
   metadata?: unknown
 ): string {
-  const translated = translateSeoTextToEnglish(name) || name;
+  const enOverride = pickPublicEnOverride(metadata);
+  const translated = enOverride?.name || translateSeoTextToEnglish(name) || name;
   const base = translated.replace(/\s*\(Out of Stock\)\s*$/i, "").trim();
   const hasExplicitDelivery = Boolean(deliveryType || metadata);
   const deliverySuffix = hasExplicitDelivery
@@ -350,11 +371,12 @@ export function buildEnglishProductSeoDescription(input: {
   metadata?: unknown;
   usdtRate?: number | null;
 }): string {
-  const translatedName = translateSeoTextToEnglish(input.name) || "";
+  const enOverride = pickPublicEnOverride(input.metadata);
+  const translatedName = enOverride?.name || translateSeoTextToEnglish(input.name) || "";
   const enName =
     translatedName && !hasSignificantCjkText(translatedName) ? translatedName : "Jianlian Digital Product";
-  const rawDesc = input.shortDescription || input.description || "";
-  const translatedDesc = translateSeoTextToEnglish(rawDesc);
+  const rawDesc = enOverride?.short_description || enOverride?.description || input.shortDescription || input.description || "";
+  const translatedDesc = enOverride?.short_description || enOverride?.description ? rawDesc : translateSeoTextToEnglish(rawDesc);
   const enDesc =
     translatedDesc && !hasSignificantCjkText(translatedDesc) ? translatedDesc : "";
   const usdHint = formatApproxUsdtHint(input.price, input.usdtRate);

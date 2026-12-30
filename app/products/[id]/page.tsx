@@ -102,6 +102,8 @@ import {
 } from "@/lib/supabase/public-catalog";
 import { cn } from "@/lib/utils";
 import { resolveProductImageSrc } from "@/components/products/product-ui";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 const PRODUCT_IMAGE_FALLBACK = "/assets/jianlian-brand-logo-v2.png";
 
@@ -1032,7 +1034,9 @@ function ProductDetailSsrFallback() {
 }
 
 export default function ProductDetailPage() {
-  return (
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
+  return localizeReactNodeForEn(__jlIsEn, ((
     <Suspense
       fallback={
         <PublicLayout
@@ -1049,7 +1053,7 @@ export default function ProductDetailPage() {
     >
       <ProductDetailContent />
     </Suspense>
-  );
+  )));
 }
 
 function StateCard({

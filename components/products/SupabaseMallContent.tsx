@@ -12,6 +12,7 @@ import {
   prewarmStorefrontCategoryIcons,
 } from "@/lib/catalog/storefront-icon-preloader";
 import { checkoutHref } from "@/lib/products/checkout-navigation";
+import { prioritizeSimEsimSubcategories } from "@/lib/catalog/subcategory-order.mjs";
 import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
 import {
@@ -1008,7 +1009,9 @@ function SupabaseMallContentInner({
           appendUnique({ name: label, slug: label, sort_order: (list.length + 1) * 10 });
         }
       }
-      return list;
+      return productCategory === "sim-cards"
+        ? prioritizeSimEsimSubcategories(list, (item) => item.name)
+        : list;
     }
     for (const item of configured) appendUnique(item);
     for (const item of cached) appendUnique(item);
@@ -1018,13 +1021,16 @@ function SupabaseMallContentInner({
         appendUnique({ name: label, slug: label, sort_order: (list.length + 1) * 10 });
       }
     }
-    return list;
+    return productCategory === "sim-cards"
+      ? prioritizeSimEsimSubcategories(list, (item) => item.name)
+      : list;
   }, [
     resolvedCategory?.id,
     resolvedCategory?.metadata?.subcategories,
     discoveredSubcategoriesByCategory,
     products,
     isUnfilteredCategoryView,
+    productCategory,
   ]);
 
   const filteredProducts = useMemo(() => {

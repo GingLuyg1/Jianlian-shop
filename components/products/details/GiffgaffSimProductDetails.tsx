@@ -24,6 +24,8 @@ import {
   Zap,
 } from "lucide-react";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 interface GiffgaffSimProductDetailsProps {
   product: {
@@ -37,6 +39,8 @@ interface GiffgaffSimProductDetailsProps {
 }
 
 export default function GiffgaffSimProductDetails({ product }: GiffgaffSimProductDetailsProps) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   // 核心六大优势
   const highlights = [
@@ -236,7 +240,7 @@ export default function GiffgaffSimProductDetails({ product }: GiffgaffSimProduc
     },
   ];
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, ((
     <div className="mt-8 w-full space-y-6 text-slate-800">
       {/* 顶部 Hero 巨幕 */}
       <section className="overflow-hidden rounded-2xl border border-orange-200/80 bg-white shadow-sm">
@@ -547,5 +551,5 @@ export default function GiffgaffSimProductDetails({ product }: GiffgaffSimProduc
         </div>
       </section>
     </div>
-  );
+  )));
 }
