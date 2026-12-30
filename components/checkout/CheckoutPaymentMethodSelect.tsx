@@ -375,6 +375,8 @@ export function PaymentMethodSelect({
 }
 
 export function PaymentMethodIcon({ method }: { method: PaymentMethodCode }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   if (method === "wechat_pay") {
     return (
       <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#07C160]/12 text-[#07C160]">
@@ -395,7 +397,7 @@ export function PaymentMethodIcon({ method }: { method: PaymentMethodCode }) {
             aria-hidden="true"
             className="absolute -bottom-1.5 -right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-orange-500 text-[9px] font-bold leading-none text-white shadow-2xs ring-1 ring-white"
           >
-            票
+            {__jlIsEn ? "INV" : "票"}
           </span>
         ) : null}
       </span>

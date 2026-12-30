@@ -1,7 +1,7 @@
 import React, { cloneElement, isValidElement, type ReactNode } from "react";
 import { containsCjk, translateTextToEnglishSync } from "./en-ssr-translator";
 
-const TRANSLATABLE_ATTRS = ["title", "placeholder", "aria-label", "alt", "text", "label", "subtitle", "buttonText", "ctaLabel"] as const;
+const TRANSLATABLE_ATTRS = ["title", "placeholder", "aria-label", "alt", "text", "label", "subtitle", "buttonText", "ctaLabel", "actionText"] as const;
 const SKIP_TAG_NAMES = new Set(["script", "style", "svg", "path", "circle", "rect", "polygon", "polyline", "line"]);
 
 /**

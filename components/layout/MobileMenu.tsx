@@ -60,7 +60,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
-import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
+import { localizeShellReactNodeForEn } from "@/lib/i18n/localize-shell-react-node";
 
 const menuItems = [
   { label: "首页", href: "/", icon: Home },
@@ -212,7 +212,7 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
     return normalizedPathname.startsWith(href);
   };
 
-  return localizeReactNodeForEn(__jlIsEn, ((
+  return localizeShellReactNodeForEn(__jlIsEn, ((
     <Sheet
       open={open}
       onOpenChange={(nextOpen) => {

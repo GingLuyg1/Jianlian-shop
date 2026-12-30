@@ -73,6 +73,10 @@ const nextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react", "date-fns"],
     webpackMemoryOptimizations: true,
+    staleTimes: {
+      dynamic: 30,
+      static: 180,
+    },
   },
   images: { unoptimized: true },
   async redirects() {

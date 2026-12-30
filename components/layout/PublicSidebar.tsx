@@ -65,7 +65,7 @@ import SidebarSlidingList from "./SidebarSlidingList";
 import styles from "./PublicSidebarGlass.module.css";
 import selectionMotion from "@/components/ui/SelectionMotion.module.css";
 import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
-import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
+import { localizeShellReactNodeForEn } from "@/lib/i18n/localize-shell-react-node";
 
 const menuItems = [
   { label: "首页", href: "/", icon: Home },
@@ -116,6 +116,8 @@ type PublicSidebarProps = {
 // Persist primary sidebar scroll offset across page shell remounts so clicking
 // middle/bottom level-1 items (e.g. 个人中心 / 订单查询) never snaps back to 0.
 let lastPrimarySidebarScrollTop = 0;
+const prefetchedPublicHrefs = new Map<string, number>();
+const PUBLIC_PREFETCH_TTL_MS = 60_000;
 
 function computeSmartSidebarScrollTop(nav: HTMLElement, link: HTMLElement): number {
   const maxScroll = Math.max(0, nav.scrollHeight - nav.clientHeight);
@@ -844,13 +846,21 @@ export default function PublicSidebar({
           data-sidebar-active={active ? "true" : undefined}
           aria-current={active ? "page" : undefined}
           onMouseEnter={() => {
-            router.prefetch(localizedHref);
+            const now = Date.now();
+            if (now - (prefetchedPublicHrefs.get(localizedHref) ?? 0) >= PUBLIC_PREFETCH_TTL_MS) {
+              prefetchedPublicHrefs.set(localizedHref, now);
+              router.prefetch(localizedHref);
+            }
             if (rows && isCatalogCategoryHref(item.href)) void prefetchDefaultPublicProductPage(item.href, rows, true);
             if (item.href === "/products/sim-cards" || item.href === "/products/all") prewarmSimCarrierIcons();
             if (item.href === "/api-otp") void prefetchApiOtpCatalog(false);
           }}
           onFocus={() => {
-            router.prefetch(localizedHref);
+            const now = Date.now();
+            if (now - (prefetchedPublicHrefs.get(localizedHref) ?? 0) >= PUBLIC_PREFETCH_TTL_MS) {
+              prefetchedPublicHrefs.set(localizedHref, now);
+              router.prefetch(localizedHref);
+            }
             if (rows && isCatalogCategoryHref(item.href)) void prefetchDefaultPublicProductPage(item.href, rows, true);
             if (item.href === "/products/sim-cards" || item.href === "/products/all") prewarmSimCarrierIcons();
             if (item.href === "/api-otp") void prefetchApiOtpCatalog(false);
@@ -1244,7 +1254,7 @@ export default function PublicSidebar({
     </button>
   ) : null;
 
-  return localizeReactNodeForEn(__jlIsEn, ((
+  return localizeShellReactNodeForEn(__jlIsEn, ((
     <>
       {drawerMode && !isMobile ? (
         <div

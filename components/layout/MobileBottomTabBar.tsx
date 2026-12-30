@@ -7,7 +7,7 @@ import { ClipboardList, Home, LayoutGrid, Smartphone } from "lucide-react";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { cn } from "@/lib/utils";
 import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
-import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
+import { localizeShellReactNodeForEn } from "@/lib/i18n/localize-shell-react-node";
 
 interface MobileBottomTabBarProps {
   mobileNavigationUntilLg?: boolean;
@@ -66,7 +66,7 @@ export default function MobileBottomTabBar({
 
   const maxWidthStyle = previewWidth && previewWidth <= 480 ? `${previewWidth}px` : undefined;
 
-  return localizeReactNodeForEn(__jlIsEn, ((
+  return localizeShellReactNodeForEn(__jlIsEn, ((
     <nav
       data-testid="mobile-bottom-tab-bar"
       aria-label={isEn ? "Primary mobile navigation" : "手机端底部主导航"}

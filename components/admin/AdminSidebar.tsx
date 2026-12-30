@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
@@ -21,10 +21,22 @@ import { invalidateAdminTicketSummaryCache } from "@/lib/admin/ticket-summary-cl
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
+const prefetchedAdminHrefs = new Map<string, number>();
+const ADMIN_PREFETCH_TTL_MS = 60_000;
+
 let lastAdminSliderGeometry: { top: number; left: number; width: number; height: number } | null = null;
 
 export default function AdminSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const prefetchAdminHref = useCallback((href: string) => {
+    if (!href || typeof window === "undefined") return;
+    const now = Date.now();
+    const prev = prefetchedAdminHrefs.get(href) ?? 0;
+    if (now - prev < ADMIN_PREFETCH_TTL_MS) return;
+    prefetchedAdminHrefs.set(href, now);
+    router.prefetch(href);
+  }, [router]);
   const searchParams = useSearchParams();
   const productView = searchParams.get("view");
   const agentTab = searchParams.get("tab");
@@ -288,6 +300,8 @@ export default function AdminSidebar() {
                             key={child.href}
                             prefetch={false}
                             href={child.href}
+                            onMouseEnter={() => prefetchAdminHref(child.href)}
+                            onFocus={() => prefetchAdminHref(child.href)}
                             onClick={(event) => handleNavClick(event, child.href)}
                             tabIndex={open ? undefined : -1}
                             aria-current={childActive ? "page" : undefined}
@@ -322,6 +336,8 @@ export default function AdminSidebar() {
               key={item.href}
               prefetch={false}
               href={item.href}
+              onMouseEnter={() => prefetchAdminHref(item.href)}
+              onFocus={() => prefetchAdminHref(item.href)}
               onClick={(event) => handleNavClick(event, item.href)}
               aria-current={active ? "page" : undefined}
               className={cn(

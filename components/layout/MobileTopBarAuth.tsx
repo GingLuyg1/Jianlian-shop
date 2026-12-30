@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
-import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
+import { localizeShellReactNodeForEn } from "@/lib/i18n/localize-shell-react-node";
 
 function getDisplayName(user: User | null) {
   if (!user?.email) return "我的账号";
@@ -135,7 +135,7 @@ export default function MobileTopBarAuth() {
     );
   }
 
-  return localizeReactNodeForEn(__jlIsEn, ((
+  return localizeShellReactNodeForEn(__jlIsEn, ((
     <div className="flex shrink-0 items-center">
       <Button
         size="sm"

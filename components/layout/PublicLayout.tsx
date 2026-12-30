@@ -37,7 +37,7 @@ import { invalidatePublicRechargeChannels, schedulePublicRechargeChannelsPrefetc
 import { ensureAccountRecordPreload } from "@/lib/account/record-auth";
 import { applyStorefrontLocale, getSavedStorefrontLocale } from "@/lib/i18n/storefront-translator";
 import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
-import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
+import { localizeShellReactNodeForEn } from "@/lib/i18n/localize-shell-react-node";
 
 interface PublicLayoutProps {
   children: ReactNode;
@@ -435,7 +435,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
 
   const effectivePreviewMaxWidth = previewWidth ? `${previewWidth}px` : undefined;
 
-  return localizeReactNodeForEn(__jlIsEn, ((
+  return localizeShellReactNodeForEn(__jlIsEn, ((
     <div
       ref={layoutRootRef}
       data-storefront-ui

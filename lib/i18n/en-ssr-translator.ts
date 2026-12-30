@@ -43,62 +43,80 @@ function safePatterns(arr: unknown): ReadonlyArray<DynamicPatternRule> {
   return Array.isArray(arr) ? (arr as ReadonlyArray<DynamicPatternRule>) : [];
 }
 
-const EXACT_EN_MAP: Record<string, string> = {
-  ...safeDict(CORE_UI_EN_MAP),
-  ...safeDict(CATALOG_EXACT_EN_MAP),
-  ...safeDict(CHECKOUT_PAYMENT_EN_MAP),
-  ...safeDict(FLAGSHIP_HOME_EN_MAP),
-  ...safeDict(ACCOUNT_PROMO_EN_MAP),
-  ...safeDict(API_OTP_AND_DOCS_EN_MAP),
-  ...safeDict(TOOLS_TUTORIALS_EN_MAP),
-  ...safeDict(PRODUCT_DETAILS_EN_MAP),
-  ...safeDict(SIM_DETAILS_EN_MAP),
-  ...safeDict(SIM_TOPUP_DETAILS_EN_MAP),
-  ...safeDict(GIFTCARD_BRANDS_STATIC_EN_MAP),
-  ...safeDict(GIFTCARD_SIM_EXTRA_EN_MAP),
-  ...EN_PRODUCT_SSR_EXTRA_MAP,
-};
+let cachedExactMap: Record<string, string> | null = null;
+let cachedPatterns: ReadonlyArray<DynamicPatternRule> | null = null;
+let cachedPhrasePairs: ReadonlyArray<[string, string]> | null = null;
 
-const ALL_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
-  ...EN_PRODUCT_SSR_EXTRA_PATTERNS,
-  ...safePatterns(CATALOG_DYNAMIC_PATTERNS),
-  ...safePatterns(GIFTCARD_BRANDS_DYNAMIC_PATTERNS),
-  ...safePatterns(DYNAMIC_EN_PATTERNS),
-];
+function getExactMap(): Record<string, string> {
+  if (!cachedExactMap) {
+    cachedExactMap = {
+      ...safeDict(CORE_UI_EN_MAP),
+      ...safeDict(CATALOG_EXACT_EN_MAP),
+      ...safeDict(CHECKOUT_PAYMENT_EN_MAP),
+      ...safeDict(FLAGSHIP_HOME_EN_MAP),
+      ...safeDict(ACCOUNT_PROMO_EN_MAP),
+      ...safeDict(API_OTP_AND_DOCS_EN_MAP),
+      ...safeDict(TOOLS_TUTORIALS_EN_MAP),
+      ...safeDict(PRODUCT_DETAILS_EN_MAP),
+      ...safeDict(SIM_DETAILS_EN_MAP),
+      ...safeDict(SIM_TOPUP_DETAILS_EN_MAP),
+      ...safeDict(GIFTCARD_BRANDS_STATIC_EN_MAP),
+      ...safeDict(GIFTCARD_SIM_EXTRA_EN_MAP),
+      ...EN_PRODUCT_SSR_EXTRA_MAP,
+    };
+  }
+  return cachedExactMap;
+}
+
+function getAllPatterns(): ReadonlyArray<DynamicPatternRule> {
+  if (!cachedPatterns) {
+    cachedPatterns = [
+      ...EN_PRODUCT_SSR_EXTRA_PATTERNS,
+      ...safePatterns(CATALOG_DYNAMIC_PATTERNS),
+      ...safePatterns(GIFTCARD_BRANDS_DYNAMIC_PATTERNS),
+      ...safePatterns(DYNAMIC_EN_PATTERNS),
+    ];
+  }
+  return cachedPatterns;
+}
 
 // Longest phrases first to avoid partial mid-phrase collisions.
-const PHRASE_PAIRS: ReadonlyArray<[string, string]> = (() => {
-  const merged = new Map<string, string>();
-  const addPair = (zh: string, en: string) => {
-    const k = String(zh ?? "").trim();
-    if (k.length < 2 || !CJK_RE.test(k)) return;
-    if (!merged.has(k)) merged.set(k, String(en ?? ""));
-  };
-  for (const [zh, en] of Object.entries(EN_PRODUCT_SSR_EXTRA_MAP)) addPair(zh, en);
-  if (Array.isArray(CATALOG_PHRASE_PAIRS)) {
-    for (const pair of CATALOG_PHRASE_PAIRS) {
-      if (Array.isArray(pair) && pair.length >= 2) addPair(pair[0], pair[1]);
+function getPhrasePairs(): ReadonlyArray<[string, string]> {
+  if (!cachedPhrasePairs) {
+    const merged = new Map<string, string>();
+    const addPair = (zh: string, en: string) => {
+      const k = String(zh ?? "").trim();
+      if (k.length < 2 || !CJK_RE.test(k)) return;
+      if (!merged.has(k)) merged.set(k, String(en ?? ""));
+    };
+    for (const [zh, en] of Object.entries(EN_PRODUCT_SSR_EXTRA_MAP)) addPair(zh, en);
+    if (Array.isArray(CATALOG_PHRASE_PAIRS)) {
+      for (const pair of CATALOG_PHRASE_PAIRS) {
+        if (Array.isArray(pair) && pair.length >= 2) addPair(pair[0], pair[1]);
+      }
     }
+    for (const [zh, en] of Object.entries(getExactMap())) {
+      if (zh.length >= 2 && zh.length <= 42) addPair(zh, en);
+    }
+    cachedPhrasePairs = Array.from(merged.entries()).sort((a, b) => b[0].length - a[0].length);
   }
-  for (const [zh, en] of Object.entries(EXACT_EN_MAP)) {
-    if (zh.length >= 2 && zh.length <= 42) addPair(zh, en);
-  }
-  return Array.from(merged.entries()).sort((a, b) => b[0].length - a[0].length);
-})();
+  return cachedPhrasePairs;
+}
 
 function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
 function applyExactOrPattern(raw: string): string | null {
-  const direct = EXACT_EN_MAP[raw];
+  const exactMap = getExactMap();
+  const direct = exactMap[raw];
   if (direct) return direct;
 
   const compact = normalizeWhitespace(raw);
-  const directCompact = EXACT_EN_MAP[compact];
+  const directCompact = exactMap[compact];
   if (directCompact) return directCompact;
 
-  for (const rule of ALL_PATTERNS) {
+  for (const rule of getAllPatterns()) {
     const match = compact.match(rule.pattern);
     if (match) {
       try {
@@ -142,7 +160,7 @@ function translateFragment(input: string): string {
 
 function applyPhraseReplacements(input: string): string {
   let out = input;
-  for (const [zh, en] of PHRASE_PAIRS) {
+  for (const [zh, en] of getPhrasePairs()) {
     if (!CJK_RE.test(out)) break;
     if (out.includes(zh)) {
       out = out.split(zh).join(en);
