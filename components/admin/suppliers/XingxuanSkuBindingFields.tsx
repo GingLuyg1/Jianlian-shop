@@ -253,7 +253,7 @@ export default function XingxuanSkuBindingFields({
     }
   }
 
-  const skuVariants = Array.isArray(detail?.skuVariants) ? detail.skuVariants : [];
+  const skuVariants = detail && Array.isArray(detail.skuVariants) ? detail.skuVariants : [];
 
   return (
     <section className="mt-5 space-y-4">
