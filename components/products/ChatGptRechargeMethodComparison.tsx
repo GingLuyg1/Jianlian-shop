@@ -57,8 +57,8 @@ function InfoRow({
   );
 }
 
-function CompactList({ values }: { values: readonly string[] }) {
-  return (
+function CompactList({ values, isEn }: { values: readonly string[]; isEn: boolean }) {
+  return localizeReactNodeForEn(isEn, (
     <ul className="space-y-1">
       {values.map((value) => (
         <li key={value} className="flex gap-2">
@@ -67,7 +67,7 @@ function CompactList({ values }: { values: readonly string[] }) {
         </li>
       ))}
     </ul>
-  );
+  ));
 }
 
 export default function ChatGptRechargeMethodComparison() {
@@ -116,9 +116,9 @@ export default function ChatGptRechargeMethodComparison() {
 
               <div className="px-4 py-3.5">
                 <InfoRow icon={Smartphone} label="账号状态">{item.account}</InfoRow>
-                <InfoRow icon={Sparkles} label="适用场景"><CompactList values={item.scenarios} /></InfoRow>
+                <InfoRow icon={Sparkles} label="适用场景"><CompactList values={item.scenarios} isEn={__jlIsEn} /></InfoRow>
                 <InfoRow icon={CreditCard} label="充值方式">{item.method}</InfoRow>
-                <InfoRow icon={CircleDollarSign} label="特点"><CompactList values={item.features} /></InfoRow>
+                <InfoRow icon={CircleDollarSign} label="特点"><CompactList values={item.features} isEn={__jlIsEn} /></InfoRow>
               </div>
             </article>
           );

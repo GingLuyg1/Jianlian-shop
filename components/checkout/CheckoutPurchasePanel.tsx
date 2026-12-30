@@ -19,6 +19,8 @@ import type { CheckoutState } from "@/hooks/checkout/useCheckoutState";
 import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
 import { CheckoutAddonsCard } from "@/components/checkout/CheckoutAddonsCard";
 import { SkuSelector } from "@/components/checkout/CheckoutProductWidgets";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 export function CheckoutPurchasePanel({
   checkout,
@@ -35,6 +37,8 @@ export function CheckoutPurchasePanel({
   footerSlot?: ReactNode;
   testId?: string;
 }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const [guestTurnstileInteractive, setGuestTurnstileInteractive] = useState(false);
   const [guestTurnstileError, setGuestTurnstileError] = useState(false);
   const showGuestTurnstileCard = guestTurnstileInteractive || guestTurnstileError;
@@ -134,7 +138,7 @@ export function CheckoutPurchasePanel({
     setAmountLimitDialogOpen,
   } = checkout;
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, (
     <Card
       id="checkout-purchase-card"
       data-testid={testId}
@@ -694,5 +698,5 @@ export function CheckoutPurchasePanel({
         </div>
       </CardContent>
     </Card>
-  );
+  ));
 }

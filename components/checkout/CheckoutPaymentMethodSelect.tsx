@@ -16,6 +16,8 @@ import {
 import type { PaymentChannel } from "@/lib/payments/channel-types";
 import { cn } from "@/lib/utils";
 import { ORDER_ENABLED_PAYMENT_METHODS } from "@/components/checkout/checkout-helpers";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { localizeReactNodeForEn } from "@/lib/i18n/localize-react-node";
 
 export const THIRD_PARTY_CARD_METHODS: Array<{
   code: PaymentMethodCode;
@@ -80,6 +82,8 @@ export function PaymentMethodSelect({
   balanceInsufficient?: boolean;
   disabled?: boolean;
 }) {
+  const { locale: __jlLocale } = useStorefrontLocale();
+  const __jlIsEn = __jlLocale === "en";
   const lh = useLocalizedStorefrontHref();
   const router = useRouter();
   const [hoveredMethod, setHoveredMethod] = useState<PaymentMethodCode | null>(null);
@@ -107,7 +111,7 @@ export function PaymentMethodSelect({
     }
   }
 
-  return (
+  return localizeReactNodeForEn(__jlIsEn, (
     <div ref={rootRef} className="relative z-30" onKeyDown={handleKeyDown}>
       <button
         type="button"
@@ -367,7 +371,7 @@ export function PaymentMethodSelect({
         </div>
       </div>
     </div>
-  );
+  ));
 }
 
 export function PaymentMethodIcon({ method }: { method: PaymentMethodCode }) {
