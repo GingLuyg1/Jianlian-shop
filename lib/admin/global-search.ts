@@ -319,16 +319,16 @@ export async function runAdminGlobalSearch(
       list.push({ name, qty });
       itemsByOrderId.set(oid, list);
     }
-    for (const [oid, list] of itemsByOrderId.entries()) {
+    itemsByOrderId.forEach((list, oid) => {
       const first = list[0];
-      if (!first) continue;
+      if (!first) return;
       if (list.length === 1) {
         orderItemSummaryMap.set(oid, `${first.name} ×${first.qty}`);
       } else {
         const totalQty = list.reduce((sum, item) => sum + item.qty, 0);
         orderItemSummaryMap.set(oid, `${first.name} ×${first.qty} 等 ${list.length} 项（共 ${totalQty} 件）`);
       }
-    }
+    });
   }
 
   const linkedBusinessIds = Array.from(
