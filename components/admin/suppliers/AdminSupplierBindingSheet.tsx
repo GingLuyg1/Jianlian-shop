@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import type { AdminProduct, AdminProductSku } from "@/lib/supabase/admin-catalog";
 import BitrefillSkuBindingFields from "./BitrefillSkuBindingFields";
 import DidipifaSkuBindingFields from "./DidipifaSkuBindingFields";
+import XingxuanSkuBindingFields from "./XingxuanSkuBindingFields";
 
 function formatSupplierDisplayName(code: string) {
   if (code === "daju") return "大橘（已停用）";
@@ -51,9 +52,11 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
     const sourceMetadata = sku?.metadata ?? product.metadata;
     const metadata = sourceMetadata && typeof sourceMetadata === "object" && !Array.isArray(sourceMetadata) ? sourceMetadata : {};
     setProvider(
-      metadata.supplier === "bitrefill" || metadata.supplier_binding_candidate
-        ? "bitrefill"
-        : "didipifa"
+      metadata.supplier === "xingxuan"
+        ? "xingxuan"
+        : metadata.supplier === "bitrefill" || metadata.supplier_binding_candidate
+          ? "bitrefill"
+          : "didipifa"
     );
   }, [open, product, sku]);
 
@@ -93,6 +96,7 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
               <div className={glass.providerTabs} role="group" aria-label="选择供应商">
                 {[
                   { value: "didipifa", name: "滴滴批发网", note: "Didipifa · 自动发货与方案C熔断" },
+                  { value: "xingxuan", name: "星选 AI", note: "Xingxuan · AI 账号/助力自动采购" },
                   { value: "bitrefill", name: "Bitrefill", note: "礼品卡与话费卡规格绑定" },
                 ].map(option => (
                   <button key={option.value} type="button" aria-pressed={provider === option.value} onClick={() => setProvider(option.value)}>
@@ -105,6 +109,19 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
               {provider === "didipifa" ? (
                 <DidipifaSkuBindingFields
                   key={`didi:${product.id}:${sku?.id ?? "root"}`}
+                  product={product}
+                  sku={sku}
+                  onSaved={saved => {
+                    onSaved({
+                      ...(saved.product && typeof saved.product === "object" ? saved.product : {}),
+                      sku: saved.sku ?? null,
+                    });
+                    onOpenChange(false);
+                  }}
+                />
+              ) : provider === "xingxuan" ? (
+                <XingxuanSkuBindingFields
+                  key={`xingxuan:${product.id}:${sku?.id ?? "root"}`}
                   product={product}
                   sku={sku}
                   onSaved={saved => {
