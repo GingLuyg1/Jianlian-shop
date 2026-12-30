@@ -23,6 +23,7 @@ export type GlobalSearchResult = {
   businessNo: string;
   title: string;
   subtitle: string | null;
+  itemSummary?: string | null;
   userLabel: string | null;
   amountLabel: string | null;
   status: string | null;
@@ -295,6 +296,40 @@ export async function runAdminGlobalSearch(
   }
   const mergedOrderRows = Array.from(mergedOrderRowMap.values());
   const mergedRechargeRows = [...rechargeRows.rows, ...extraRechargeRes.rows];
+  const mergedOrderIds = mergedOrderRows.map((row) => String(row.id ?? "")).filter(Boolean);
+
+  const orderItemSummaryMap = new Map<string, string>();
+  if (mergedOrderIds.length > 0) {
+    const orderItemsRes = await safeQuery<Record<string, unknown>>(() =>
+      supabase
+        .from("order_items")
+        .select("order_id,product_name,sku_title,quantity")
+        .in("order_id", mergedOrderIds)
+        .order("created_at", { ascending: true })
+        .limit(80)
+    );
+    const itemsByOrderId = new Map<string, Array<{ name: string; qty: number }>>();
+    for (const row of orderItemsRes.rows) {
+      const oid = text(row.order_id);
+      if (!oid) continue;
+      const name = text(row.product_name) ?? text(row.sku_title) ?? "未命名商品";
+      const rawQty = Number(row.quantity ?? 1);
+      const qty = Number.isFinite(rawQty) && rawQty > 0 ? Math.trunc(rawQty) : 1;
+      const list = itemsByOrderId.get(oid) ?? [];
+      list.push({ name, qty });
+      itemsByOrderId.set(oid, list);
+    }
+    for (const [oid, list] of itemsByOrderId.entries()) {
+      const first = list[0];
+      if (!first) continue;
+      if (list.length === 1) {
+        orderItemSummaryMap.set(oid, `${first.name} ×${first.qty}`);
+      } else {
+        const totalQty = list.reduce((sum, item) => sum + item.qty, 0);
+        orderItemSummaryMap.set(oid, `${first.name} ×${first.qty} 等 ${list.length} 项（共 ${totalQty} 件）`);
+      }
+    }
+  }
 
   const linkedBusinessIds = Array.from(
     new Set(
@@ -342,14 +377,19 @@ export async function runAdminGlobalSearch(
           const no = text(row.order_no) ?? String(row.id ?? "");
           const linked = linkedSessionMap.get(`order:${String(row.id)}`);
           const providerNo = linked?.providerOrderNo ?? null;
+          const itemSummary =
+            orderItemSummaryMap.get(String(row.id)) ??
+            orderItemTitleMap.get(String(row.id)) ??
+            null;
           return {
             id: String(row.id),
             group: "orders" as const,
             typeLabel: "订单",
             businessNo: no,
             title: `订单 ${no}`,
+            itemSummary,
             subtitle: [
-              orderItemTitleMap.get(String(row.id)) ? `商品：${orderItemTitleMap.get(String(row.id))}` : null,
+              !itemSummary && orderItemTitleMap.get(String(row.id)) ? `商品：${orderItemTitleMap.get(String(row.id))}` : null,
               `订单状态：${statusLabel(row.status)} / 支付：${statusLabel(row.payment_status)}`,
               providerNo ? `平台单号：${providerNo}` : null,
             ]

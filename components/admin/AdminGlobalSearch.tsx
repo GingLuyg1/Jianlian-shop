@@ -9,6 +9,7 @@ import { ChevronDown, ChevronUp, Loader2, Search, UserCheck, X } from "lucide-re
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { dispatchAdminNavStart } from "./admin-nav-events";
 import glass from "./v2/AdminPremiumGlass.module.css";
 
 type SearchResult = {
@@ -18,6 +19,7 @@ type SearchResult = {
   businessNo: string;
   title: string;
   subtitle: string | null;
+  itemSummary?: string | null;
   userLabel: string | null;
   amountLabel: string | null;
   status: string | null;
@@ -154,11 +156,16 @@ export default function AdminGlobalSearch() {
     };
   }, [keyword]);
 
+  function navigateToResult(href: string) {
+    setOpen(false);
+    dispatchAdminNavStart(href);
+    router.push(href);
+  }
+
   function openActiveResult() {
     const result = flatResults[activeIndex];
     if (!result) return;
-    setOpen(false);
-    router.push(result.href);
+    navigateToResult(result.href);
   }
 
   return (
@@ -263,8 +270,15 @@ export default function AdminGlobalSearch() {
                             role="option"
                             aria-selected={index === activeIndex}
                             key={`${result.group}-${result.id}`}
+                            prefetch={false}
                             href={result.href}
-                            onClick={() => setOpen(false)}
+                            onClick={(event) => {
+                              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+                                return;
+                              }
+                              event.preventDefault();
+                              navigateToResult(result.href);
+                            }}
                             className={cn(
                               glass.searchItem,
                               "block rounded-xl px-3 py-2 text-sm",
@@ -279,7 +293,11 @@ export default function AdminGlobalSearch() {
                                   <span className="rounded-[var(--admin-v2-status-radius)] bg-[var(--admin-v2-surface-muted)] px-1.5 py-0.5 text-[11px] text-[var(--admin-v2-text-secondary)]">{result.typeLabel}</span>
                                   <span className="truncate font-semibold text-[var(--admin-v2-text-primary)]">{result.title}</span>
                                 </div>
-                                <div className="mt-1 truncate font-mono text-xs text-[var(--admin-v2-text-muted)]">{result.businessNo}</div>
+                                {result.group === "orders" && result.itemSummary ? (
+                                  <div className="mt-1 truncate text-xs font-medium text-[var(--admin-v2-text-secondary)]">{result.itemSummary}</div>
+                                ) : (
+                                  <div className="mt-1 truncate font-mono text-xs text-[var(--admin-v2-text-muted)]">{result.businessNo}</div>
+                                )}
                                 {result.subtitle ? <div className="mt-1 truncate text-xs text-[var(--admin-v2-text-muted)]">{result.subtitle}</div> : null}
                               </div>
                               <div className="shrink-0 text-right text-xs text-[var(--admin-v2-text-muted)]">

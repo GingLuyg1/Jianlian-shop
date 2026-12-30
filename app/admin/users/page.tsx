@@ -75,7 +75,13 @@ export default function AdminUsersPage() {
   const [registeredTo, setRegisteredTo] = useState(initial.get("registeredTo") ?? "");
   const [sort, setSort] = useState(SORT_VALUES.has(initial.get("sort") ?? "") ? initial.get("sort")! : "newest");
   const [page, setPage] = useState(Math.max(Number(initial.get("page") ?? 1) || 1, 1));
-  const debouncedSearch = useDebouncedValue(search);
+  const [debouncedSearch, setDebouncedSearch] = useState(search);
+  const lastSearchParamsRef = useRef<string>(initial.toString());
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), sort });
@@ -88,7 +94,6 @@ export default function AdminUsersPage() {
     return params.toString();
   }, [debouncedSearch, page, registeredFrom, registeredTo, risk, role, sort, status]);
 
-  const lastReplacedQueryRef = useRef<string | null>(null);
   const usersAbortRef = useRef<AbortController | null>(null);
   const usersReqSeqRef = useRef(0);
 
@@ -114,14 +119,20 @@ export default function AdminUsersPage() {
   }, [queryString]);
 
   useEffect(() => {
-    lastReplacedQueryRef.current = queryString;
-    router.replace(`${pathname}?${queryString}`, { scroll: false });
+    if (lastSearchParamsRef.current !== queryString) {
+      lastSearchParamsRef.current = queryString;
+      router.replace(`${pathname}?${queryString}`, { scroll: false });
+    }
     void loadUsers();
   }, [loadUsers, pathname, queryString, router]);
+
   useEffect(() => {
     const currentUrlQuery = initial.toString();
-    if (lastReplacedQueryRef.current === currentUrlQuery) return;
-    setSearch(initial.get("search") ?? "");
+    if (currentUrlQuery === lastSearchParamsRef.current) return;
+    lastSearchParamsRef.current = currentUrlQuery;
+    const nextSearch = initial.get("search") ?? "";
+    setSearch(nextSearch);
+    setDebouncedSearch(nextSearch);
     setStatus(normalizeFilter(initial.get("status"), ACCOUNT_LABELS));
     setRole(normalizeFilter(initial.get("role"), ROLE_LABELS));
     setRisk(normalizeFilter(initial.get("risk"), RISK_LABELS));

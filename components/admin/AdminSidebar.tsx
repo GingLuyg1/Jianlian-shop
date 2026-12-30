@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { dispatchAdminNavStart } from "./admin-nav-events";
 import glass from "./v2/AdminPremiumGlass.module.css";
 import {
   adminNavigationItems,
@@ -55,6 +56,25 @@ export default function AdminSidebar() {
   const navRef = useRef<HTMLElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const lastBadgesFetchAtRef = useRef<number>(0);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname, productView, agentTab]);
+
+  useEffect(() => {
+    if (!pendingHref) return;
+    const timer = window.setTimeout(() => setPendingHref(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [pendingHref]);
+
+  const handleNavClick = (event: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    setPendingHref(href);
+    dispatchAdminNavStart(href);
+  };
 
   const syncPendingBadges = useCallback(async (options?: { forceFresh?: boolean }) => {
     if (typeof window === "undefined") return;
@@ -259,13 +279,16 @@ export default function AdminSidebar() {
                   <div className={glass.navGroupInner}>
                     <div className="mt-1 space-y-0.5 border-l border-[var(--admin-v2-border)] pl-6" id={`admin-sidebar-group-${item.key}`}>
                       {item.children.map((child) => {
-                        const childActive = isAdminNavigationLinkActive(pathname, child.href, productView, agentTab);
+                        const childActive =
+                          pendingHref === child.href ||
+                          (!pendingHref && isAdminNavigationLinkActive(pathname, child.href, productView, agentTab));
                         const childBadge = getChildBadgeCount(child.href);
                         return (
                           <Link
                             key={child.href}
                             prefetch={false}
                             href={child.href}
+                            onClick={(event) => handleNavClick(event, child.href)}
                             tabIndex={open ? undefined : -1}
                             aria-current={childActive ? "page" : undefined}
                             className={cn(
@@ -291,11 +314,15 @@ export default function AdminSidebar() {
             );
           }
 
-          const active = isAdminNavigationLinkActive(pathname, item.href, productView, agentTab);
+          const active =
+            pendingHref === item.href ||
+            (!pendingHref && isAdminNavigationLinkActive(pathname, item.href, productView, agentTab));
           return (
             <Link
               key={item.href}
-              prefetch={false} href={item.href}
+              prefetch={false}
+              href={item.href}
+              onClick={(event) => handleNavClick(event, item.href)}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "mx-auto flex min-h-[43px] w-[calc(100%-5px)] min-w-0 items-center gap-2.5 rounded-[var(--admin-v2-control-radius)] px-2.5 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-v2-primary)] focus-visible:ring-inset",
