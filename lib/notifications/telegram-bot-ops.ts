@@ -5,6 +5,7 @@ import { createDidipifaClient } from "@/lib/providers/didipifa/client";
 import { fetchFivemailBalance, isFivemailConfigured } from "@/lib/providers/fivemail/client";
 import { fetchFivesimProfile, isFivesimConfigured } from "@/lib/providers/fivesim/client";
 import { createXingxuanClient } from "@/lib/providers/xingxuan/client";
+import { createXiamuidClient, isXiamuidConfigured } from "@/lib/providers/xiamuid/client";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { listAdminServerTickets } from "@/lib/tickets/server";
 import {
@@ -140,6 +141,14 @@ export async function collectSupplierBalancesData(): Promise<SupplierBalanceRow[
     fetchOneSupplierBalance("星选AI", async () => {
       const bal = await createXingxuanClient().getBalance();
       return { amount: bal?.balance ?? null, currency: bal?.currency || "CNY", lowThreshold: 10 };
+    }),
+    fetchOneSupplierBalance("下木供应链", async () => {
+      if (!isXiamuidConfigured()) {
+        throw new Error("NOT_CONFIGURED");
+      }
+      const xiamuidThreshold = Number(process.env.XIAMUID_LOW_BALANCE_THRESHOLD_CNY) || 20;
+      const bal = await createXiamuidClient().getBalance();
+      return { amount: bal?.balance ?? null, currency: bal?.currency || "CNY", lowThreshold: xiamuidThreshold };
     }),
     fetchOneSupplierBalance("Bitrefill", async () => {
       const apiKey = process.env.BITREFILL_API_KEY;

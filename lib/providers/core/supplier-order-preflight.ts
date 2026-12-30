@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAutoDeliveryType } from "@/lib/orders/delivery-attention";
 import { isFivemailAutoPurchaseEnabled } from "@/lib/providers/fivemail/client";
 import { parseEsimaccessMaxOrderQuantity } from "@/lib/providers/esimaccess/protocol.mjs";
+import { parseXiamuidMaxOrderQuantity } from "@/lib/providers/xiamuid/client";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -116,6 +117,18 @@ export async function verifySupplierOrderFulfillmentReadiness(
         ok: false,
         code: "ESIMACCESS_QUANTITY_LIMIT_EXCEEDED",
         message: `eSIM 单笔最多购买 ${maxQty} 张，请调整数量或分批下单`,
+        status: 400,
+      };
+    }
+  }
+
+  if (supplier === "xiamuid") {
+    const maxQty = parseXiamuidMaxOrderQuantity();
+    if (input.quantity > maxQty) {
+      return {
+        ok: false,
+        code: "XIAMUID_QUANTITY_LIMIT_EXCEEDED",
+        message: `该商品单笔最多购买 ${maxQty} 件，请调整数量或分批下单`,
         status: 400,
       };
     }

@@ -19,6 +19,7 @@ test("Unified supplier stock audit runs active suppliers serially, excludes depr
   assert.deepEqual(keys, [
     "didipifa",
     "xingxuan",
+    "xiamuid",
     "fivemail",
     "simcardhome",
     "fivesim",
@@ -32,7 +33,7 @@ test("Unified supplier stock audit runs active suppliers serially, excludes depr
   let maxConcurrent = 0;
 
   const summary = await runUnifiedSupplierStockAudit({
-    suppliers: UNIFIED_SUPPLIER_ORDER.slice(0, 3),
+    suppliers: UNIFIED_SUPPLIER_ORDER.filter((s) => ["didipifa", "xingxuan", "fivemail"].includes(s.key)),
     delayMs: 0,
     retryFailed: false,
     executeSupplier: async (item) => {
@@ -152,7 +153,7 @@ test("Unified supplier stock audit automatically cools down and retries only fai
   const executed = [];
 
   const summary = await runUnifiedSupplierStockAudit({
-    suppliers: UNIFIED_SUPPLIER_ORDER.slice(0, 3),
+    suppliers: UNIFIED_SUPPLIER_ORDER.filter((s) => ["didipifa", "xingxuan", "fivemail"].includes(s.key)),
     delayMs: 0,
     retryFailed: true,
     retryCooldownMs: 0,
@@ -233,7 +234,7 @@ test("Unified supplier stock audit reports persistent failure transparently afte
 
 test("Unified supplier stock audit accurately summarizes bitrefill failures and delivers Resend fallback email + snapshot when Telegram fails", async () => {
   const summary = await runUnifiedSupplierStockAudit({
-    suppliers: [UNIFIED_SUPPLIER_ORDER[5]],
+    suppliers: [UNIFIED_SUPPLIER_ORDER.find((s) => s.key === "bitrefill")],
     delayMs: 0,
     retryFailed: false,
     executeSupplier: async () => ({

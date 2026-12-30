@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fulfillDidipifaOrderWithSupabase } from "../didipifa/fulfillment";
 import { fulfillKuajingZyOrderWithSupabase } from "../kuajingzy/fulfillment";
 import { fulfillXingxuanOrderWithSupabase } from "../xingxuan/fulfillment";
+import { fulfillXiamuidOrderWithSupabase } from "../xiamuid/fulfillment";
 import { fulfillFivemailOrderWithSupabase } from "../fivemail/fulfillment";
 import { fulfillFivesimOrderWithSupabase } from "../fivesim/fulfillment";
 import { fulfillEsimaccessOrderWithSupabase } from "../esimaccess/fulfillment";
@@ -26,6 +27,7 @@ const SUPPLIER_REGISTRY: Readonly<Record<string, SupplierFulfillmentHandler>> = 
   didipifa: fulfillDidipifaOrderWithSupabase,
   kuajingzy: fulfillKuajingZyOrderWithSupabase,
   xingxuan: fulfillXingxuanOrderWithSupabase,
+  xiamuid: fulfillXiamuidOrderWithSupabase,
   fivemail: fulfillFivemailOrderWithSupabase,
   fivesim: fulfillFivesimOrderWithSupabase,
   esimaccess: fulfillEsimaccessOrderWithSupabase,

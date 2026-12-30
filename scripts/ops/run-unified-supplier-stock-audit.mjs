@@ -32,6 +32,7 @@ const DEFAULT_RESEND_TIMEOUT_MS = 15_000;
 export const UNIFIED_SUPPLIER_ORDER = Object.freeze([
   { key: "didipifa", label: "滴滴批发网", timeoutMs: 6 * 60_000 },
   { key: "xingxuan", label: "星选", timeoutMs: 3 * 60_000 },
+  { key: "xiamuid", label: "下木", timeoutMs: 3 * 60_000 },
   { key: "fivemail", label: "5mail 接码", timeoutMs: 4 * 60_000 },
   { key: "simcardhome", label: "国际 SIM 卡", timeoutMs: 6 * 60_000 },
   { key: "fivesim", label: "5SIM 全球接码", timeoutMs: 8 * 60_000 },
@@ -111,7 +112,7 @@ export function parseSupplierOutputSummary(key, stdout, stderr) {
     const missingNote = missing > 0 ? `，上游下架 ${missing}` : "";
     return `更新 ${updated} 规格（在售 ${active + failover} / 售罄 ${soldOut}${missingNote}）`;
   }
-  if (key === "xingxuan" && kv) {
+  if ((key === "xingxuan" || key === "xiamuid") && kv) {
     const skus = kv.updatedSkus ?? 0;
     const prods = kv.updatedProducts ?? 0;
     const soldOut = kv.markedSoldOut ?? 0;
@@ -365,7 +366,7 @@ function defaultExecuteSupplier(item, runnerPath) {
       ? [item.key]
       : item.key === "simcardhome"
         ? [path.resolve("scripts/ops/monitor-simcardhome-stock.mjs"), "--scope=all", "--apply-stock"]
-        : ["didipifa", "kuajingzy", "xingxuan"].includes(item.key)
+        : ["didipifa", "kuajingzy", "xingxuan", "xiamuid"].includes(item.key)
           ? [path.resolve(`scripts/ops/sync-${item.key}-stock-snapshots.mjs`)]
           : [path.resolve("scripts/ops/supplier-stock-round.ts"), item.key];
 

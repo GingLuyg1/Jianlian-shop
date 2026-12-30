@@ -23,6 +23,13 @@ export const supplierUiRegistry: readonly SupplierUiDefinition[] = [
     supportsProducts: true,
   },
   {
+    code: "xiamuid",
+    name: "下木供应链",
+    capabilities: ["Dujiao-Next 1.0 签名", "余额读取", "Apple ID 目录与 SKU", "自动采购门禁（默认关闭）", "成本上限熔断与自动退余额"],
+    adminEndpoint: "/api/admin/suppliers/xiamuid",
+    supportsProducts: true,
+  },
+  {
     code: "bitrefill",
     name: "Bitrefill",
     capabilities: ["余额读取", "商品目录", "商品详情", "生产采购代码已接入（受服务端门禁控制）", "独立目录后台"],

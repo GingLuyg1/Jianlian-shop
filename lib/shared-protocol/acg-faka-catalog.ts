@@ -18,7 +18,7 @@ import {
 export const ACG_MAX_ORDER_QUANTITY = 50;
 export const ACG_SHOP_NAME = "Jianlian";
 const MAX_CATALOG_PRODUCTS = 500;
-const ALLOWED_AUTO_SUPPLIERS = new Set(["xingxuan", "didipifa"]);
+const ALLOWED_AUTO_SUPPLIERS = new Set(["xingxuan", "xiamuid", "didipifa"]);
 
 export type AcgResolvedSkuOption = {
   skuId: string;
@@ -139,7 +139,7 @@ export function resolveSupplierAutoBinding(
   const supplierSku = String(
     merged.supplier_sku ?? skuMeta.supplier_sku_id ?? productMeta.supplier_sku_id ?? ""
   ).trim();
-  if (supplier === "xingxuan" && !supplierSku) {
+  if ((supplier === "xingxuan" || supplier === "xiamuid") && !supplierSku) {
     return null;
   }
 

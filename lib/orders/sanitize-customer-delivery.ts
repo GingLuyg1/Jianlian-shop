@@ -1,5 +1,5 @@
 const EXTERNAL_LINK_LINE_RE =
-  /^\s*(?:兑换链接|取码链接|提取链接|查码链接|官方链接|领码链接|redeem\s*url|activation\s*url|claim\s*link|_href)\s*[:：]\s*(?:https?:\/\/|\/\/|\S*(?:bitrefill|5sim|fivesim|5mail|fivemail|mailsapi|dajuai|kuajingzy|kuajing\.one|didipifa|xingxuan|simcardhome|hanfolk)\S*)/i;
+  /^\s*(?:兑换链接|取码链接|提取链接|查码链接|官方链接|领码链接|redeem\s*url|activation\s*url|claim\s*link|_href)\s*[:：]\s*(?:https?:\/\/|\/\/|\S*(?:bitrefill|5sim|fivesim|5mail|fivemail|mailsapi|dajuai|kuajingzy|kuajing\.one|didipifa|xingxuan|xiamuid|simcardhome|hanfolk)\S*)/i;
 const HREF_KEY_PAIR_RE = /(?:"?_href"?\s*[:=]\s*"?[^"\s,}]+"?|(?<![a-z0-9])_href\b[^\s,}]*)/gi;
 const ANY_HTTP_URL_RE = /https?:\/\/(?:(?!----)[^\s"'<>|【】])+/gi;
 // Exclude real `http://` / `https://` prefixes by refusing `[a-z0-9]:` right before `//`.
@@ -27,11 +27,11 @@ function isInsideUrlSegment(source: string, offset: number): boolean {
   return /(?:https?:\/\/|\/\/|\bwww\.)/i.test(segment);
 }
 const UPSTREAM_URL_RE =
-  /https?:\/\/(?:[a-z0-9-]+\.)*(?:bitrefill\.com|5sim\.net|hanfolk\.xyz|kuajing\.one|5mail\.io|mailsapi\.com|didipifa\.net|xingxuan\.si|xingxuanai\.shop|simcardhome\.com|dajuai\.us|fivemail\.[a-z0-9.-]+|kuajingzy\.[a-z0-9.-]+)(?:(?!----)[^\s"'<>|【】])*/gi;
+  /https?:\/\/(?:[a-z0-9-]+\.)*(?:bitrefill\.com|5sim\.net|hanfolk\.xyz|kuajing\.one|5mail\.io|mailsapi\.com|didipifa\.net|xingxuan\.si|xingxuanai\.shop|xiamuid\.com|simcardhome\.com|dajuai\.us|fivemail\.[a-z0-9.-]+|kuajingzy\.[a-z0-9.-]+)(?:(?!----)[^\s"'<>|【】])*/gi;
 const UPSTREAM_BARE_DOMAIN_RE =
-  /\b(?:www\.)?(?:[a-z0-9-]+\.)*(?:bitrefill\.com|5sim\.net|hanfolk\.xyz|kuajing\.one|5mail\.io|mailsapi\.com|didipifa\.net|xingxuan\.si|xingxuanai\.shop|simcardhome\.com|dajuai\.us|fivemail\.[a-z0-9.-]+|kuajingzy\.[a-z0-9.-]+)(?:\/(?:(?!----)[^\s"'<>|【】])*)?/gi;
+  /\b(?:www\.)?(?:[a-z0-9-]+\.)*(?:bitrefill\.com|5sim\.net|hanfolk\.xyz|kuajing\.one|5mail\.io|mailsapi\.com|didipifa\.net|xingxuan\.si|xingxuanai\.shop|xiamuid\.com|simcardhome\.com|dajuai\.us|fivemail\.[a-z0-9.-]+|kuajingzy\.[a-z0-9.-]+)(?:\/(?:(?!----)[^\s"'<>|【】])*)?/gi;
 const UPSTREAM_BRAND_PATTERN =
-  "(?<![a-z0-9])(?:bitrefill(?:\\.com)?|5sim(?:\\.net)?|fivesim|5mail(?:\\.io)?|fivemail|mailsapi(?:\\.com)?|daju(?:ai\\.us)?|kuajingzy|kuajing\\.one|didipifa(?:\\.net)?|xingxuan(?:\\.si)?|xingxuanai(?:\\.shop)?|simcardhome(?:\\.com)?|hanfolk(?:\\.xyz)?|bfr|snpay|liuhaoyi)(?![a-z0-9])|星选(?:\\s*AI)?|[滴嘀]{2}批发|跨境之源|跨境资源|大橘|SIM\\s*卡之家|德云付|六号易";
+  "(?<![a-z0-9])(?:bitrefill(?:\\.com)?|5sim(?:\\.net)?|fivesim|5mail(?:\\.io)?|fivemail|mailsapi(?:\\.com)?|daju(?:ai\\.us)?|kuajingzy|kuajing\\.one|didipifa(?:\\.net)?|xingxuan(?:\\.si)?|xingxuanai(?:\\.shop)?|xiamuid(?:\\.com)?|simcardhome(?:\\.com)?|hanfolk(?:\\.xyz)?|bfr|snpay|liuhaoyi)(?![a-z0-9])|星选(?:\\s*AI)?|下木(?:供应链)?|[滴嘀]{2}批发|跨境之源|跨境资源|大橘|SIM\\s*卡之家|德云付|六号易";
 const UPSTREAM_BRAND_RE = new RegExp(UPSTREAM_BRAND_PATTERN, "gi");
 const UPSTREAM_BRAND_TEST_RE = new RegExp(UPSTREAM_BRAND_PATTERN, "i");
 const GLUED_BITREFILL_RE = /[a-z0-9.-]*bitrefill[a-z0-9.-]*(?:\/(?:(?!----)[^\s"'<>|【】])*)?/gi;

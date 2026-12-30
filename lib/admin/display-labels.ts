@@ -53,7 +53,7 @@ const statusLabels: Record<string, string> = {
   purchase_notice: '购买须知',
   global_top: '全站顶部公告栏', home: '首页横幅', account: '个人中心',
   kuajingzy: '跨境资源网', bitrefill: 'Bitrefill', daju: '大橘供应商（已停用）',
-  didipifa: '滴滴批发网', xingxuan: '星选AI',
+  didipifa: '滴滴批发网', xingxuan: '星选AI', xiamuid: '下木供应链',
   fivemail: '5mail 接码', fivesim: '5SIM 接码', manual_proxy: '人工代采',
   alipay: '支付宝', alipay_invoice: '支付宝开票', wechat: '微信支付', wechat_pay: '微信支付', balance: '余额支付',
   internal_balance: '余额支付', wallet: '余额支付', binance_pay: '币安支付', crypto_address: '链上地址直充',
@@ -247,6 +247,8 @@ const detailLabels: Record<string, string> = {
   unbind_kuajingzy_supplier_product: '解绑跨境资源网商品',
   bind_xingxuan_supplier: '绑定星选AI供应商',
   unbind_xingxuan_supplier: '解绑星选AI供应商',
+  bind_xiamuid_supplier: '绑定下木供应链供应商',
+  unbind_xiamuid_supplier: '解绑下木供应链供应商',
   sync_supplier_catalog: '同步供应商商品目录',
   update_promotion_settings: '修改推广分销设置',
   approve_withdrawal: '批准推广提现申请',
@@ -419,6 +421,17 @@ const supplierErrorCodeLabels: Record<string, string> = {
   XINGXUAN_NETWORK_ERROR: '星选AI 网络连接失败',
   XINGXUAN_UPSTREAM_UNAVAILABLE: '星选AI 上游暂不可用',
   XINGXUAN_PAYMENT_OUTCOME_UNKNOWN: '星选AI 扣款结果待核实',
+  XIAMUID_AUTO_PURCHASE_DISABLED: '下木供应链自动采购门禁未开启',
+  XIAMUID_ITEM_AUTO_PURCHASE_DISABLED: '该商品未开启下木供应链自动采购开关',
+  XIAMUID_COST_CAP_UNAVAILABLE: '下木供应链成本上限未配置或实付金额无效',
+  XIAMUID_REALTIME_PRICE_MISSING: '下木供应链实时单价缺失',
+  XIAMUID_UNIT_COST_EXCEEDED: '下木供应链实时单价超出成本保护上限',
+  XIAMUID_OUT_OF_STOCK: '下木供应链实时库存不足',
+  XIAMUID_SKU_NOT_FOUND: '下木供应链规格不存在或已下架',
+  XIAMUID_UPSTREAM_UNAVAILABLE: '下木供应链上游暂不可用',
+  XIAMUID_PAYMENT_OUTCOME_UNKNOWN: '下木供应链扣款结果待核实',
+  XIAMUID_DELIVERY_PENDING: '下木供应链出货待核实',
+  XIAMUID_DELIVERY_CONTENT_EMPTY_AFTER_SANITIZE: '下木供应链交付内容清洗后为空，需人工核查',
   SUPPLIER_TIMEOUT: '上游接口超时',
   SUPPLIER_NETWORK_ERROR: '上游网络连接失败',
   SUPPLIER_HTTP_ERROR: '上游接口返回错误',
@@ -434,6 +447,7 @@ const supplierErrorPrefixes: Array<[string, string]> = [
   ['KUAJINGZY_', '跨境资源网'],
   ['DIDIPIFA_', '滴滴批发网'],
   ['XINGXUAN_', '星选AI'],
+  ['XIAMUID_', '下木供应链'],
   ['SUPPLIER_', '上游'],
 ];
 export function supplierErrorCodeLabel(value: unknown): string {
@@ -446,6 +460,11 @@ export function supplierErrorCodeLabel(value: unknown): string {
   if (xingxuanHttp) {
     const stage = xingxuanHttp[1] === 'CATALOG' ? '取价' : xingxuanHttp[1] === 'ORDER' ? '下单' : '查单';
     return `星选AI ${stage}异常（HTTP ${xingxuanHttp[2]}）`;
+  }
+  const xiamuidHttp = upper.match(/^XIAMUID_(CATALOG|ORDER|QUERY)_HTTP_([45][0-9]{2})$/);
+  if (xiamuidHttp) {
+    const stage = xiamuidHttp[1] === 'CATALOG' ? '取价' : xiamuidHttp[1] === 'ORDER' ? '下单' : '查单';
+    return `下木供应链 ${stage}异常（HTTP ${xiamuidHttp[2]}）`;
   }
   const fivemailCodeMatch = upper.match(/^FIVEMAIL_CODE_(\d+)$/);
   if (fivemailCodeMatch) return `5mail 上游返回错误 (${fivemailCodeMatch[1]})`;

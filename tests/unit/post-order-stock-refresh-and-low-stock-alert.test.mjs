@@ -16,6 +16,10 @@ function loadRefreshModule() {
     "@/lib/providers/fivemail/client": { fetchFivemailShopProductInfo: async () => null },
     "@/lib/providers/kuajingzy/readonly-client.mjs": { createKuajingZyReadonlyClient: () => { throw new Error("unexpected network"); } },
     "@/lib/providers/xingxuan/client": { createXingxuanClient: () => { throw new Error("unexpected network"); } },
+    "@/lib/providers/xiamuid/client": {
+      createXiamuidClient: () => { throw new Error("unexpected network"); },
+      isXiamuidConfigured: () => false,
+    },
   });
 }
 
