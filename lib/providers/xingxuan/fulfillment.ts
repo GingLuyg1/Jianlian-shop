@@ -109,14 +109,52 @@ function extractXingxuanDeliveryContent(raw: Record<string, unknown>): string | 
   return null;
 }
 
-function sanitizeCustomerDeliveryContent(raw: string): string {
-  return raw
+const XINGXUAN_MAILBOX_URL_RE =
+  /(?<![a-z0-9./?&=:#;!,~$*+])https:\/\/xingxuanai\.shop\/a\/(?:(?!----)[a-z0-9._%+-])+@[a-z0-9.-]+\.[a-z]{2,}(?=$|[\s"'<>|,;，。；】）)\]]|----)/gi;
+const XINGXUAN_DELIVERY_EMAIL_RE =
+  /(?<![a-z0-9./?&=;%#!,~$*+])(?:(?!----)[a-z0-9._%+-])+@[a-z0-9.-]+\.[a-z]{2,}(?=$|[\s"'<>|,;，。；：:】）)\]]|----)/gi;
+const XINGXUAN_NON_MAILBOX_URL_RE =
+  /https?:\/\/(?:[a-z0-9-]+\.)*(?:xingxuan\.si|xingxuanai\.shop)(?:(?!----)[^\s"'<>|【】])*/gi;
+
+function isInsideUrlSegment(source: string, offset: number): boolean {
+  const before = source.slice(0, offset);
+  const segStart = Math.max(
+    before.lastIndexOf(" "),
+    before.lastIndexOf("\t"),
+    before.lastIndexOf("----") >= 0 ? before.lastIndexOf("----") + 3 : -1,
+    before.lastIndexOf("【"),
+    before.lastIndexOf("】"),
+    before.lastIndexOf("："),
+    before.lastIndexOf("|"),
+    before.lastIndexOf(",")
+  );
+  const segment = before.slice(segStart + 1);
+  return /(?:https?:\/\/|\/\/|\bwww\.)/i.test(segment);
+}
+
+export function sanitizeXingxuanDeliveryContent(raw: string): string {
+  const preserved: string[] = [];
+  const stash = (match: string) => `__JL_XX_KEEP_${preserved.push(match) - 1}__`;
+
+  let cleaned = raw
     .replace(/<[^>]+>/g, " ")
-    .replace(/https?:\/\/[^\s]*xingxuan\.[^\s]*/gi, "")
+    .replace(XINGXUAN_MAILBOX_URL_RE, stash)
+    .replace(XINGXUAN_DELIVERY_EMAIL_RE, (match, offset: number, source: string) =>
+      isInsideUrlSegment(source, offset) ? match : stash(match)
+    )
+    .replace(XINGXUAN_NON_MAILBOX_URL_RE, "")
     .replace(/星选\s*AI|星选/gi, "")
+    .replace(/__JL_XX_KEEP_(\d+)__/g, (_, i) => preserved[Number(i)] ?? "");
+
+  cleaned = cleaned
     .replace(/[ \t]{2,}/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+  return cleaned;
+}
+
+function sanitizeCustomerDeliveryContent(raw: string): string {
+  return sanitizeXingxuanDeliveryContent(raw);
 }
 
 function buildMuseBoostCustomerReceipt(input: {
