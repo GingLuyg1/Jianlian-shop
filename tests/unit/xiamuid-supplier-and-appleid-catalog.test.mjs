@@ -28,6 +28,11 @@ import {
   XIAMUID_PLAN1_COUNTRY_ITEMS,
 } from "../../scripts/ops/sync-xiamuid-apple-id-catalog.mjs";
 import { xiamuidStock, resolveOnlineStockStatus } from "../../scripts/ops/sync-xiamuid-stock-snapshots.mjs";
+import {
+  extractXiamuidDeliveryContent,
+  extractXiamuidOrderMeta,
+  mergeXiamuidOrderMeta,
+} from "../../lib/providers/xiamuid/order-meta.mjs";
 
 const ROOT = path.resolve(process.cwd());
 
@@ -280,4 +285,69 @@ test("xiamuid stock snapshot helpers handle active/out_of_stock/unlimited cleanl
   assert.equal(resolveOnlineStockStatus("active", 0), "sold_out");
   assert.equal(resolveOnlineStockStatus("sold_out", 12), "active");
   assert.equal(resolveOnlineStockStatus("draft", 12), "draft");
+});
+
+test("xiamuid order-meta parses top-level amount, avoids empty-string zero coercion, and merges polled results", () => {
+  const sample = {
+    order_id: 5049,
+    order_no: "DJ20261230162706654358",
+    status: "delivered",
+    amount: "4.75",
+    fulfillment: {
+      status: "delivered",
+      payload: "user@example.com----pass----q1----a1",
+    },
+    items: [{ unit_price: "4.75", total_price: "4.75" }],
+  };
+  const meta = extractXiamuidOrderMeta(sample);
+  assert.equal(meta.upstreamOrderId, "5049");
+  assert.equal(meta.status, "delivered");
+  assert.equal(meta.totalPrice, 4.75);
+  assert.equal(meta.content, "user@example.com----pass----q1----a1");
+  assert.equal(extractXiamuidDeliveryContent(sample), "user@example.com----pass----q1----a1");
+
+  const emptyAmountMeta = extractXiamuidOrderMeta({
+    order_id: 5050,
+    status: "pending",
+    amount: "",
+    total_amount: "",
+    total_price: null,
+  });
+  assert.equal(emptyAmountMeta.totalPrice, null);
+  assert.equal(emptyAmountMeta.content, null);
+
+  const itemFallbackMeta = extractXiamuidOrderMeta({
+    order_id: 5051,
+    status: "processing",
+    items: [{ unit_price: "4.75", total_price: "4.75" }],
+  });
+  assert.equal(itemFallbackMeta.totalPrice, 4.75);
+
+  const merged = mergeXiamuidOrderMeta(
+    { upstreamOrderId: "5052", status: "processing", totalPrice: 4.75, content: null },
+    { upstreamOrderId: null, status: "delivered", totalPrice: null, content: "acct----secret" }
+  );
+  assert.equal(merged.upstreamOrderId, "5052");
+  assert.equal(merged.status, "delivered");
+  assert.equal(merged.totalPrice, 4.75);
+  assert.equal(merged.content, "acct----secret");
+});
+
+test("xiamuid fulfillment polls pending orders safely and ops scripts enforce 429 pacing/backoff", () => {
+  const fulfillSrc = readText("lib/providers/xiamuid/fulfillment.ts");
+  assert.match(fulfillSrc, /XIAMUID_PENDING_POLL_DELAYS_MS\s*=\s*\[1500,\s*2000,\s*2500,\s*3000,\s*3500\]/);
+  assert.match(fulfillSrc, /claim\.action === "PURCHASE"/);
+  assert.match(fulfillSrc, /mergeXiamuidOrderMeta/);
+  assert.match(fulfillSrc, /extractXiamuidOrderMeta/);
+  assert.match(fulfillSrc, /client\.getOrder\(pollOrderId\)/);
+
+  const stockSyncSrc = readText("scripts/ops/sync-xiamuid-stock-snapshots.mjs");
+  assert.match(stockSyncSrc, /res\.status === 429/);
+  assert.match(stockSyncSrc, /XIAMUID_STOCK_SYNC_DELAY_MS/);
+  assert.match(stockSyncSrc, /parseRetryAfterMs/);
+
+  const catalogSyncSrc = readText("scripts/ops/sync-xiamuid-apple-id-catalog.mjs");
+  assert.match(catalogSyncSrc, /slug=eq\.apple-id/);
+  assert.match(catalogSyncSrc, /res\.status === 429/);
+  assert.match(catalogSyncSrc, /parseRetryAfterMs/);
 });

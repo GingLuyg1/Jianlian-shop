@@ -19,6 +19,20 @@ import {
   type XiamuidSkuVariant,
 } from "./client";
 
+import {
+  extractXiamuidDeliveryContent,
+  extractXiamuidOrderMeta,
+  mergeXiamuidOrderMeta,
+} from "./order-meta.mjs";
+
+export { extractXiamuidDeliveryContent };
+
+const XIAMUID_PENDING_POLL_DELAYS_MS = [1500, 2000, 2500, 3000, 3500];
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -50,70 +64,6 @@ function parsePositiveMoney(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-export function extractXiamuidDeliveryContent(raw: Record<string, unknown>): string | null {
-  const order = Object.keys(asRecord(raw.order)).length > 0 ? asRecord(raw.order) : raw;
-  const fulfillment = asRecord(order.fulfillment ?? raw.fulfillment);
-
-  const directTexts = [
-    fulfillment.payload,
-    fulfillment.delivery_content,
-    fulfillment.content,
-    order.delivery_content,
-    order.fulfillment_payload,
-  ];
-  for (const val of directTexts) {
-    if (typeof val === "string" && val.trim()) return val.trim();
-  }
-
-  const listCandidates = [
-    fulfillment.cards,
-    fulfillment.codes,
-    fulfillment.items,
-    order.cards,
-    order.codes,
-    raw.cards,
-  ];
-  for (const list of listCandidates) {
-    if (Array.isArray(list)) {
-      const lines = list
-        .map((entry) => {
-          if (typeof entry === "string") return entry.trim();
-          const obj = asRecord(entry);
-          const candidate = obj.content ?? obj.card ?? obj.code ?? obj.payload ?? obj.value ?? obj.secret;
-          return typeof candidate === "string" ? candidate.trim() : "";
-        })
-        .filter(Boolean);
-      if (lines.length > 0) return lines.join("\n");
-    }
-  }
-
-  const deliveryData = asRecord(fulfillment.delivery_data ?? order.delivery_data);
-  if (Object.keys(deliveryData).length > 0) {
-    const lines = Object.entries(deliveryData)
-      .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
-      .map(([k, v]) => `${k}: ${String(v).trim()}`);
-    if (lines.length > 0) return lines.join("\n");
-  }
-
-  return null;
-}
-
-function extractOrderMeta(raw: Record<string, unknown>) {
-  const order = Object.keys(asRecord(raw.order)).length > 0 ? asRecord(raw.order) : raw;
-  const orderId = order.order_id ?? order.id ?? raw.order_id ?? raw.id;
-  const status = String(order.status ?? raw.status ?? "").trim().toLowerCase();
-  const totalRaw = order.total_amount ?? order.total_price ?? order.paid_amount ?? raw.total_amount ?? raw.total_price;
-  const totalNum = Number(totalRaw);
-  const totalPrice = Number.isFinite(totalNum) && totalNum >= 0 ? Number(totalNum.toFixed(4)) : null;
-
-  return {
-    upstreamOrderId: orderId !== null && orderId !== undefined && String(orderId).trim() ? String(orderId).trim() : null,
-    status,
-    totalPrice,
-    content: extractXiamuidDeliveryContent(raw),
-  };
 }
 
 function isVariantOutOfStock(variant: XiamuidSkuVariant, quantity: number): boolean {
@@ -456,8 +406,36 @@ export async function fulfillXiamuidOrderWithSupabase(
         });
       }
 
-      const meta = extractOrderMeta(rawResponse);
+      let meta = extractXiamuidOrderMeta(rawResponse);
       if (meta.upstreamOrderId) knownOrderCode = meta.upstreamOrderId;
+
+      // Xiamuid upstream fulfillment commonly completes ~4-5s after order creation.
+      // Poll inside the active PURCHASING attempt before recording outcome so we can
+      // finalize cleanly as FULFILLED in a single pass.
+      if (
+        claim.action === "PURCHASE" &&
+        !meta.content &&
+        !["failed", "cancelled", "refunded"].includes(meta.status) &&
+        meta.upstreamOrderId &&
+        /^[1-9][0-9]{0,31}$/.test(meta.upstreamOrderId)
+      ) {
+        const pollOrderId = meta.upstreamOrderId;
+        for (const delayMs of XIAMUID_PENDING_POLL_DELAYS_MS) {
+          await sleep(delayMs);
+          try {
+            const polledRaw = await client.getOrder(pollOrderId);
+            meta = mergeXiamuidOrderMeta(meta, extractXiamuidOrderMeta(polledRaw));
+            if (meta.upstreamOrderId) knownOrderCode = meta.upstreamOrderId;
+            if (meta.content || ["failed", "cancelled", "refunded"].includes(meta.status)) {
+              break;
+            }
+          } catch {
+            // Swallow transient poll errors so knownOrderCode is preserved and
+            // we never falsely refund an already-created upstream order.
+          }
+        }
+      }
+
       const unitPrice =
         meta.totalPrice !== null && quantity > 0 ? Number((meta.totalPrice / quantity).toFixed(4)) : null;
 

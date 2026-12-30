@@ -483,27 +483,57 @@ async function runCli() {
   let upstreamCatalogMap = null;
   if (apiKey && apiSecret) {
     upstreamCatalogMap = new Map();
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const parseRetryAfterMs = (res, attempt) => {
+      const header = res.headers?.get?.("retry-after");
+      if (header) {
+        const secs = Number(header);
+        if (Number.isFinite(secs) && secs > 0) return Math.min(Math.ceil(secs * 1_000), 60_000);
+      }
+      return Math.min(15_000 * attempt, 60_000);
+    };
     const signedGet = async (pathWithQuery) => {
       const pathOnly = pathWithQuery.split("?")[0];
-      const timestamp = String(Math.floor(Date.now() / 1000));
-      const { signature } = signDujiaoNextRequest({
-        method: "GET",
-        path: pathOnly,
-        timestamp,
-        rawBody: "",
-        apiSecret,
-      });
-      const res = await fetch(`${baseUrl}${pathWithQuery}`, {
-        headers: {
-          Accept: "application/json",
-          "Dujiao-Next-Api-Key": apiKey,
-          "Dujiao-Next-Timestamp": timestamp,
-          "Dujiao-Next-Signature": signature,
-        },
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (!res.ok) throw new Error(`Xiamuid GET ${pathWithQuery} HTTP ${res.status}`);
-      return res.json();
+      const maxAttempts = 4;
+      let lastError = null;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const timestamp = String(Math.floor(Date.now() / 1000));
+          const { signature } = signDujiaoNextRequest({
+            method: "GET",
+            path: pathOnly,
+            timestamp,
+            rawBody: "",
+            apiSecret,
+          });
+          const res = await fetch(`${baseUrl}${pathWithQuery}`, {
+            headers: {
+              Accept: "application/json",
+              "Dujiao-Next-Api-Key": apiKey,
+              "Dujiao-Next-Timestamp": timestamp,
+              "Dujiao-Next-Signature": signature,
+            },
+            signal: AbortSignal.timeout(20_000),
+          });
+          if (res.ok) return res.json();
+          if (res.status === 429 && attempt < maxAttempts) {
+            await res.body?.cancel().catch(() => {});
+            lastError = new Error(`Xiamuid GET ${pathWithQuery} HTTP 429`);
+            await sleep(parseRetryAfterMs(res, attempt));
+            continue;
+          }
+          if (res.status < 500 || attempt === maxAttempts) {
+            throw new Error(`Xiamuid GET ${pathWithQuery} HTTP ${res.status}`);
+          }
+          await res.body?.cancel().catch(() => {});
+          lastError = new Error(`Xiamuid GET ${pathWithQuery} HTTP ${res.status}`);
+        } catch (err) {
+          lastError = err;
+          if (attempt === maxAttempts) throw err;
+        }
+        await sleep(2_000 * attempt);
+      }
+      throw lastError || new Error(`Xiamuid GET ${pathWithQuery} failed`);
     };
 
     const uniqueProductIds = Array.from(
@@ -512,7 +542,9 @@ async function runCli() {
         ...XIAMUID_PLAN1_COUNTRY_ITEMS.map((i) => i.productId),
       ])
     );
-    for (const pid of uniqueProductIds) {
+    for (let idx = 0; idx < uniqueProductIds.length; idx++) {
+      const pid = uniqueProductIds[idx];
+      if (idx > 0) await sleep(1_500);
       try {
         const data = await signedGet(`/api/v1/upstream/products/${encodeURIComponent(pid)}`);
         const prod = data.product ?? data.data?.product ?? data.data ?? data;
@@ -565,7 +597,7 @@ async function runCli() {
   }
 
   const catRes = await fetch(
-    `${sbUrl}/rest/v1/categories?select=id,slug&slug=eq.digital-accounts`,
+    `${sbUrl}/rest/v1/categories?select=id,slug&slug=eq.apple-id`,
     {
       headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` },
       signal: AbortSignal.timeout(15_000),
@@ -574,7 +606,7 @@ async function runCli() {
   const cats = catRes.ok ? await catRes.json() : [];
   const categoryId = Array.isArray(cats) && cats[0]?.id ? cats[0].id : null;
   if (!categoryId) {
-    throw new Error("DIGITAL_ACCOUNTS_CATEGORY_NOT_FOUND");
+    throw new Error("APPLE_ID_CATEGORY_NOT_FOUND");
   }
 
   let createdProducts = 0;

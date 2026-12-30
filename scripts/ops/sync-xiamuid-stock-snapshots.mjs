@@ -54,9 +54,30 @@ const sbHeaders = {
   "Content-Type": "application/json",
 };
 
+const XIAMUID_STOCK_SYNC_DELAY_MS = (() => {
+  const raw = Number(env.XIAMUID_STOCK_SYNC_DELAY_MS);
+  return Number.isFinite(raw) && raw >= 0 ? Math.min(raw, 30_000) : 1_500;
+})();
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseRetryAfterMs(res, attempt) {
+  const header = res.headers?.get?.("retry-after");
+  if (header) {
+    const secs = Number(header);
+    if (Number.isFinite(secs) && secs > 0) {
+      return Math.min(Math.ceil(secs * 1_000), 60_000);
+    }
+  }
+  return Math.min(15_000 * attempt, 60_000);
+}
+
 async function signedGet(pathWithQuery) {
   let lastError = null;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  const maxAttempts = 4;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const timestamp = Math.floor(Date.now() / 1000);
       const { signature } = signDujiaoNextRequest({
@@ -79,16 +100,23 @@ async function signedGet(pathWithQuery) {
         signal: AbortSignal.timeout(25_000),
       });
       if (res.ok) return res.json();
-      if (res.status < 500 || attempt === 3) {
+      if (res.status === 429 && attempt < maxAttempts) {
+        const waitMs = parseRetryAfterMs(res, attempt);
+        await res.body?.cancel().catch(() => {});
+        lastError = new Error(`Xiamuid GET ${pathWithQuery} HTTP 429`);
+        await sleep(waitMs);
+        continue;
+      }
+      if (res.status < 500 || attempt === maxAttempts) {
         throw new Error(`Xiamuid GET ${pathWithQuery} HTTP ${res.status}`);
       }
       await res.body?.cancel().catch(() => {});
       lastError = new Error(`Xiamuid GET ${pathWithQuery} HTTP ${res.status}`);
     } catch (error) {
       lastError = error;
-      if (attempt === 3) throw error;
+      if (attempt === maxAttempts) throw error;
     }
-    await new Promise((r) => setTimeout(r, 2_000 * attempt));
+    await sleep(2_000 * attempt);
   }
   throw lastError || new Error(`Xiamuid GET ${pathWithQuery} failed`);
 }
@@ -160,6 +188,9 @@ export async function runXiamuidStockSync() {
       }
       try {
         if (!catalog.has(id)) {
+          if (catalog.size > 0 && XIAMUID_STOCK_SYNC_DELAY_MS > 0) {
+            await sleep(XIAMUID_STOCK_SYNC_DELAY_MS);
+          }
           const data = await signedGet("/api/v1/upstream/products/" + encodeURIComponent(id));
           const product = data.product ?? data.data?.product ?? data.data ?? data;
           if (data.ok === false || String(product?.id) !== id) throw new Error("INVALID_PRODUCT");
