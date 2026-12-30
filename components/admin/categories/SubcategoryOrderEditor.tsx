@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, GripVertical, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  inferSubcategoryRenames,
   mergeSubcategoriesWithDiscovered,
   normalizeSubcategoryKey,
   reorderSubcategories,
@@ -14,9 +15,11 @@ import {
   validateSubcategoryName,
 } from "@/lib/catalog/subcategory-order.mjs";
 
+type SubcategoryRenamePair = { from: string; to: string };
+
 type SubcategoryOrderEditorProps = {
   value: string[];
-  onChange: (next: string[]) => void;
+  onChange: (next: string[], renames?: SubcategoryRenamePair[]) => void;
   discovered?: string[];
   disabled?: boolean;
   autoSaveHint?: string;
@@ -51,9 +54,9 @@ export function SubcategoryOrderEditor({
     return mergeSubcategoriesWithDiscovered(cleanItems, discovered).added;
   }, [cleanItems, discovered]);
 
-  function commitList(next: string[]) {
+  function commitList(next: string[], renames?: SubcategoryRenamePair[]) {
     setLocalError("");
-    onChange(next);
+    onChange(next, renames);
   }
 
   function handleMove(fromIndex: number, toIndex: number) {
@@ -113,11 +116,16 @@ export function SubcategoryOrderEditor({
       setLocalError("已存在同名子分类目录");
       return;
     }
+    const previousName = cleanItems[index] ?? "";
     const next = [...cleanItems];
     next[index] = check.value;
     setEditingIndex(null);
     setEditingDraft("");
-    commitList(next);
+    const renames =
+      previousName && previousName !== check.value
+        ? [{ from: previousName, to: check.value }]
+        : undefined;
+    commitList(next, renames);
   }
 
   function handleMergeDiscovered() {
@@ -149,7 +157,8 @@ export function SubcategoryOrderEditor({
     }
     setBulkMode(false);
     setBulkDraft("");
-    commitList(names);
+    const inferredRenames = inferSubcategoryRenames(cleanItems, names);
+    commitList(names, inferredRenames.length > 0 ? inferredRenames : undefined);
   }
 
   return (
@@ -338,6 +347,20 @@ export function SubcategoryOrderEditor({
                     )}
 
                     <div className="flex shrink-0 items-center gap-0.5">
+                      {!isEditing ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={disabled}
+                          onClick={() => startInlineEdit(index)}
+                          aria-label={`重命名 ${name}`}
+                          title="重命名（同步更新该目录下所有商品）"
+                          className="h-7 w-7 text-slate-400 hover:bg-slate-100 hover:text-primary"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      ) : null}
                       <Button
                         type="button"
                         variant="ghost"

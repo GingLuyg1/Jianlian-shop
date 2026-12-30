@@ -29,6 +29,7 @@ import {
   reorderProducts,
   setCategoryStatus,
   updateCategory,
+  updateCategoryWithSync,
   type AdminCategory,
   type AdminProduct,
   type CategoryPayload,
@@ -46,6 +47,7 @@ type CategoryForm = {
   sort_order: string;
   is_active: boolean;
   subcategories: string[];
+  pendingRenames?: Array<{ from: string; to: string }>;
   rawMetadata?: Record<string, unknown> | null;
 };
 
@@ -444,14 +446,34 @@ function AdminCategoriesPageInner() {
       sort_order: parseNumber(categoryForm.sort_order),
       is_active: categoryForm.is_active,
       ...(categoryForm.level === 2 ? { metadata: nextMetadata } : {}),
+      ...(categoryForm.level === 2 && categoryForm.pendingRenames && categoryForm.pendingRenames.length > 0
+        ? { subcategory_renames: categoryForm.pendingRenames }
+        : {}),
     };
 
     setSaving(true);
     setNotice("");
     setError("");
     try {
-      const saved = categoryForm.id ? await updateCategory(categoryForm.id, payload) : await createCategory(payload);
-      setNotice(categoryForm.id ? "分类已保存" : "分类已新增");
+      let saved: AdminCategory;
+      let syncedProductsCount = 0;
+      if (categoryForm.id) {
+        const res = await updateCategoryWithSync(categoryForm.id, payload);
+        saved = res.category;
+        syncedProductsCount = res.syncedProductsCount;
+      } else {
+        saved = await createCategory(payload);
+      }
+      setNotice(
+        syncedProductsCount > 0
+          ? `分类已保存，已同步更新 ${syncedProductsCount} 个商品的归属目录`
+          : categoryForm.id
+            ? "分类已保存"
+            : "分类已新增"
+      );
+      if (syncedProductsCount > 0) {
+        toast.success(`分类已保存，已同步更新 ${syncedProductsCount} 个商品的归属目录`);
+      }
       setCategoryForm(null);
       setCategories((prev) => {
         const index = prev.findIndex((c) => c.id === saved.id);
@@ -469,6 +491,9 @@ function AdminCategoriesPageInner() {
         setSelectedRootId(saved.parent_id ?? "");
         setSelectedChildId(saved.id);
         updateUrl(saved.parent_id ?? "", saved.id);
+        if (syncedProductsCount > 0) {
+          void loadCategoryProducts(saved.id);
+        }
       }
     } catch (saveError) {
       toast.error(getErrorText(saveError, "分类保存失败，请检查输入内容"));
@@ -554,7 +579,11 @@ function AdminCategoriesPageInner() {
     void moveCategory(parentId, categoryId, target.id);
   }
 
-  async function saveSubcategoryOrder(category: AdminCategory, nextSubsRaw: string[]) {
+  async function saveSubcategoryOrder(
+    category: AdminCategory,
+    nextSubsRaw: string[],
+    renames?: Array<{ from: string; to: string }>
+  ) {
     if (reorderingSubcategories || saving || category.level !== 2) return;
     const { names: nextSubs, errors: subErrors } = sanitizeSubcategoryList(nextSubsRaw);
     if (subErrors.length > 0) {
@@ -576,7 +605,7 @@ function AdminCategoriesPageInner() {
     setCategories((current) => current.map((item) => (item.id === category.id ? optimistic : item)));
     setReorderingSubcategories(true);
     try {
-      const saved = await updateCategory(category.id, {
+      const { category: saved, syncedProductsCount } = await updateCategoryWithSync(category.id, {
         parent_id: category.parent_id ?? null,
         level: category.level === 2 ? 2 : 1,
         name: category.name,
@@ -586,10 +615,16 @@ function AdminCategoriesPageInner() {
         sort_order: category.sort_order ?? 0,
         is_active: isCategoryEnabled(category),
         metadata: nextMetadata,
+        ...(renames && renames.length > 0 ? { subcategory_renames: renames } : {}),
       });
       setCategories((current) => current.map((item) => (item.id === saved.id ? saved : item)));
       void invalidatePublicCategories().catch(() => undefined);
-      toast.success("子分类目录排序已保存，前台同步生效");
+      if (syncedProductsCount > 0) {
+        toast.success(`子分类目录已保存，已同步更新 ${syncedProductsCount} 个商品的归属目录`);
+        void loadCategoryProducts(category.id);
+      } else {
+        toast.success("子分类目录排序已保存，前台同步生效");
+      }
     } catch (saveError) {
       setCategories((current) => current.map((item) => (item.id === category.id ? category : item)));
       toast.error(getErrorText(saveError, "子分类目录排序保存失败，已恢复原顺序"));
@@ -796,7 +831,7 @@ function AdminCategoriesPageInner() {
                       discovered={discoveredSubcategories}
                       disabled={reorderingSubcategories || saving}
                       autoSaveHint="拖拽或点 ↑↓ 调整顺序，修改后自动保存至前台下拉目录。"
-                      onChange={(nextSubs) => void saveSubcategoryOrder(selectedCategory, nextSubs)}
+                      onChange={(nextSubs, renames) => void saveSubcategoryOrder(selectedCategory, nextSubs, renames)}
                     />
                   </div>
                 ) : null}
@@ -1315,10 +1350,17 @@ function CategoryDialog({
           {form.level === 2 ? (
             <Field label="子分类目录（前台点击该二级分类后按此顺序展开下拉目录）" error={errors.subcategories} className="sm:col-span-2">
               <SubcategoryOrderEditor
+                deferBulkCommit
                 value={form.subcategories}
                 discovered={discoveredSubcategories}
                 disabled={saving}
-                onChange={(subcategories) => onUpdate({ ...form, subcategories })}
+                onChange={(subcategories, renames) => {
+                  const nextPending =
+                    renames && renames.length > 0
+                      ? [...(form.pendingRenames ?? []), ...renames]
+                      : form.pendingRenames;
+                  onUpdate({ ...form, subcategories, pendingRenames: nextPending });
+                }}
               />
             </Field>
           ) : null}

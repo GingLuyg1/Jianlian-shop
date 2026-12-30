@@ -28,6 +28,7 @@ import { SIM_DETAILS_EN_MAP } from "./dictionaries/sim-details";
 import { SIM_TOPUP_DETAILS_EN_MAP } from "./dictionaries/sim-topup-details";
 import { TOOLS_TUTORIALS_EN_MAP } from "./dictionaries/tools-tutorials";
 import { DYNAMIC_EN_PATTERNS, type DynamicPatternRule } from "./dynamic-patterns";
+import { DEFAULT_STOREFRONT_USDT_RATE } from "./storefront-currency";
 
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const PROTECTED_TOKEN_RE =
@@ -102,7 +103,7 @@ function applyExactOrPattern(raw: string): string | null {
     const match = compact.match(rule.pattern);
     if (match) {
       try {
-        const replaced = rule.replace(match);
+        const replaced = rule.replace(match, DEFAULT_STOREFRONT_USDT_RATE);
         if (typeof replaced === "string" && replaced.trim()) {
           return replaced;
         }

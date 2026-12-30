@@ -179,6 +179,7 @@ export type ProductPayload = {
   sort_order: number;
   has_skus?: boolean;
   metadata?: Record<string, unknown> | null;
+  subcategory_renames?: Array<{ from: string; to: string }>;
 };
 
 export type CategoryPayload = {
@@ -191,6 +192,7 @@ export type CategoryPayload = {
   sort_order: number;
   is_active?: boolean;
   metadata?: Record<string, unknown> | null;
+  subcategory_renames?: Array<{ from: string; to: string }>;
 };
 
 function getClient(client?: SupabaseClient) {
@@ -488,15 +490,25 @@ export async function createCategory(payload: CategoryPayload) {
   return normalizeCategory(result.category);
 }
 
+export async function updateCategoryWithSync(id: string, payload: CategoryPayload) {
+  const result = await adminCatalogRequest<{
+    category: Record<string, unknown>;
+    synced_products_count?: number;
+    applied_renames?: Array<{ from: string; to: string }>;
+  }>(`/api/admin/catalog/categories/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+  return {
+    category: normalizeCategory(result.category),
+    syncedProductsCount: Number(result.synced_products_count ?? 0),
+    appliedRenames: Array.isArray(result.applied_renames) ? result.applied_renames : [],
+  };
+}
+
 export async function updateCategory(id: string, payload: CategoryPayload) {
-  const result = await adminCatalogRequest<{ category: Record<string, unknown> }>(
-    `/api/admin/catalog/categories/${id}`,
-    {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    }
-  );
-  return normalizeCategory(result.category);
+  const { category } = await updateCategoryWithSync(id, payload);
+  return category;
 }
 
 export async function deleteCategory(id: string) {

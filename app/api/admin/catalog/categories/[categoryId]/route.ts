@@ -10,7 +10,23 @@
 } from "../../_shared";
 
 import { markMediaReferenceByUrl } from "@/lib/media/media-service";
-import { revalidateCategoryCache } from "@/lib/cache/cache-tags";
+import { revalidateCategoryCache, revalidateProductCache } from "@/lib/cache/cache-tags";
+import {
+  inferSubcategoryRenames,
+  normalizeSubcategoryKey,
+  rewriteShortDescriptionSubcategoryPrefix,
+  sanitizeSubcategoryRenames,
+} from "@/lib/catalog/subcategory-order.mjs";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+
+function extractSubcategoryNamesFromDescription(desc: string | null | undefined): string[] {
+  const m = String(desc ?? "").match(/\[SUBCATEGORIES:([^\]]*)\]/);
+  if (!m) return [];
+  return m[1]
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
 
 type RouteContext = {
   params: Promise<{ categoryId: string }>;
@@ -85,6 +101,132 @@ export async function PATCH(request: Request, props: RouteContext) {
   }
 
   await markMediaReferenceByUrl(admin.supabase, (data as { icon?: string | null }).icon, "category", params.categoryId);
+
+  // Cascade subcategory renames to products within THIS category only (never cross-category).
+  const beforeSubs = extractSubcategoryNamesFromDescription(beforeDescription);
+  const nextSubs = extractSubcategoryNamesFromDescription(
+    typeof (data as { description?: unknown }).description === "string"
+      ? (data as { description: string }).description
+      : null
+  );
+  const explicitRenames = sanitizeSubcategoryRenames(body.subcategory_renames);
+  const inferredRenames = explicitRenames.length > 0 ? [] : inferSubcategoryRenames(beforeSubs, nextSubs);
+  const appliedRenames = explicitRenames.length > 0 ? explicitRenames : inferredRenames;
+
+  let syncedProductsCount = 0;
+  let failedProductsCount = 0;
+  if (appliedRenames.length > 0 && resolvedHierarchy.level === 2) {
+    const renameByKey = new Map<string, { from: string; to: string }>();
+    for (const r of appliedRenames) {
+      renameByKey.set(normalizeSubcategoryKey(r.from), r);
+    }
+    const writer = getSupabaseServiceRoleClient() ?? admin.supabase;
+    const { data: catProducts, error: catProdErr } = await writer
+      .from("products")
+      .select("id,slug,short_description,metadata")
+      .eq("category_id", params.categoryId)
+      .limit(2000);
+
+    if (catProdErr) {
+      revalidateCategoryCache({
+        id: params.categoryId,
+        parentId: String((data as { parent_id?: unknown }).parent_id ?? "") || String((before as { parent_id?: unknown }).parent_id ?? ""),
+      });
+      await auditCatalogAction({
+        request,
+        user: admin.user,
+        action: "update_category_cascade_subcategories",
+        module: "categories",
+        targetType: "category",
+        targetId: params.categoryId,
+        targetLabel: String((data as { name?: unknown }).name ?? ""),
+        result: "failed",
+        afterSummary: { appliedRenames },
+        errorMessage: "读取分类下商品失败，无法同步子分类归属",
+      });
+      return jsonResponse(
+        {
+          error: "分类目录已保存，但读取该分类下商品失败，未能同步子分类归属，请稍后重试",
+          category: data,
+          synced_products_count: 0,
+          applied_renames: appliedRenames,
+        },
+        500
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    for (const row of (catProducts ?? []) as Array<{
+      id: string;
+      slug?: string | null;
+      short_description?: string | null;
+      metadata?: Record<string, unknown> | null;
+    }>) {
+      const meta = row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+        ? row.metadata
+        : null;
+      const curSub = typeof meta?.subcategory === "string" ? meta.subcategory.trim() : "";
+      if (!curSub) continue;
+      const rule = renameByKey.get(normalizeSubcategoryKey(curSub));
+      if (!rule) continue;
+      if (curSub === rule.to) continue;
+
+      const nextMeta: Record<string, unknown> = { ...(meta ?? {}), subcategory: rule.to };
+      const nextShort = rewriteShortDescriptionSubcategoryPrefix(
+        row.short_description,
+        curSub,
+        rule.to
+      );
+      const patchBody: Record<string, unknown> = {
+        metadata: nextMeta,
+        updated_at: nowIso,
+      };
+      if (nextShort !== String(row.short_description ?? "")) {
+        patchBody.short_description = nextShort;
+      }
+      const { error: updErr } = await writer
+        .from("products")
+        .update(patchBody)
+        .eq("id", row.id)
+        .eq("category_id", params.categoryId);
+      if (updErr) {
+        failedProductsCount += 1;
+      } else {
+        syncedProductsCount += 1;
+        revalidateProductCache({ id: row.id, slug: row.slug ?? undefined });
+      }
+    }
+
+    if (failedProductsCount > 0) {
+      revalidateCategoryCache({
+        id: params.categoryId,
+        parentId: String((data as { parent_id?: unknown }).parent_id ?? "") || String((before as { parent_id?: unknown }).parent_id ?? ""),
+      });
+      await auditCatalogAction({
+        request,
+        user: admin.user,
+        action: "update_category_cascade_subcategories",
+        module: "categories",
+        targetType: "category",
+        targetId: params.categoryId,
+        targetLabel: String((data as { name?: unknown }).name ?? ""),
+        result: "failed",
+        afterSummary: { appliedRenames, syncedProductsCount, failedProductsCount },
+        errorMessage: `部分商品同步失败（成功 ${syncedProductsCount}，失败 ${failedProductsCount}）`,
+      });
+      return jsonResponse(
+        {
+          error: `分类目录已保存，但有 ${failedProductsCount} 个商品同步失败（已成功 ${syncedProductsCount} 个），请重试`,
+          category: data,
+          synced_products_count: syncedProductsCount,
+          failed_products_count: failedProductsCount,
+          applied_renames: appliedRenames,
+        },
+        500
+      );
+    }
+  }
+
   const beforeParentId = String((before as { parent_id?: unknown }).parent_id ?? "");
   const nextParentId = String((data as { parent_id?: unknown }).parent_id ?? "");
   revalidateCategoryCache({
@@ -108,10 +250,18 @@ export async function PATCH(request: Request, props: RouteContext) {
     targetLabel: String((data as { name?: unknown }).name ?? ""),
     result: "success",
     beforeSummary: before,
-    afterSummary: data,
+    afterSummary: {
+      ...(data as Record<string, unknown>),
+      applied_renames: appliedRenames,
+      synced_products_count: syncedProductsCount,
+    },
   });
 
-  return jsonResponse({ category: data });
+  return jsonResponse({
+    category: data,
+    synced_products_count: syncedProductsCount,
+    applied_renames: appliedRenames,
+  });
 }
 
 export async function DELETE(request: Request, props: RouteContext) {
