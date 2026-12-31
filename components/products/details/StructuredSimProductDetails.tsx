@@ -65,6 +65,15 @@ export function resolveSimDetailLayoutVariant(
   if (isEsim) {
     return "esim_aurora";
   }
+  if (/香港|澳门|大湾区|中港澳|全港通|数码通|smartone|csl|3hk|valuegb|luckysim|大众电讯|roamfree|澳门电信/i.test(combined)) {
+    return "gba_emerald";
+  }
+  if (/美国|北美|加拿大|ultra\s*mobile|美国橙卡|t-mobile|h2o|\busa\b/i.test(combined)) {
+    return "north_america_crimson";
+  }
+  if (/英国|法国|德国|西班牙|意大利|欧盟|欧洲|tesco|o2网络|llamaya|ortel|orange|1mobile|optima|ctexcel|vodafone|lyca/i.test(combined)) {
+    return "euro_royal";
+  }
   if (/流量卡|数据卡|上网卡|数据年卡|已回国|大湾区|GB|半年卡|日卡|月卡/i.test(combined)) {
     return "data_ocean";
   }
@@ -79,7 +88,7 @@ function SkuGridBlock({
   accent,
 }: {
   activeSkus: SkuOption[];
-  accent: "rose" | "sky" | "amber" | "violet" | "orange";
+  accent: "rose" | "sky" | "amber" | "violet" | "orange" | "emerald" | "indigo";
 }) {
   if (activeSkus.length <= 1) return null;
   const wrapStyles = {
@@ -88,6 +97,8 @@ function SkuGridBlock({
     amber: "border-amber-200/80 bg-amber-50/50",
     violet: "border-violet-200/80 bg-violet-50/50",
     orange: "border-orange-200/80 bg-orange-50/50",
+    emerald: "border-emerald-200/80 bg-emerald-50/50",
+    indigo: "border-indigo-200/80 bg-indigo-50/50",
   }[accent];
   const priceStyles = {
     rose: "text-rose-700",
@@ -95,6 +106,8 @@ function SkuGridBlock({
     amber: "text-amber-800",
     violet: "text-violet-700",
     orange: "text-orange-700",
+    emerald: "text-emerald-700",
+    indigo: "text-indigo-700",
   }[accent];
 
   return (
@@ -235,6 +248,321 @@ export default function StructuredSimProductDetails({
     isCloud,
     parsed,
   });
+
+  // =========================================================================
+  // 版型 6：翡翠大湾区商务版（港澳一卡多行 / 中港澳台储值卡）
+  // =========================================================================
+  if (variant === "gba_emerald") {
+    return localizeReactNodeForEn(__jlIsEn, ((
+      <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
+        <section className="relative overflow-hidden rounded-3xl border border-emerald-300/60 bg-gradient-to-br from-emerald-950 via-teal-900 to-slate-900 p-6 text-white shadow-xl sm:p-8">
+          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-emerald-400/20 blur-3xl" />
+          <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-3 lg:max-w-xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-100">
+                  <Globe className="h-3.5 w-3.5" />
+                  <span>{parsed.badge}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-teal-100">
+                  <Truck className="h-3.5 w-3.5" />
+                  <span>{resolvePhysicalShippingBadge(product.name, parsed.shipping, "人工发货")}</span>
+                </span>
+              </div>
+              <h2 className="text-balance text-2xl font-black tracking-tight sm:text-3xl">
+                {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
+              </h2>
+              {parsed.summary ? (
+                <p className="text-xs leading-relaxed text-emerald-50/85 sm:text-sm">{parsed.summary}</p>
+              ) : null}
+            </div>
+            {parsed.metrics.length > 0 ? (
+              <div className="grid shrink-0 grid-cols-2 gap-2.5 lg:w-80">
+                {parsed.metrics.map((m, idx) => (
+                  <div key={`${m.label}-${idx}`} className="rounded-2xl border border-emerald-300/20 bg-white/10 p-3 backdrop-blur">
+                    <div className="text-[10px] font-semibold text-emerald-200">{m.label}</div>
+                    <div className="mt-1 text-sm font-black text-white">{m.value}</div>
+                    <div className="mt-0.5 text-[10px] text-emerald-100/75">{m.sub}</div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </section>
+
+        <section className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-3xl border border-emerald-200/80 bg-emerald-50/50 p-5">
+            <h3 className="flex items-center gap-2 text-sm font-black text-emerald-950">
+              <ShieldCheck className="h-4.5 w-4.5 text-emerald-600" />
+              <span>实名登记与跨境漫游重点</span>
+            </h3>
+            <ul className="mt-3 space-y-2 text-xs leading-relaxed text-emerald-950/90">
+              <li className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /><span>香港通讯办规定实名制：支持按随卡指引使用合规证件线上登记激活。</span></li>
+              <li className="flex items-start gap-2"><Wifi className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /><span>大湾区 / 内地漫游直连，开启数据漫游即可顺畅访问海外常用服务。</span></li>
+              <li className="flex items-start gap-2"><MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /><span>长期收验证码建议关闭数据漫游，并按周期完成续期保号。</span></li>
+            </ul>
+          </div>
+          {parsed.highlights.length > 0 ? (
+            <div className="rounded-3xl border border-slate-200/90 bg-white p-5">
+              <h3 className="flex items-center gap-2 text-sm font-black text-slate-900">
+                <Sparkles className="h-4.5 w-4.5 text-teal-600" />
+                <span>核心优势一览</span>
+              </h3>
+              <div className="mt-3 space-y-2.5">
+                {parsed.highlights.slice(0, 3).map((item, idx) => (
+                  <div key={`${item.title}-${idx}`} className="rounded-2xl bg-slate-50 px-3.5 py-2.5 text-xs">
+                    <div className="font-bold text-slate-900">{item.title}</div>
+                    <div className="mt-0.5 leading-relaxed text-slate-600">{item.desc}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </section>
+
+        <SkuGridBlock activeSkus={activeSkus} accent="emerald" />
+
+        {parsed.tariffs.length > 0 ? (
+          <section className="overflow-hidden rounded-3xl border border-emerald-200/80 bg-white p-5 shadow-xs sm:p-6">
+            <h3 className="mb-3 flex items-center gap-2 text-base font-black text-slate-900">
+              <CreditCard className="h-4.5 w-4.5 text-emerald-600" />
+              <span>资费与大湾区漫游参数明细</span>
+            </h3>
+            <div className="divide-y divide-emerald-100/80 rounded-2xl border border-emerald-100 bg-emerald-50/20">
+              {parsed.tariffs.map((row, idx) => (
+                <div key={`${row.label}-${idx}`} className="grid grid-cols-1 gap-1 px-4 py-2.5 text-xs sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3">
+                  <div className="font-bold text-emerald-950">{row.label}</div>
+                  <div className="leading-relaxed text-slate-700">{row.value}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {parsed.cautions.length > 0 ? (
+          <section className="rounded-3xl border border-amber-200/80 bg-amber-50/60 p-5">
+            <h3 className="flex items-center gap-2 text-sm font-black text-amber-950">
+              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              <span>购前必读与注意项</span>
+            </h3>
+            <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-amber-900">
+              {parsed.cautions.map((c, idx) => (
+                <li key={idx} className="flex items-start gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /><span>{c}</span></li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <StructuredSimFaqSection faqs={faqs} />
+        <ShippingAndSupportFooter shipping={parsed.shipping} shippingMode={shippingMode} isEsim={false} isCloud={false} />
+      </div>
+    )));
+  }
+
+  // =========================================================================
+  // 版型 7：皇家靛金欧洲通行版（英国 / 欧盟原生预付卡与注册卡）
+  // =========================================================================
+  if (variant === "euro_royal") {
+    return localizeReactNodeForEn(__jlIsEn, ((
+      <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
+        <section className="relative overflow-hidden rounded-3xl border border-indigo-400/35 bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 p-6 text-white shadow-xl sm:p-8">
+          <div className="pointer-events-none absolute -right-20 -bottom-20 h-60 w-60 rounded-full bg-amber-400/15 blur-3xl" />
+          <div className="relative z-10 space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-300/40 bg-indigo-500/20 px-3 py-1 text-xs font-bold text-indigo-100">
+                <Radio className="h-3.5 w-3.5 text-amber-300" />
+                <span>{parsed.badge}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/30 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-100">
+                <Truck className="h-3.5 w-3.5" />
+                <span>{resolvePhysicalShippingBadge(product.name, parsed.shipping, "实体卡")}</span>
+              </span>
+            </div>
+            <h2 className="text-balance text-2xl font-black tracking-tight sm:text-3xl">
+              {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
+            </h2>
+            {parsed.summary ? (
+              <p className="max-w-2xl text-xs leading-relaxed text-indigo-100/85 sm:text-sm">{parsed.summary}</p>
+            ) : null}
+            {parsed.metrics.length > 0 ? (
+              <div className="grid grid-cols-2 gap-2.5 pt-2 sm:grid-cols-4">
+                {parsed.metrics.map((m, idx) => (
+                  <div key={`${m.label}-${idx}`} className="rounded-2xl border border-indigo-300/20 bg-white/[0.06] p-3">
+                    <div className="text-[10px] font-semibold text-indigo-200">{m.label}</div>
+                    <div className="mt-1 text-sm font-black text-white">{m.value}</div>
+                    <div className="mt-0.5 text-[10px] text-indigo-100/70">{m.sub}</div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </section>
+
+        <section className="rounded-3xl border border-indigo-200/80 bg-white p-5 shadow-xs sm:p-6">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-base font-black text-indigo-950">
+              <Globe className="h-4.5 w-4.5 text-indigo-600" />
+              <span>欧洲 / 英国原生漫游与保号看板</span>
+            </h3>
+            <span className="rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-700">欧盟 FUP &amp; 长期收码提示</span>
+          </div>
+          <div className="grid gap-3 md:grid-cols-3">
+            {(parsed.highlights.length > 0 ? parsed.highlights.slice(0, 3) : [
+              { title: "原生欧洲运营商号段", desc: "支持接收海外主流社媒、电商与金融平台短信验证。" },
+              { title: "国内待机保号省心", desc: "仅收短信建议关闭数据漫游，按周期小额充值续期即可。" },
+              { title: "申根/英国多地适用", desc: "出门旅行前可按需叠加官方流量包，灵活控制成本。" },
+            ]).map((item, idx) => (
+              <div key={`${item.title}-${idx}`} className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4">
+                <div className="text-sm font-black text-indigo-950">{item.title}</div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <SkuGridBlock activeSkus={activeSkus} accent="indigo" />
+
+        {parsed.tariffs.length > 0 ? (
+          <section className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 text-slate-100 shadow-md">
+            <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
+              <span className="flex items-center gap-2 text-sm font-bold text-white">
+                <Terminal className="h-4 w-4 text-amber-300" />
+                欧洲资费、公平使用与保号规则
+              </span>
+              <span className="font-mono text-[11px] text-indigo-300">EU / UK TARIFF</span>
+            </div>
+            <div className="divide-y divide-white/10">
+              {parsed.tariffs.map((row, idx) => (
+                <div key={`${row.label}-${idx}`} className="grid grid-cols-1 gap-1 px-5 py-3 text-xs sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3">
+                  <div className="font-bold text-amber-200">{row.label}</div>
+                  <div className="leading-relaxed text-slate-200">{row.value}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {parsed.cautions.length > 0 ? (
+          <section className="rounded-3xl border border-rose-200/80 bg-rose-50/50 p-5">
+            <h3 className="flex items-center gap-2 text-sm font-black text-rose-900">
+              <ShieldAlert className="h-4.5 w-4.5 text-rose-600" />
+              <span>使用与合规避坑提示</span>
+            </h3>
+            <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-rose-950/90">
+              {parsed.cautions.map((c, idx) => (
+                <li key={idx} className="flex items-start gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" /><span>{c}</span></li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <StructuredSimFaqSection faqs={faqs} />
+        <ShippingAndSupportFooter shipping={parsed.shipping} shippingMode={shippingMode} isEsim={false} isCloud={false} />
+      </div>
+    )));
+  }
+
+  // =========================================================================
+  // 版型 8：北美红盾旗舰版（美国 / 加拿大原生卡与 Wi-Fi Calling 步骤指引）
+  // =========================================================================
+  if (variant === "north_america_crimson") {
+    return localizeReactNodeForEn(__jlIsEn, ((
+      <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
+        <section className="relative overflow-hidden rounded-3xl border border-rose-400/35 bg-gradient-to-br from-[#230b12] via-slate-950 to-[#111827] p-6 text-white shadow-xl sm:p-8">
+          <div className="pointer-events-none absolute -left-16 -top-16 h-60 w-60 rounded-full bg-rose-500/20 blur-3xl" />
+          <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-3 lg:max-w-xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/40 bg-rose-500/20 px-3 py-1 text-xs font-bold text-rose-100">
+                  <Smartphone className="h-3.5 w-3.5" />
+                  <span>{parsed.badge}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-100">
+                  <Truck className="h-3.5 w-3.5 text-rose-300" />
+                  <span>{resolvePhysicalShippingBadge(product.name, parsed.shipping, "实体卡")}</span>
+                </span>
+              </div>
+              <h2 className="text-balance text-2xl font-black tracking-tight sm:text-3xl">
+                {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
+              </h2>
+              {parsed.summary ? (
+                <p className="text-xs leading-relaxed text-slate-200/90 sm:text-sm">{parsed.summary}</p>
+              ) : null}
+            </div>
+            {parsed.metrics.length > 0 ? (
+              <div className="grid shrink-0 grid-cols-2 gap-2.5 lg:w-80">
+                {parsed.metrics.map((m, idx) => (
+                  <div key={`${m.label}-${idx}`} className="rounded-2xl border border-rose-300/20 bg-white/[0.06] p-3">
+                    <div className="text-[10px] font-semibold text-rose-200">{m.label}</div>
+                    <div className="mt-1 text-sm font-black text-white">{m.value}</div>
+                    <div className="mt-0.5 text-[10px] text-slate-300">{m.sub}</div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </section>
+
+        <section className="rounded-3xl border border-rose-200/80 bg-white p-5 shadow-xs sm:p-6">
+          <h3 className="flex items-center gap-2 text-base font-black text-slate-900">
+            <Wifi className="h-4.5 w-4.5 text-rose-600" />
+            <span>国内使用 Wi-Fi Calling 接收验证码 3 步速通</span>
+          </h3>
+          <div className="mt-3.5 grid gap-3 md:grid-cols-3">
+            {[
+              { step: "01", title: "激活并填写 E911 地址", desc: "按卡板/套餐说明完成激活（包激活版到手跳过此步），在官方账户设置合规紧急地址。" },
+              { step: "02", title: "打开手机 Wi-Fi Calling", desc: "iPhone / Android 蜂窝网络设置中开启「无线局域网通话」，并保持稳定网络环境。" },
+              { step: "03", title: "关闭数据漫游安心收码", desc: "仅收短信和验证码时关闭数据漫游，避免产生额外国际漫游扣费。" },
+            ].map((item) => (
+              <div key={item.step} className="rounded-2xl border border-rose-100 bg-rose-50/40 p-4">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-rose-600 font-mono text-xs font-bold text-white">{item.step}</span>
+                  <span className="text-xs font-black text-slate-900">{item.title}</span>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-slate-600">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <SkuGridBlock activeSkus={activeSkus} accent="rose" />
+
+        {parsed.tariffs.length > 0 ? (
+          <section className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs sm:p-6">
+            <h3 className="mb-3 flex items-center gap-2 text-base font-black text-slate-900">
+              <CreditCard className="h-4.5 w-4.5 text-rose-600" />
+              <span>月租、漫游与续期资费明细</span>
+            </h3>
+            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/70 bg-slate-50/40">
+              {parsed.tariffs.map((row, idx) => (
+                <div key={`${row.label}-${idx}`} className="grid grid-cols-1 gap-1 px-4 py-2.5 text-xs sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3">
+                  <div className="font-bold text-slate-900">{row.label}</div>
+                  <div className="leading-relaxed text-slate-700">{row.value}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {parsed.cautions.length > 0 ? (
+          <section className="rounded-3xl border border-amber-200/80 bg-amber-50/60 p-5">
+            <h3 className="flex items-center gap-2 text-sm font-black text-amber-950">
+              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              <span>下单与使用避坑提醒</span>
+            </h3>
+            <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-amber-900">
+              {parsed.cautions.map((c, idx) => (
+                <li key={idx} className="flex items-start gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /><span>{c}</span></li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <StructuredSimFaqSection faqs={faqs} />
+        <ShippingAndSupportFooter shipping={parsed.shipping} shippingMode={shippingMode} isEsim={false} isCloud={false} />
+      </div>
+    )));
+  }
 
   // =========================================================================
   // 版型 1：黑曜红极客旗舰版（原生海外长期预付卡 — 对标 Rakuten 旗舰视觉）

@@ -3,6 +3,9 @@ import type { ParsedStructuredSimDetail } from "./structured-sim-detail-parser";
 export type SimDetailLayoutVariant =
   | "global_iot_carbon"
   | "esim_aurora"
+  | "gba_emerald"
+  | "euro_royal"
+  | "north_america_crimson"
   | "data_ocean"
   | "registration_ledger"
   | "prepaid_obsidian";
@@ -104,6 +107,69 @@ export function buildStructuredSimFaqs(input: {
   const keepAliveHint = pickSummaryLine(parsed, /保号|有效期|续期|充值/i);
   const roamingHint = pickSummaryLine(parsed, /漫游|选网|短信|查号/i);
   const hasPassportTouristRisk = /护照|菲律宾|globe|smart|越南|泰国|印尼|东南亚/i.test(combined);
+
+  if (variant === "gba_emerald") {
+    return [
+      {
+        q: "港澳大湾区实体卡需要实名登记吗？支持哪些证件？",
+        a: `${buildRealNameAnswer(realNameHint, false)} 香港本地储值卡通常需按通讯办要求完成实名登记（一般支持港澳居民来往内地通行证、护照或香港身份证），具体以本页参数及卡板随附指引为准。`,
+      },
+      {
+        q: "在内地漫游上网需要额外配置或翻墙吗？",
+        a: `${roamingHint ? `网络参考：${roamingHint}。` : "一卡多行/中港澳数据卡在内地漫游时，通常开启「数据漫游」即可自动连接合作运营商并直连海外常用应用。"}若仅用于收短信保号，请关闭数据漫游避免流量扣费。`,
+      },
+      {
+        q: "如何查询余额、流量剩余及后续保号续期？",
+        a: `${keepAliveHint ? `保号与有效期参考：${keepAliveHint}。` : "请留意卡板标注的有效期并在到期前完成小额充值或续期套餐。"}插卡搜网后可通过运营商官方 App 或 USSD 拨号指令实时核对。`,
+      },
+      {
+        q: "实体卡发货与签收售后边界是什么？",
+        a: buildPhysicalShippingAnswer(shippingMode),
+      },
+    ];
+  }
+
+  if (variant === "euro_royal") {
+    return [
+      {
+        q: "在欧盟多国与英国漫游怎么计费？有没有公平使用限制？",
+        a: `${roamingHint ? `漫游参考：${roamingHint}。` : "支持在适用欧洲/英国运营商网络下按套餐规则漫游使用。"}多数欧洲预付卡对长期跨境数据漫游设有公平使用原则（FUP），长期在国内仅建议用于免费接收短信验证码并关闭数据漫游。`,
+      },
+      {
+        q: "国内长期收短信怎么保号？需要每月缴费吗？",
+        a: `${keepAliveHint ? `保号规则：${keepAliveHint}。` : "具体保号周期以运营商最新规则为准，通常按周期完成一次小额充值或计费活动即可延长号码有效期。"}请定期通过官方 App 检查号码状态，避免逾期回收。`,
+      },
+      {
+        q: "实名登记与初始余额以什么为准？",
+        a: `${buildRealNameAnswer(realNameHint, false)} 初始话费及可选规格请以本页右侧规格与收卡后运营商实查为准。`,
+      },
+      {
+        q: "实体卡发货与签收核验说明",
+        a: buildPhysicalShippingAnswer(shippingMode),
+      },
+    ];
+  }
+
+  if (variant === "north_america_crimson") {
+    return [
+      {
+        q: "在国内怎么开启 Wi-Fi Calling 正常收发短信和验证码？",
+        a: `${roamingHint ? `网络与查号参考：${roamingHint}。` : "原生美加运营商卡在国内建议配合 Wi-Fi Calling（无线局域网通话）功能使用。"}激活并填入合规 E911 地址后，在手机蜂窝设置中开启 Wi-Fi Calling 并连接稳定网络，即可在国内低成本接收银行、券商及社媒验证码。`,
+      },
+      {
+        q: "「未激活」和「包激活」版本有什么区别？",
+        a: "未激活版适合熟悉英文官网与激活流程、希望自行选择激活时间与号码归属的用户；包激活版通常已协助完成首月套餐开通，到手插卡或开启 Wi-Fi Calling 即可快速上手。下单前请核对右侧规格名称。",
+      },
+      {
+        q: "月租、充值续期与保号规则是什么？",
+        a: `${keepAliveHint ? `保号与续期参考：${keepAliveHint}。` : "美加月租卡需按账单周期在官方 App 或通过充值卡续费；长期欠费将进入停机回收流程。"}`,
+      },
+      {
+        q: "实体卡发货与签收售后边界是什么？",
+        a: buildPhysicalShippingAnswer(shippingMode),
+      },
+    ];
+  }
 
   if (variant === "prepaid_obsidian") {
     return [

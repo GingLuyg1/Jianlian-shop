@@ -149,14 +149,29 @@ test("buildStructuredSimFaqs covers all 5 variants without hardcoded COD fees or
   assert.match(globeText, /游客档/);
 });
 
-test("StructuredSimProductDetails renders FAQ section across all 5 variants and removes hardcoded COD badges", () => {
+test("StructuredSimProductDetails renders FAQ section across all 8 variants and removes hardcoded COD badges", () => {
   const src = fs.readFileSync("components/products/details/StructuredSimProductDetails.tsx", "utf8");
   const faqMatches = src.match(/<StructuredSimFaqSection\s+faqs=\{faqs\}\s*\/>/g) ?? [];
-  assert.equal(faqMatches.length, 5, `Expected StructuredSimFaqSection in all 5 variants, got ${faqMatches.length}`);
+  assert.equal(faqMatches.length, 8, `Expected StructuredSimFaqSection in all 8 variants, got ${faqMatches.length}`);
   assert.match(src, /data-testid="structured-sim-faq"/);
   assert.match(src, /常见问题解答/);
   assert.match(src, /resolvePhysicalShippingBadge/);
+  assert.match(src, /variant === "gba_emerald"/);
+  assert.match(src, /variant === "euro_royal"/);
+  assert.match(src, /variant === "north_america_crimson"/);
   assert.doesNotMatch(src, /<span>人工发货 · 快递到付<\/span>/);
   assert.doesNotMatch(src, /<span>实体流量卡 · 快递到付<\/span>/);
   assert.doesNotMatch(src, />\s*实体卡 · 快递到付\s*</);
+});
+
+test("TravelEsimProductDetails defines 3 distinct regional themes and passes white-label guards", () => {
+  const esimSrc = fs.readFileSync("components/products/details/TravelEsimProductDetails.tsx", "utf8");
+  assert.match(esimSrc, /resolveTravelEsimRegionTheme/);
+  assert.match(esimSrc, /apac_emerald/);
+  assert.match(esimSrc, /eu_na_cobalt/);
+  assert.match(esimSrc, /global_amber/);
+  assert.match(esimSrc, /data-esim-theme=\{theme\.key\}/);
+  assert.match(esimSrc, /出发前在国内提前扫码安装/);
+  assert.match(esimSrc, /双卡手机怎么设置/);
+  assert.doesNotMatch(esimSrc, /免税州|48小时内寄出|bitrefill|esimaccess/i);
 });

@@ -31,6 +31,68 @@ type TravelEsimDetailSku = {
   price?: number | null;
 };
 
+export type TravelEsimRegionThemeKey = "apac_emerald" | "eu_na_cobalt" | "global_amber";
+
+export type TravelEsimRegionTheme = {
+  key: TravelEsimRegionThemeKey;
+  badgeText: string;
+  heroClass: string;
+  tagClass: string;
+  accentText: string;
+  highlightTitle: string;
+  highlightDesc: string;
+  sceneTip: string;
+  carrierHint: string;
+};
+
+const APAC_ESIM_RE =
+  /(?:^|[-_\s])(jp|kr|th|sg|my|id|vn|ph|in|hk|mo|tw|au|nz)(?:$|[-_\s])|日本|韩国|泰国|新加坡|马来西亚|马来|印尼|印度尼西亚|越南|菲律宾|印度|香港|澳门|台湾|澳洲|澳大利亚|新西兰/i;
+const EU_NA_ESIM_RE =
+  /(?:^|[-_\s])(us|ca|gb|uk|fr|de|it|es|pt|nl|ch|at|se|pl|cz|gr|ee|mx)(?:$|[-_\s])|美国|美区|加拿大|英国|法国|德国|意大利|西班牙|葡萄牙|荷兰|瑞士|奥地利|瑞典|波兰|捷克|希腊|爱沙尼亚|墨西哥|欧洲|欧盟|申根/i;
+
+export function resolveTravelEsimRegionTheme(
+  product: Pick<TravelEsimDetailProduct, "id" | "slug" | "name">
+): TravelEsimRegionTheme {
+  const combined = `${product.slug ?? ""} ${product.id ?? ""} ${product.name ?? ""}`;
+  if (APAC_ESIM_RE.test(combined)) {
+    return {
+      key: "apac_emerald",
+      badgeText: "亚太极速漫游 eSIM",
+      heroClass: "border-emerald-300/60 bg-gradient-to-br from-slate-950 via-emerald-950 to-teal-950",
+      tagClass: "bg-emerald-500/20 text-emerald-200 ring-emerald-400/30",
+      accentText: "text-emerald-200",
+      highlightTitle: "亚太本地 5G / 4G 优选",
+      highlightDesc: "落地自动优选当地主流大网，直连地图导航、打车与即时通讯，告别机场排队买卡。",
+      sceneTip: "适合日韩港台新马泰澳新短期旅行、探亲与出差办公。",
+      carrierHint: "当地一线运营商直连（自动选网）",
+    };
+  }
+  if (EU_NA_ESIM_RE.test(combined)) {
+    return {
+      key: "eu_na_cobalt",
+      badgeText: "欧美航旅商务 eSIM",
+      heroClass: "border-indigo-300/60 bg-gradient-to-br from-slate-950 via-indigo-950 to-sky-950",
+      tagClass: "bg-indigo-500/20 text-indigo-200 ring-indigo-400/30",
+      accentText: "text-indigo-200",
+      highlightTitle: "跨城航旅高速不断连",
+      highlightDesc: "纯高速旅行数据流量套餐，支持热点共享，双卡保留国内主号正常接收银行验证码。",
+      sceneTip: "适合欧美多城自由行、留学生落地过渡与商务差旅。",
+      carrierHint: "欧美主流运营商高速漫游网络",
+    };
+  }
+  return {
+    key: "global_amber",
+    badgeText: "环球远航商务 eSIM",
+    heroClass: "border-amber-300/60 bg-gradient-to-br from-slate-950 via-[#2a1d0d] to-stone-900",
+    tagClass: "bg-amber-500/20 text-amber-200 ring-amber-400/30",
+    accentText: "text-amber-200",
+    highlightTitle: "中东拉美与多国高覆盖",
+    highlightDesc: "出发前国内 Wi-Fi 提前扫码绑定，抵达目的地开启该线路漫游即可秒连上网。",
+    sceneTip: "适合中东、拉美、非欧跨境商旅与长途转机。",
+    carrierHint: "目的地主流合作运营商网络",
+  };
+}
+
 export function TravelEsimProductDetails({
   product,
   skus,
@@ -42,6 +104,7 @@ export function TravelEsimProductDetails({
 }) {
   const { locale: __jlLocale } = useStorefrontLocale();
   const __jlIsEn = __jlLocale === "en";
+  const theme = resolveTravelEsimRegionTheme(product);
   const planLabels = (
     skus && skus.length > 0
       ? skus.map((s) => String(s.sku_title ?? "").trim())
@@ -58,15 +121,19 @@ export function TravelEsimProductDetails({
     String(product.delivery_type ?? "").trim().toLowerCase() === "manual";
 
   return localizeReactNodeForEn(__jlIsEn, ((
-    <div className="space-y-5 text-sm text-slate-700" data-testid="travel-esim-product-details">
-      {/* 1. Core Delivery & Digital Highlight Banner */}
-      <section className="rounded-2xl border border-sky-200/80 bg-gradient-to-br from-slate-900 via-sky-950 to-slate-900 p-5 text-white shadow-sm">
+    <div
+      className="space-y-5 text-sm text-slate-700"
+      data-testid="travel-esim-product-details"
+      data-esim-theme={theme.key}
+    >
+      {/* 1. Core Delivery & Regional Highlight Banner */}
+      <section className={`rounded-2xl border p-5 text-white shadow-sm ${theme.heroClass}`}>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 px-3 py-1 text-xs font-semibold text-sky-200 ring-1 ring-inset ring-sky-400/30">
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${theme.tagClass}`}>
             <QrCode className="h-3.5 w-3.5" />
-            原装 GSMA 旅行流量 eSIM
+            {theme.badgeText}
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-400/30">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white ring-1 ring-inset ring-white/20">
             {isManualDelivery ? <QrCode className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />}
             {isManualDelivery ? "人工极速发码 · 无需邮寄" : "7×24h 支付后秒发二维码"}
           </span>
@@ -83,21 +150,21 @@ export function TravelEsimProductDetails({
 
         <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <div className="rounded-xl bg-white/10 p-3 ring-1 ring-inset ring-white/10">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-200">
+            <div className={`flex items-center gap-1.5 text-xs font-semibold ${theme.accentText}`}>
               {isManualDelivery ? <QrCode className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />}
               {isManualDelivery ? "人工极速发码 · 无需邮寄" : "自动秒发 · 无需邮寄"}
             </div>
             <p className="mt-1 text-[11.5px] leading-5 text-slate-200">
-              免等待快递物流、免换卡插针，出发前或落地连 Wi-Fi 即可扫码安装。
+              {theme.sceneTip}
             </p>
           </div>
           <div className="rounded-xl bg-white/10 p-3 ring-1 ring-inset ring-white/10">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
               <Wifi className="h-3.5 w-3.5" />
-              高速本地数据网络
+              {theme.highlightTitle}
             </div>
             <p className="mt-1 text-[11.5px] leading-5 text-slate-200">
-              纯高速旅行数据流量套餐，支持热点共享，抵达目的地开启漫游自动联网。
+              {theme.highlightDesc}
             </p>
           </div>
           <div className="rounded-xl bg-white/10 p-3 ring-1 ring-inset ring-white/10">
@@ -106,7 +173,7 @@ export function TravelEsimProductDetails({
               隐私安全离线出码
             </div>
             <p className="mt-1 text-[11.5px] leading-5 text-slate-200">
-              二维码在您的浏览器本地实时渲染，支持一键下载 PNG 与手动复制 LPA。
+              {theme.carrierHint}，二维码本地渲染，支持一键下载与手动复制 LPA。
             </p>
           </div>
         </div>
@@ -210,10 +277,19 @@ export function TravelEsimProductDetails({
           <div>
             <div className="flex items-center gap-1.5 font-semibold text-slate-900">
               <Globe className="h-3.5 w-3.5 text-sky-500" />
-              套餐有效期从什么时候开始计算？
+              出发前在国内提前扫码安装，会提前扣天数吗？
             </div>
             <p className="mt-0.5 pl-5">
-              订单页会显示最晚安装有效期；多数旅行流量 eSIM 在您抵达对应国家/地区首次接入当地基站网络后开始计算套餐天数（请勿删除已安装的 eSIM 配置，删除后无法重新扫码安装）。
+              不会。建议出发前在国内 Wi-Fi 环境下提前扫码添加并保持关闭「数据漫游」；多数旅行流量 eSIM 在您抵达对应国家/地区首次接入当地基站网络后才开始计算套餐天数（请勿删除已安装的 eSIM 配置，删除后无法重新扫码安装）。
+            </p>
+          </div>
+          <div>
+            <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+              <Smartphone className="h-3.5 w-3.5 text-indigo-500" />
+              双卡手机怎么设置，才能用 eSIM 上网又保留国内主号收短信？
+            </div>
+            <p className="mt-0.5 pl-5">
+              将「蜂窝数据」切换为旅行 eSIM 并开启该线路的「数据漫游」；国内主号保持启用但关闭其「数据漫游」，即可继续免费接收银行与平台短信验证码而不产生高额国际流量费。
             </p>
           </div>
           <div>
