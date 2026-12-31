@@ -1612,7 +1612,7 @@ export default function ApiOtpWorkspaceClient() {
                             <span>加入购物车{quantity > 0 ? ` (+${quantity})` : ""}</span>
                           </button>
                         </div>
-                        <div className="grid grid-cols-6 gap-1.5">
+                        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                           {QUICK_QUANTITIES.map((q) => (
                             <button
                               key={q}
@@ -2663,7 +2663,7 @@ export default function ApiOtpWorkspaceClient() {
                           加入购物车{quantity > 0 ? ` (+${quantity})` : ""}
                         </button>
                       </div>
-                      <div className="grid grid-cols-6 gap-1.5">
+                      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                         {QUICK_QUANTITIES.map((q) => (
                           <button
                             key={q}

@@ -3,12 +3,13 @@ import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
 import {
+  countLatestReconciliationExceptions,
   DASHBOARD_PAYMENT_CALLBACKS_SELECT,
   DASHBOARD_PAYMENT_RECONCILIATIONS_DEDUPED_SELECT,
-  countLatestReconciliationExceptions,
   isDashboardPaymentCallbackException,
   normalizeDashboardPaymentCallback,
 } from "@/lib/admin/dashboard-payment-schema.mjs";
+import { isReconciliationTrulyActionable } from "@/lib/payments/reconciliation-live-display";
 import { expireOverduePaymentsAndRecharges } from "@/lib/payments/expire-stale-records";
 import {
   getDashboardSummaryCache,
@@ -214,6 +215,100 @@ function buildPayloadFromSummaryRpc(
   };
 }
 
+const RECONCILIATION_ACTIONABLE_RESULTS = new Set([
+  "mismatched",
+  "query_failed",
+  "manual_review",
+  "pending",
+]);
+
+const RECONCILIATION_COUNT_SELECT =
+  "id,payment_session_id,business_id,result,provider_status,risk_level,checked_at,created_at";
+
+async function countTrulyActionableReconciliations(
+  service: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>> | { from: (...args: any[]) => any },
+  sinceIso: string
+): Promise<number | null> {
+  try {
+    const res = await selectAllPaginated<Record<string, unknown>>(
+      (from, to) =>
+        service
+          .from("payment_reconciliations")
+          .select(RECONCILIATION_COUNT_SELECT)
+          .gte("created_at", sinceIso)
+          .order("checked_at", { ascending: false })
+          .range(from, to) as unknown as PromiseLike<{
+          data: Record<string, unknown>[] | null;
+          error: { message?: string } | null;
+        }>,
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: 10000 }
+    );
+    if (res.error) return null;
+
+    const latestByGroup = new Map<string, Record<string, unknown>>();
+    for (const row of res.rows) {
+      const key =
+        (typeof row.payment_session_id === "string" && row.payment_session_id.trim()) ||
+        (typeof row.business_id === "string" && row.business_id.trim()) ||
+        (typeof row.id === "string" && row.id.trim()) ||
+        "";
+      if (!key) continue;
+      if (!latestByGroup.has(key)) {
+        latestByGroup.set(key, row);
+      }
+    }
+
+    const latestRows = Array.from(latestByGroup.values());
+    const candidateSessionIds = Array.from(
+      new Set(
+        latestRows
+          .filter(
+            (r) =>
+              RECONCILIATION_ACTIONABLE_RESULTS.has(String(r.result ?? "").trim().toLowerCase()) &&
+              typeof r.payment_session_id === "string" &&
+              r.payment_session_id.trim().length > 0
+          )
+          .map((r) => String(r.payment_session_id).trim())
+      )
+    );
+
+    const sessionStatusById = new Map<string, string>();
+    for (let i = 0; i < candidateSessionIds.length; i += 200) {
+      const chunk = candidateSessionIds.slice(i, i + 200);
+      const { data: sessionRows } = await service
+        .from("payment_sessions")
+        .select("id,status")
+        .in("id", chunk);
+      if (Array.isArray(sessionRows)) {
+        for (const s of sessionRows as Array<{ id?: string | null; status?: string | null }>) {
+          if (s.id && s.status) {
+            sessionStatusById.set(String(s.id), String(s.status));
+          }
+        }
+      }
+    }
+
+    let count = 0;
+    for (const row of latestRows) {
+      const sid = typeof row.payment_session_id === "string" ? row.payment_session_id.trim() : "";
+      const liveStatus = sid ? sessionStatusById.get(sid) : undefined;
+      if (
+        isReconciliationTrulyActionable({
+          result: String(row.result ?? ""),
+          session_status: liveStatus ?? null,
+          provider_status: typeof row.provider_status === "string" ? row.provider_status : null,
+          risk_level: typeof row.risk_level === "string" ? row.risk_level : null,
+        })
+      ) {
+        count += 1;
+      }
+    }
+    return count;
+  } catch {
+    return null;
+  }
+}
+
 function isRechargeSucceeded(status: unknown): boolean {
   return status === "succeeded" || status === "paid" || status === "completed";
 }
@@ -255,6 +350,13 @@ export async function GET(request: Request) {
         fastTickets
       );
       if (rpcPayload) {
+        if (rpcPayload.todos.reconciliationFailed > 0) {
+          const thirtyDaysAgoIso = new Date(Date.now() - 30 * 86_400_000).toISOString();
+          const actionableCount = await countTrulyActionableReconciliations(service, thirtyDaysAgoIso);
+          if (actionableCount !== null) {
+            rpcPayload.todos.reconciliationFailed = actionableCount;
+          }
+        }
         setDashboardSummaryCache(rpcPayload);
         return NextResponse.json(rpcPayload, {
           headers: { "Cache-Control": "no-store", "X-Dashboard-Cache": "MISS" },
@@ -555,7 +657,14 @@ export async function GET(request: Request) {
     .map(normalizeDashboardPaymentCallback)
     .filter(isDashboardPaymentCallbackException).length;
 
-  const reconciliationFailed = countLatestReconciliationExceptions(reconciliationsRes.rows);
+  const fallbackActionableReconciliations =
+    countLatestReconciliationExceptions(reconciliationsRes.rows) > 0
+      ? await countTrulyActionableReconciliations(service, thirtyDaysAgoIso)
+      : 0;
+  const reconciliationFailed =
+    fallbackActionableReconciliations !== null
+      ? fallbackActionableReconciliations
+      : countLatestReconciliationExceptions(reconciliationsRes.rows);
 
   const paymentExceptionSessions =
     Number(orderPaymentExceptionsRes.count ?? 0) + Number(rechargeExceptionsRes.count ?? 0);

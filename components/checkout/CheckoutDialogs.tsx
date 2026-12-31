@@ -70,7 +70,7 @@ export function TermsDialog({
           event.stopPropagation();
         }}
       >
-        <DialogHeader className="border-b border-border bg-slate-50 px-6 py-5 text-left">
+        <DialogHeader className="border-b border-border bg-slate-50 px-4 py-4 text-left sm:px-6 sm:py-5">
           <DialogTitle className="flex items-center gap-2 text-xl font-bold">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-base">⚠️</span>
             当前下单协议版本
@@ -81,7 +81,7 @@ export function TermsDialog({
           </div>
         </DialogHeader>
 
-        <div className="max-h-[calc(86vh-120px)] space-y-5 overflow-y-auto px-6 py-5 text-sm leading-7">
+        <div className="max-h-[calc(86vh-120px)] space-y-5 overflow-y-auto px-4 py-4 text-sm leading-7 sm:px-6 sm:py-5">
           {loading ? <div className="rounded-xl border bg-slate-50 p-4 text-muted-foreground">正在读取当前协议版本...</div> : null}
           {error ? <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</div> : null}
           {!loading && !error && documents.length ? documents.map((doc) => (
@@ -206,7 +206,7 @@ export function CheckoutDialogs({
       <Dialog open={amountLimitDialogOpen} onOpenChange={setAmountLimitDialogOpen}>
         <DialogContent
           overlayClassName="z-[94]"
-          className="z-[95] max-w-[440px] gap-4 rounded-2xl p-6"
+          className="z-[95] max-w-[440px] gap-4 rounded-2xl p-4 sm:p-6"
           onEscapeKeyDown={(event) => {
             event.stopPropagation();
           }}
@@ -312,7 +312,7 @@ export function CheckoutDialogs({
         <DialogContent
           data-testid="giftcard-bulk-order-dialog"
           overlayClassName="z-[94]"
-          className="z-[95] max-w-[420px] rounded-2xl border border-amber-200/80 bg-[#fffdf9] p-6 shadow-xl"
+          className="z-[95] max-w-[420px] rounded-2xl border border-amber-200/80 bg-[#fffdf9] p-4 shadow-xl sm:p-6"
           onEscapeKeyDown={(event) => {
             event.stopPropagation();
           }}

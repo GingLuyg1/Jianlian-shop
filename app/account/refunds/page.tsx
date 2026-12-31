@@ -102,46 +102,90 @@ export default function AccountRefundsPage() {
               <p className="mt-2 text-sm text-slate-500">如有退款或售后问题，请通过网站现有客服渠道联系人工处理。</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-[920px] w-full text-left text-sm">
-                <thead className="border-b border-[#eee1d4] bg-[#faf5ef]/85 text-xs font-semibold text-slate-600">
-                  <tr>
-                    <th className="px-4 py-3">退款单号</th>
-                    <th className="px-4 py-3">订单号</th>
-                    <th className="px-4 py-3">申请金额</th>
-                    <th className="px-4 py-3">批准金额</th>
-                    <th className="px-4 py-3">退款状态</th>
-                    <th className="px-4 py-3">申请原因</th>
-                    <th className="px-4 py-3">审核说明</th>
-                    <th className="px-4 py-3">申请时间</th>
-                    <th className="px-4 py-3">完成时间</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-orange-100/60">
-                  {refunds.map((row) => (
-                    <tr key={row.id} className="transition hover:bg-white/70">
-                      <td className="px-4 py-3 font-medium text-slate-900">{row.refundNo}</td>
-                      <td className="px-4 py-3">
-                        <Link href={`/account/orders/${row.orderNo}`} className="text-orange-600 hover:underline">
-                          {row.orderNo}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3">{formatMoney(row.requestedAmount, row.currency)}</td>
-                      <td className="px-4 py-3">
-                        {row.approvedAmount == null ? "-" : formatMoney(row.approvedAmount, row.currency)}
-                      </td>
-                      <td className="px-4 py-3">
+            <>
+              <div className="divide-y divide-orange-100/70 md:hidden">
+                {refunds.map((row) => (
+                  <div key={row.id} className="space-y-2.5 p-4 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 break-all font-mono font-semibold text-slate-900">
+                        {row.refundNo}
+                      </span>
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-orange-50 px-2.5 py-0.5 text-[11px] font-semibold text-orange-700">
                         {REFUND_STATUS_LABELS[row.status as keyof typeof REFUND_STATUS_LABELS] ?? row.status}
-                      </td>
-                      <td className="px-4 py-3">{row.reasonDetail || row.reasonCode}</td>
-                      <td className="px-4 py-3">{row.reviewNote || "-"}</td>
-                      <td className="px-4 py-3 text-slate-600">{formatDate(row.createdAt)}</td>
-                      <td className="px-4 py-3 text-slate-600">{formatDate(row.completedAt)}</td>
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-slate-600">
+                      <span>关联订单</span>
+                      <Link href={`/account/orders/${row.orderNo}`} className="font-mono font-medium text-orange-600 hover:underline">
+                        {row.orderNo}
+                      </Link>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#faf5ef]/75 p-2.5">
+                      <div>
+                        <div className="text-[11px] text-slate-500">申请金额</div>
+                        <div className="mt-0.5 font-mono font-semibold text-slate-900">
+                          {formatMoney(row.requestedAmount, row.currency)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-slate-500">批准金额</div>
+                        <div className="mt-0.5 font-mono font-semibold text-slate-900">
+                          {row.approvedAmount == null ? "-" : formatMoney(row.approvedAmount, row.currency)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="space-y-1 text-slate-600">
+                      <div>原因：{row.reasonDetail || row.reasonCode}</div>
+                      {row.reviewNote ? <div>说明：{row.reviewNote}</div> : null}
+                      <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-slate-500">
+                        <span>申请：{formatDate(row.createdAt)}</span>
+                        <span>完成：{formatDate(row.completedAt)}</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="min-w-[920px] w-full text-left text-sm">
+                  <thead className="border-b border-[#eee1d4] bg-[#faf5ef]/85 text-xs font-semibold text-slate-600">
+                    <tr>
+                      <th className="px-4 py-3">退款单号</th>
+                      <th className="px-4 py-3">订单号</th>
+                      <th className="px-4 py-3">申请金额</th>
+                      <th className="px-4 py-3">批准金额</th>
+                      <th className="px-4 py-3">退款状态</th>
+                      <th className="px-4 py-3">申请原因</th>
+                      <th className="px-4 py-3">审核说明</th>
+                      <th className="px-4 py-3">申请时间</th>
+                      <th className="px-4 py-3">完成时间</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-orange-100/60">
+                    {refunds.map((row) => (
+                      <tr key={row.id} className="transition hover:bg-white/70">
+                        <td className="px-4 py-3 font-medium text-slate-900">{row.refundNo}</td>
+                        <td className="px-4 py-3">
+                          <Link href={`/account/orders/${row.orderNo}`} className="text-orange-600 hover:underline">
+                            {row.orderNo}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3">{formatMoney(row.requestedAmount, row.currency)}</td>
+                        <td className="px-4 py-3">
+                          {row.approvedAmount == null ? "-" : formatMoney(row.approvedAmount, row.currency)}
+                        </td>
+                        <td className="px-4 py-3">
+                          {REFUND_STATUS_LABELS[row.status as keyof typeof REFUND_STATUS_LABELS] ?? row.status}
+                        </td>
+                        <td className="px-4 py-3">{row.reasonDetail || row.reasonCode}</td>
+                        <td className="px-4 py-3">{row.reviewNote || "-"}</td>
+                        <td className="px-4 py-3 text-slate-600">{formatDate(row.createdAt)}</td>
+                        <td className="px-4 py-3 text-slate-600">{formatDate(row.completedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       </div>

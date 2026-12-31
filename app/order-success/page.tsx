@@ -507,7 +507,7 @@ function OrderSuccessPageContent() {
         innerClassName="min-h-full max-w-[1040px] py-4 pb-6 lg:flex lg:h-full lg:items-stretch lg:py-0"
       >
         {loading || shouldRedirectToApiOtpWorkbench || shouldRedirectToTempPhoneWorkbench ? (
-          <div className="mx-auto my-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg">
+          <div className="mx-auto my-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-5 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg sm:p-8">
             {shouldRedirectToTempPhoneWorkbench
               ? "支付成功！正在自动跳转全球接码工作台并同步专属号码..."
               : shouldRedirectToApiOtpWorkbench
@@ -517,7 +517,7 @@ function OrderSuccessPageContent() {
         ) : authRequiredForOrder ? (
           <div
             data-testid="order-success-guest-auth-card"
-            className="mx-auto my-auto w-full max-w-xl space-y-5 rounded-[28px] border border-orange-200/80 bg-white/85 p-6 text-center shadow-[0_22px_54px_-24px_rgba(133,82,43,0.22)] backdrop-blur-lg sm:p-8"
+            className="mx-auto my-auto w-full max-w-xl space-y-5 rounded-[28px] border border-orange-200/80 bg-white/85 p-4 text-center shadow-[0_22px_54px_-24px_rgba(133,82,43,0.22)] backdrop-blur-lg sm:p-8"
           >
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-100 text-primary">
               <ShieldCheck className="h-6 w-6" />
@@ -547,7 +547,7 @@ function OrderSuccessPageContent() {
             </p>
           </div>
         ) : error ? (
-          <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-red-200/80 bg-white/75 p-6 text-center text-sm text-red-700 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg">
+          <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-red-200/80 bg-white/75 p-4 text-center text-sm text-red-700 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg sm:p-6">
             <div>{error}</div>
             <div className="flex items-center justify-center gap-3">
               <Button type="button" variant="outline" size="sm" onClick={() => void loadOrder()}>
@@ -560,7 +560,7 @@ function OrderSuccessPageContent() {
             </div>
           </div>
         ) : !order ? (
-          <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg">
+          <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-white/80 bg-white/65 p-5 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg sm:p-8">
             <div>订单不存在或无权限查看。</div>
             <div className="flex items-center justify-center gap-3">
               <Button variant="outline" asChild>
@@ -872,7 +872,7 @@ function OrderSuccessPageContent() {
 
                 {/* 精简液态玻璃订单摘要卡 */}
                 <div className="space-y-2.5 rounded-2xl border border-white/85 bg-white/65 p-4 text-left text-xs shadow-xs backdrop-blur-md sm:text-sm">
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
                     <span className="shrink-0 text-muted-foreground">订单编号</span>
                     <button
                       type="button"
@@ -886,7 +886,7 @@ function OrderSuccessPageContent() {
                   <InfoRow label="商品名称" value={productName} />
                   <InfoRow label="购买数量" value={`${quantity} 件`} />
                   <InfoRow label="实付金额" value={formatMoney(order.total_amount)} primary />
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
                     <span className="text-muted-foreground">支付状态</span>
                     <Badge variant="outline" className={cn("text-xs", PAYMENT_STATUS_STYLES[paymentStatus])}>
                       {getPaymentStatusLabel(order.payment_status)}

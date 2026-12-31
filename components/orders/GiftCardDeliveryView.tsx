@@ -245,7 +245,7 @@ export function GiftCardDeliveryView({
                 key={card.id}
                 id={`card-${card.index}`}
                 className={cn(
-                  "px-5 py-7 transition-colors duration-300 sm:px-10",
+                  "px-3 py-4 transition-colors duration-300 sm:px-10 sm:py-7",
                   used ? "bg-[#faf5ef]/75" : "bg-transparent"
                 )}
               >
@@ -253,34 +253,34 @@ export function GiftCardDeliveryView({
                   {/* 单张实体感简联礼品卡 */}
                   <div
                     className={cn(
-                      "relative overflow-hidden rounded-2xl border bg-white p-5 transition-all duration-300",
+                      "relative overflow-hidden rounded-2xl border bg-white p-3.5 transition-all duration-300 sm:p-5",
                       used
                         ? "border-[#ead8c6]/70 opacity-75 shadow-none"
                         : "border-[#ebd8c7]/85 shadow-[0_14px_30px_-20px_rgba(124,72,32,0.28)]"
                     )}
                   >
                     {/* 卡片头部：图标 + 名称 + 面值 */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-orange-100/90 bg-[#fffaf5] shadow-2xs">
+                    <div className="flex items-start justify-between gap-2.5 sm:gap-3">
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-orange-100/90 bg-[#fffaf5] shadow-2xs sm:h-10 sm:w-10">
                           <img
                             src={brand.iconSrc}
                             alt={brand.brandName}
                             className="h-full w-full object-cover"
                           />
                         </span>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-bold text-slate-900">
                             {card.productName}
                           </div>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400">
-                            <span>第 {card.index} / {cards.length} 张</span>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                            <span className="shrink-0 whitespace-nowrap">第 {card.index} / {cards.length} 张</span>
                             {used ? (
-                              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                              <span className="inline-flex shrink-0 whitespace-nowrap items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
                                 已使用
                               </span>
                             ) : (
-                              <span className="inline-flex items-center rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-[#c2410c]">
+                              <span className="inline-flex shrink-0 whitespace-nowrap items-center rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-[#c2410c]">
                                 可兑换
                               </span>
                             )}
@@ -289,8 +289,8 @@ export function GiftCardDeliveryView({
                       </div>
 
                       <div className="shrink-0 text-right">
-                        <div className="flex items-baseline justify-end gap-1 font-mono tabular-nums">
-                          <span className="text-xl font-extrabold tracking-tight text-slate-950">
+                        <div className="flex items-baseline justify-end gap-1 font-mono tabular-nums whitespace-nowrap">
+                          <span className="text-base font-extrabold tracking-tight text-slate-950 sm:text-xl">
                             {card.faceValueLabel}
                           </span>
                           {card.currencyLabel ? (
@@ -350,25 +350,25 @@ export function GiftCardDeliveryView({
                         )}
                       >
                         <div className="overflow-hidden">
-                          <div className="space-y-2.5 rounded-xl border border-orange-200/85 bg-gradient-to-br from-[#fffaf5] to-[#fff2e6]/70 p-3.5">
+                          <div className="space-y-2.5 rounded-xl border border-orange-200/85 bg-gradient-to-br from-[#fffaf5] to-[#fff2e6]/70 p-3 sm:p-3.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#c2410c]">
-                                <ShieldCheck className="h-3.5 w-3.5" />
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-[#c2410c]">
+                                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                                 官方纯兑换码
                               </span>
                               <button
                                 type="button"
                                 onClick={() => toggleReveal(card.id)}
                                 tabIndex={revealed ? 0 : -1}
-                                className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 transition hover:bg-white hover:text-slate-900"
+                                className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 transition hover:bg-white hover:text-slate-900"
                               >
                                 <EyeOff className="h-3 w-3" />
                                 隐藏
                               </button>
                             </div>
 
-                            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#ebd8c7]/80 bg-white px-3.5 py-2.5 shadow-2xs">
-                              <code className="break-all font-mono text-sm font-extrabold tracking-wider text-slate-950 select-all">
+                            <div className="flex flex-col gap-2.5 rounded-xl border border-[#ebd8c7]/80 bg-white px-3 py-2.5 shadow-2xs sm:flex-row sm:items-center sm:justify-between sm:px-3.5">
+                              <code className="block w-full break-all font-mono text-[13px] font-extrabold tracking-wide text-slate-950 select-all sm:w-auto sm:text-sm sm:tracking-wider">
                                 {card.code}
                               </code>
                               <Button
@@ -376,7 +376,7 @@ export function GiftCardDeliveryView({
                                 size="sm"
                                 tabIndex={revealed ? 0 : -1}
                                 onClick={() => void copyText(card.code, `已复制第 ${card.index} 张兑换码`, card.id)}
-                                className="h-7 shrink-0 rounded-lg bg-gradient-to-r from-[#df7334] to-[#ea580c] px-2.5 text-xs font-semibold text-white shadow-2xs hover:opacity-95"
+                                className="h-9 w-full shrink-0 rounded-lg bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3 text-xs font-semibold text-white shadow-2xs hover:opacity-95 sm:h-7 sm:w-auto sm:px-2.5"
                               >
                                 {copiedId === card.id ? (
                                   <>
@@ -393,15 +393,15 @@ export function GiftCardDeliveryView({
                             </div>
 
                             {card.pin ? (
-                              <div className="flex items-center justify-between rounded-lg border border-[#ebd8c7]/65 bg-white/90 px-3 py-1.5 text-xs text-slate-700">
-                                <span>
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#ebd8c7]/65 bg-white/90 px-3 py-2 text-xs text-slate-700 sm:py-1.5">
+                                <span className="min-w-0 break-all">
                                   PIN / 安全码：<strong className="font-mono font-bold text-slate-950">{card.pin}</strong>
                                 </span>
                                 <button
                                   type="button"
                                   tabIndex={revealed ? 0 : -1}
                                   onClick={() => void copyText(card.pin!, "PIN 码已复制")}
-                                  className="text-[11px] font-bold text-[#c2410c] hover:underline"
+                                  className="shrink-0 whitespace-nowrap rounded-md bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-[#c2410c] hover:bg-orange-100 sm:bg-transparent sm:p-0 sm:hover:bg-transparent sm:hover:underline"
                                 >
                                   复制 PIN
                                 </button>
@@ -414,19 +414,19 @@ export function GiftCardDeliveryView({
                   </div>
 
                   {/* 卡片底部双操作按钮：标记为已使用 | 复制链接 */}
-                  <div className="mt-3.5 flex items-center justify-around text-xs font-medium text-slate-600">
+                  <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-600 sm:justify-around">
                     <button
                       type="button"
                       onClick={() => toggleUsed(card.id)}
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition hover:bg-white/80",
+                        "inline-flex whitespace-nowrap items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition hover:bg-white/80 sm:px-3",
                         used ? "font-semibold text-emerald-700" : "text-slate-600 hover:text-slate-950"
                       )}
                     >
                       {used ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       ) : (
-                        <EyeOff className="h-3.5 w-3.5 text-slate-400" />
+                        <EyeOff className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                       )}
                       {used ? "已标记为使用" : "标记为已使用"}
                     </button>
@@ -440,9 +440,9 @@ export function GiftCardDeliveryView({
                           `link-${card.id}`
                         )
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-slate-600 transition hover:bg-white/80 hover:text-slate-950"
+                      className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 transition hover:bg-white/80 hover:text-slate-950 sm:px-3"
                     >
-                      <Link2 className="h-3.5 w-3.5 text-slate-400" />
+                      <Link2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                       {copiedId === `link-${card.id}` ? "链接已复制" : "复制链接"}
                     </button>
                   </div>
@@ -453,7 +453,7 @@ export function GiftCardDeliveryView({
         </div>
 
         {/* 底部兑换与售后凭证提示 */}
-        <div className="border-t border-[#ebd8c7]/75 bg-[#fffaf4]/85 px-6 py-4 text-xs leading-5 text-slate-600">
+        <div className="border-t border-[#ebd8c7]/75 bg-[#fffaf4]/85 px-4 py-3.5 text-xs leading-5 text-slate-600 sm:px-6 sm:py-4">
           <div className="flex items-start gap-2">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#df7334]" />
             <div>

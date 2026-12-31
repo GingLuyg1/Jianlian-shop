@@ -389,12 +389,12 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
         ) : null}
 
         {loading ? (
-          <div className="mx-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg">
+          <div className="mx-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-5 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg sm:p-8">
             正在读取订单...
           </div>
         ) : !order ? (
           <Card className="mx-auto w-full max-w-2xl rounded-[26px] border-white/80 bg-white/70 backdrop-blur-lg">
-            <CardContent className="space-y-4 p-6 text-center">
+            <CardContent className="space-y-4 p-4 text-center sm:p-6">
               <div className="text-sm text-muted-foreground">订单不存在或无权访问。</div>
               <Button variant="outline" onClick={() => void loadOrder()}>
                 <RefreshCw className="mr-2 h-4 w-4" />
@@ -407,7 +407,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             data-testid="payment-refunded-view"
             className="mx-auto w-full max-w-2xl rounded-[26px] border border-amber-200/90 bg-white/85 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-lg"
           >
-            <CardContent className="space-y-4 p-6 sm:p-8">
+            <CardContent className="space-y-4 p-4 sm:p-8">
               <div className="flex items-start gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
                   <AlertTriangle className="h-5 w-5" />
@@ -629,7 +629,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
 
                 {/* 精简液态玻璃订单凭证摘要 */}
                 <div className="space-y-2.5 rounded-2xl border border-white/85 bg-white/65 p-4 text-left text-xs shadow-xs backdrop-blur-md sm:text-sm">
-                  <div className="flex items-center justify-between gap-4 border-b border-orange-100/70 pb-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-100/70 pb-2.5 sm:gap-4">
                     <span className="font-bold text-slate-900">订单凭证摘要</span>
                     <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-[11px] font-bold text-emerald-700">
                       已确认收款

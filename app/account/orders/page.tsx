@@ -1400,7 +1400,7 @@ function MyOrdersContent() {
                   </div>
                 </div>
 
-                <div className="mb-4 grid grid-cols-3 gap-2.5 rounded-2xl bg-white/80 p-3 text-xs">
+                <div className="mb-4 grid grid-cols-3 gap-1.5 rounded-2xl bg-white/80 p-2.5 text-[11px] sm:gap-2.5 sm:p-3 sm:text-xs">
                   <div>
                     <div className="text-[#8E7866]">支付状态</div>
                     <div className="mt-0.5 font-semibold text-[#1C1917]">{guestStatusLabel(tokenOrder.paymentStatus)}</div>
@@ -1936,7 +1936,7 @@ function MyOrdersContent() {
                       </div>
 
                       {/* 第 4 段：操作按钮 */}
-                      <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 sm:flex-nowrap sm:whitespace-nowrap">
                         {paymentAction && paymentAction.kind !== "renew" ? (
                           <Button
                             asChild
@@ -2585,13 +2585,13 @@ function GuestOrderDetailModal({
             data-testid="guest-order-detail-modal"
             className={cn(styles.detailDialog, styles.detailDialogTop, "flex min-w-0 flex-col overflow-hidden")}
           >
-            <div className={cn(styles.dialogHeader, "flex min-w-0 max-w-full shrink-0 items-center justify-between gap-4 overflow-hidden border-b px-5 py-5 md:px-7")}>
+            <div className={cn(styles.dialogHeader, "flex min-w-0 max-w-full shrink-0 items-center justify-between gap-3 overflow-hidden border-b px-4 py-3.5 sm:gap-4 sm:px-5 sm:py-5 md:px-7")}>
               <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
-                <span aria-hidden="true" className={cn(glass.icon, "h-11 w-11")}>
+                <span aria-hidden="true" className={cn(glass.icon, "h-10 w-10 sm:h-11 sm:w-11")}>
                   <ClipboardList className="h-5 w-5" strokeWidth={1.6} />
                 </span>
                 <div className="min-w-0">
-                  <DialogPrimitive.Title className="text-lg font-semibold text-slate-950">订单详情</DialogPrimitive.Title>
+                  <DialogPrimitive.Title className="whitespace-nowrap text-base font-semibold text-slate-950 sm:text-lg">订单详情</DialogPrimitive.Title>
                   <DialogPrimitive.Description className="sr-only">查看游客订单商品、金额与状态信息。</DialogPrimitive.Description>
                   <button
                     type="button"
@@ -2878,23 +2878,33 @@ function UserOrderDrawer({
         data-testid="order-detail-drawer"
         className={cn(styles.detailDialog, stacked && styles.detailDialogTop, "flex min-w-0 flex-col overflow-hidden")}
       >
-        <div className={cn(styles.dialogHeader, "flex min-w-0 max-w-full shrink-0 items-center justify-between gap-4 overflow-hidden border-b px-5 py-5 md:px-7")}>
-          <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
-            <span aria-hidden="true" className={cn(glass.icon, "h-11 w-11")}><ClipboardList className="h-5 w-5" strokeWidth={1.6} /></span>
-            <div className="min-w-0">
-            <DialogPrimitive.Title className="text-lg font-semibold text-slate-950">订单详情</DialogPrimitive.Title>
-            <DialogPrimitive.Description className="sr-only">查看订单商品、金额、交付与支付信息。</DialogPrimitive.Description>
+        <div className={cn(styles.dialogHeader, "flex min-w-0 max-w-full shrink-0 flex-col gap-2.5 overflow-hidden border-b px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-5 md:px-7")}>
+          <div className="flex w-full min-w-0 items-center justify-between gap-3 sm:w-auto sm:flex-1">
+            <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
+              <span aria-hidden="true" className={cn(glass.icon, "h-10 w-10 shrink-0 sm:h-11 sm:w-11")}><ClipboardList className="h-5 w-5" strokeWidth={1.6} /></span>
+              <div className="min-w-0">
+                <DialogPrimitive.Title className="whitespace-nowrap text-base font-semibold text-slate-950 sm:text-lg">订单详情</DialogPrimitive.Title>
+                <DialogPrimitive.Description className="sr-only">查看订单商品、金额、交付与支付信息。</DialogPrimitive.Description>
+                <button
+                  type="button"
+                  onClick={() => onCopyOrderNo(order.order_no)}
+                  className="mt-1 inline-flex max-w-full items-center gap-1.5 overflow-hidden rounded px-1 py-0.5 font-mono text-xs text-slate-500 hover:bg-muted"
+                >
+                  <span className="min-w-0 truncate">{order.order_no}</span>
+                  <Clipboard className="h-3 w-3 shrink-0" />
+                </button>
+              </div>
+            </div>
             <button
               type="button"
-              onClick={() => onCopyOrderNo(order.order_no)}
-              className="mt-1 inline-flex max-w-full items-center gap-2 overflow-hidden rounded px-1 py-0.5 font-mono text-xs text-slate-500 hover:bg-muted"
+              onClick={onClose}
+              className={cn(styles.dialogCloseBtn, "shrink-0 sm:hidden")}
+              aria-label="关闭订单详情"
             >
-              <span className="min-w-0 truncate">{order.order_no}</span>
-              <Clipboard className="h-3 w-3 shrink-0" />
+              <X className="h-4 w-4" />
             </button>
-            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0 sm:flex-nowrap">
             {(() => {
               const payStatus = normalizePaymentStatus(order.payment_status);
               if (payStatus !== "paid" && payStatus !== "partially_refunded") return null;
@@ -2912,7 +2922,7 @@ function UserOrderDrawer({
                 <Button
                   asChild
                   size="sm"
-                  className="h-8 rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-2.5 text-xs font-semibold text-white hover:brightness-105"
+                  className="h-8 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-2.5 text-xs font-semibold text-white hover:brightness-105"
                 >
                   <Link href={otpHref}>进入接码工作台</Link>
                 </Button>
@@ -2927,7 +2937,7 @@ function UserOrderDrawer({
                 size="sm"
                 disabled={cancellingOrderNo === order.order_no}
                 onClick={() => onRequestCancel(order)}
-                className="h-8 rounded-xl border-rose-200 bg-rose-50/80 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 hover:text-rose-800"
+                className="h-8 whitespace-nowrap rounded-xl border-rose-200 bg-rose-50/80 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 hover:text-rose-800"
               >
                 {cancellingOrderNo === order.order_no ? "取消中..." : "取消订单"}
               </Button>
@@ -2935,12 +2945,12 @@ function UserOrderDrawer({
             <WhiteLabelReceiptButton
               order={order}
               label="英文收据"
-              className="h-8 rounded-xl border-orange-200/80 bg-white/85 px-2.5 text-xs font-semibold text-[#9a3412] hover:bg-orange-50"
+              className="h-8 whitespace-nowrap rounded-xl border-orange-200/80 bg-white/85 px-2.5 text-xs font-semibold text-[#9a3412] hover:bg-orange-50"
             />
             <Button
               variant="outline"
               size="sm"
-              className="h-8 rounded-xl border-orange-200/80 bg-white/85 px-2.5 text-xs font-semibold text-[#9a3412] hover:bg-orange-50"
+              className="h-8 whitespace-nowrap rounded-xl border-orange-200/80 bg-white/85 px-2.5 text-xs font-semibold text-[#9a3412] hover:bg-orange-50"
               asChild
             >
               <Link href={`/order-success?order_no=${encodeURIComponent(order.order_no)}&stay=1`} target="_blank" rel="noopener noreferrer">
@@ -2951,7 +2961,7 @@ function UserOrderDrawer({
             <button
               type="button"
               onClick={onClose}
-              className={styles.dialogCloseBtn}
+              className={cn(styles.dialogCloseBtn, "hidden shrink-0 sm:inline-flex")}
               aria-label="关闭订单详情"
             >
               <X className="h-4 w-4" />
