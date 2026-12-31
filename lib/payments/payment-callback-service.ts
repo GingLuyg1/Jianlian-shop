@@ -25,6 +25,8 @@ import {
   normalizeProviderPaymentStatus,
   resolveProviderForExistingSession,
 } from "@/lib/payments/providers";
+import { extractBuyerFingerprint } from "@/lib/risk/precision-fraud-monitor.mjs";
+import { persistBuyerFingerprintAndCheckAnomalyBestEffort } from "@/lib/risk/precision-fraud-alerts";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 const MAX_CALLBACK_STREAM_BYTES = 32 * 1024;
@@ -163,12 +165,16 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
 
     const parsedRaw = (await callbackProvider.parseCallback(payload ?? providerRawInput, context)) as ProviderParsedCallback;
     const parsed = { ...parsedRaw, status: normalizeProviderPaymentStatus(parsedRaw.status) };
+    const buyerFingerprint = extractBuyerFingerprint(payload ?? providerRawInput);
     observation.sessionNo = parsed.sessionNo ?? null;
     verifiedLogExtra = {
       signature_result: "success",
       payment_no: parsed.businessNo,
       provider_trade_no: parsed.providerTransactionId || null,
-      payload_summary: callbackPayloadSummary(observation, summarizeParsed(parsed)),
+      payload_summary: callbackPayloadSummary(observation, {
+        ...summarizeParsed(parsed),
+        ...(buyerFingerprint ? { buyerMask: buyerFingerprint.buyerMask } : {}),
+      }),
     };
 
     if (!callbackSessionIdentityMatches({ session, parsed, channelCode })) {
@@ -384,6 +390,14 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
       business_type: completion.businessType,
       business_id: completion.businessId,
     });
+    if (!completion.idempotent && (channelCode === "wechat" || channelCode === "alipay")) {
+      void persistBuyerFingerprintAndCheckAnomalyBestEffort(service, {
+        session,
+        rawPayload: payload ?? providerRawInput,
+        amountCny: parsed.amount,
+        channelCode,
+      }).catch(() => undefined);
+    }
     return observedResponse(providerResponse(callbackProvider, { ok: true, duplicate: completion.idempotent }, { ok: true, duplicate: completion.idempotent }), observation, {
       processResult: completion.idempotent ? "duplicate" : "success",
       httpStatus: 200,

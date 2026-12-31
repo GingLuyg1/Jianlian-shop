@@ -524,6 +524,8 @@ export const EN_PRODUCT_SSR_EXTRA_MAP: Record<string, string> = {
   "阶段二 · 落地后（目的地联网）": "Step 2 · On Arrival (Local Data)",
   "暂不支持法币在线支付": "Online fiat payment unavailable",
   "联系客服解除": "Contact Support",
+  "客服": "Support",
+  "解除": "Lift",
 };
 
 export const EN_PRODUCT_SSR_EXTRA_PATTERNS: ReadonlyArray<{
@@ -543,6 +545,11 @@ export const EN_PRODUCT_SSR_EXTRA_PATTERNS: ReadonlyArray<{
   { pattern: /^\/\/\s*(.+?)\s*官方直充卡密\s*·\s*本机拨号输入\s*(\*[0-9*#A-Za-z]+#)\s*或拨打\s*(\d+)$/, replace: (m) => `// ${m[1]} Official Top-Up PIN · Dial ${m[2]} or call ${m[3]}` },
   { pattern: /^[（(]可用\s*¥([0-9.]+)\s*·\s*无手续费[）)]$/, replace: (m) => `(Available ¥${m[1]} · Zero Fee)` },
   { pattern: /^¥(\d+(?:\.\d+)?)\s*白卡$/, replace: (m) => `¥${m[1]} Unactivated SIM` },
+  { pattern: /^超\s*¥([0-9.]+)\s*限额[：:]\s*登录\s*\/\s*换余额[·・]USDT\s*或拆单$/, replace: (m) => `Over ¥${m[1]} limit: Sign in / Balance·USDT / Split` },
+  { pattern: /^超\s*¥([0-9.]+)\s*限额[：:]\s*换余额[·・]USDT\s*或拆单$/, replace: (m) => `Over ¥${m[1]} limit: Balance·USDT or Split` },
+  { pattern: /^单笔限\s*¥([0-9.]+)\s*[·・]\s*登录可提额$/, replace: (m) => `Limit ¥${m[1]}/tx · Sign in for higher` },
+  { pattern: /^新号单笔限\s*¥([0-9.]+)$/, replace: (m) => `New account limit ¥${m[1]}/tx` },
+  { pattern: /^单笔限\s*¥([0-9.]+)$/, replace: (m) => `Limit ¥${m[1]}/tx` },
   { pattern: /^超法币单笔上限\s*¥([0-9.]+)（不含手续费），请(登录提额、)?换余额\/USDT\s*或拆单$/, replace: (m) => `Over ¥${m[1]} fiat limit (excl. fee). Please ${m[2] ? "sign in, " : ""}use Balance/USDT, or split orders.` },
   { pattern: /^游客法币上限\s*¥([0-9.]+)（不含手续费，登录可提额）$/, replace: (m) => `Guest fiat limit ¥${m[1]} (excl. fee; sign in for higher limit)` },
   { pattern: /^(.+?)法币上限\s*¥([0-9.]+)（不含手续费）$/, replace: (m) => `Fiat limit ¥${m[2]} (excl. fee)` },

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Jianlian light auto-delivery supplier stock audit at 09:00, 15:00, 21:00 Asia/Shanghai
+
+[Timer]
+OnCalendar=*-*-* 09:00,15:00,21:00:00 Asia/Shanghai
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

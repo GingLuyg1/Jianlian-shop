@@ -53,6 +53,7 @@ import {
   shouldBlockRisk,
 } from "@/lib/risk/risk-service";
 import { resolveUserPaymentTrustProfile } from "@/lib/risk/customer-trust-service";
+import { notifyWatchedAccountFiatActivityBestEffort } from "@/lib/risk/precision-fraud-alerts";
 import { normalizeCouponCode, isValidCouponCodeFormat } from "@/lib/coupons/coupon-service";
 import { notifyTelegramNewOrder } from "@/lib/notifications/telegram";
 import {
@@ -720,6 +721,16 @@ export async function POST(request: Request) {
     });
 
     if (isFiatOnlineOrder && trustProfile.blockFiatOrder) {
+      void notifyWatchedAccountFiatActivityBestEffort({
+        userId: user.id,
+        email: customerEmail || user.email || null,
+        riskStatus: trustProfile.riskStatus,
+        blockFiatOrder: trustProfile.blockFiatOrder,
+        blockFiatRecharge: trustProfile.blockFiatRecharge,
+        actionType: "order",
+        blocked: true,
+        channelCode: paymentMethod,
+      }).catch(() => undefined);
       return NextResponse.json(
         {
           error: "当前账号暂不支持微信/支付宝在线支付，请联系客服解除风控或切换余额 / USDT 支付",
@@ -1267,6 +1278,20 @@ export async function POST(request: Request) {
         },
         getSupabaseServiceRoleClient()
       ).catch(() => undefined);
+      if (isFiatOnlineOrder) {
+        void notifyWatchedAccountFiatActivityBestEffort({
+          userId: user.id,
+          email: customerEmail || user.email || null,
+          riskStatus: trustProfile.riskStatus,
+          blockFiatOrder: trustProfile.blockFiatOrder,
+          blockFiatRecharge: trustProfile.blockFiatRecharge,
+          actionType: "order",
+          blocked: false,
+          businessNo: completedOrder.orderNo,
+          amountCny: savedOrder.total_amount as number | string | null,
+          channelCode: paymentMethod,
+        }).catch(() => undefined);
+      }
     }
 
     let warningCode: "ORDER_AGREEMENT_EVIDENCE_PENDING" | undefined;

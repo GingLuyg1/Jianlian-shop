@@ -75,4 +75,44 @@ test("translateTextToEnglishSync avoids half-translated CJK/EN gibberish and tra
 
   const guestLimit = translateTextToEnglishSync("游客法币上限 ¥300（不含手续费，登录可提额）");
   assert.match(guestLimit, /Guest fiat limit ¥300/);
+
+  assert.equal(
+    translateTextToEnglishSync("超 ¥300 限额：登录 / 换余额·USDT 或拆单"),
+    "Over ¥300 limit: Sign in / Balance·USDT / Split"
+  );
+  assert.equal(
+    translateTextToEnglishSync("超 ¥300 限额：换余额·USDT 或拆单"),
+    "Over ¥300 limit: Balance·USDT or Split"
+  );
+  assert.equal(
+    translateTextToEnglishSync("单笔限 ¥300 · 登录可提额"),
+    "Limit ¥300/tx · Sign in for higher"
+  );
+  assert.equal(
+    translateTextToEnglishSync("新号单笔限 ¥300"),
+    "New account limit ¥300/tx"
+  );
+  assert.equal(
+    translateTextToEnglishSync("单笔限 ¥300"),
+    "Limit ¥300/tx"
+  );
+  assert.equal(translateTextToEnglishSync("客服"), "Support");
+  assert.equal(translateTextToEnglishSync("解除"), "Lift");
+});
+
+test("CheckoutPurchasePanel keeps compact mutually exclusive single-line limit banners", () => {
+  const src = fs.readFileSync(
+    path.join(ROOT, "components/checkout/CheckoutPurchasePanel.tsx"),
+    "utf8"
+  );
+  const overIdx = src.indexOf('data-testid="checkout-payment-over-limit-warning"');
+  const normalIdx = src.indexOf('data-testid="checkout-payment-limit-banner"');
+  assert.ok(overIdx >= 0 && normalIdx > overIdx);
+  const overBlock = src.slice(overIdx, normalIdx);
+  const normalBlock = src.slice(normalIdx, normalIdx + 2200);
+  assert.match(overBlock, /超 ¥\{effectiveFiatSingleLimitCny\} 限额：/);
+  assert.doesNotMatch(overBlock, /<span>[^<]*不含手续费/);
+  assert.match(normalBlock, /单笔限 ¥\$\{effectiveFiatSingleLimitCny\}/);
+  assert.match(normalBlock, /新号单笔限 ¥\$\{effectiveFiatSingleLimitCny\}/);
+  assert.match(normalBlock, /不含手续费/); // preserved inside dialog message
 });

@@ -408,16 +408,16 @@ export function CheckoutPurchasePanel({
               <div
                 data-testid="checkout-payment-over-limit-warning"
                 data-no-currency-convert="true"
-                className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50/85 px-2.5 py-1.5 text-[11px] leading-4 font-medium text-rose-700"
+                className="mt-1.5 flex items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50/85 px-2 py-1 text-[11px] leading-4 font-medium text-rose-700"
               >
                 <span className="min-w-0 flex-1 break-words">
-                  超法币单笔上限 ¥{effectiveFiatSingleLimitCny}（不含手续费），请{isGuestUser ? "登录提额、" : ""}换余额/USDT 或拆单
+                  超 ¥{effectiveFiatSingleLimitCny} 限额：{isGuestUser ? "登录 / " : ""}换余额·USDT 或拆单
                 </span>
                 {paymentLimitProfile &&
                 (paymentLimitProfile.newAccountRestricted || paymentLimitProfile.blockFiatOrder) ? (
                   <button
                     type="button"
-                    className="shrink-0 whitespace-nowrap rounded-full border border-rose-200 bg-white px-2 py-0.5 text-[11px] font-medium text-rose-700 transition-colors hover:bg-rose-50"
+                    className="shrink-0 whitespace-nowrap rounded-full border border-rose-200 bg-white px-2 py-0.5 text-[11px] leading-none font-medium text-rose-700 transition-colors hover:bg-rose-50"
                     onClick={() => {
                       setRiskDialogState({
                         kind: paymentLimitProfile.blockFiatOrder ? "fiat_blocked" : "new_account_risk",
@@ -435,7 +435,7 @@ export function CheckoutPurchasePanel({
                       setAmountLimitDialogOpen(true);
                     }}
                   >
-                    联系客服
+                    客服
                   </button>
                 ) : null}
               </div>
@@ -448,16 +448,20 @@ export function CheckoutPurchasePanel({
               <div
                 data-testid="checkout-payment-limit-banner"
                 data-no-currency-convert="true"
-                className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/90 px-2.5 py-1.5 text-[11px] leading-4 text-slate-600"
+                className="mt-1.5 flex items-center justify-between gap-2 rounded-md border border-slate-200/80 bg-slate-50/90 px-2 py-1 text-[11px] leading-4 text-slate-600"
               >
                 <span className="min-w-0 flex-1 break-words font-medium text-slate-600">
                   {paymentLimitProfile.blockFiatOrder
                     ? "暂不支持法币在线支付"
-                    : `${isGuestUser ? "游客" : paymentLimitProfile.tierLabel}法币上限 ¥${effectiveFiatSingleLimitCny}（不含手续费${isGuestUser ? "，登录可提额" : ""}）`}
+                    : isGuestUser
+                      ? `单笔限 ¥${effectiveFiatSingleLimitCny} · 登录可提额`
+                      : paymentLimitProfile.tierCode === "new_account"
+                        ? `新号单笔限 ¥${effectiveFiatSingleLimitCny}`
+                        : `单笔限 ¥${effectiveFiatSingleLimitCny}`}
                 </span>
                 <button
                   type="button"
-                  className="shrink-0 whitespace-nowrap rounded-full border border-orange-200/90 bg-white px-2 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-orange-50"
+                  className="shrink-0 whitespace-nowrap rounded-full border border-orange-200/90 bg-white px-2 py-0.5 text-[11px] leading-none font-medium text-primary transition-colors hover:bg-orange-50"
                   onClick={() => {
                     setRiskDialogState({
                       kind: paymentLimitProfile.blockFiatOrder ? "fiat_blocked" : "new_account_risk",
@@ -475,7 +479,7 @@ export function CheckoutPurchasePanel({
                     setAmountLimitDialogOpen(true);
                   }}
                 >
-                  联系客服
+                  {paymentLimitProfile.blockFiatOrder || isGuestUser ? "客服" : "解除"}
                 </button>
               </div>
             ) : null}

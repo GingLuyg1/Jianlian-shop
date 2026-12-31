@@ -17,6 +17,7 @@ import {
   readBoundedJsonBody,
 } from "@/lib/security/rate-limit";
 import { claimGuestOrdersForVerifiedEmail } from "@/lib/orders/claim-guest-orders";
+import { checkAndAlertSameIpRegistrationBurstBestEffort } from "@/lib/risk/precision-fraud-alerts";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -144,6 +145,11 @@ export async function POST(request: Request) {
         .update({ registration_ip: clientIp, last_login_ip: clientIp })
         .eq("id", userId)
         .then(() => undefined, () => undefined);
+      void checkAndAlertSameIpRegistrationBurstBestEffort(service, {
+        userId,
+        email,
+        clientIp,
+      }).catch(() => undefined);
     }
 
     // Atomically merge same-email zero-balance guest accounts with paid orders

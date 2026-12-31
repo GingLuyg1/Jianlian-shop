@@ -33,7 +33,9 @@ export type RiskRuleCode =
   | "AML_FIAT_WEEKLY_CUMULATIVE_LIMIT"
   | "AML_FIAT_SHARED_IP_MULTI_ACCOUNT"
   | "AML_FIAT_UNPAID_BURST"
-  | "AML_FIAT_GLOBAL_SURGE";
+  | "AML_FIAT_GLOBAL_SURGE"
+  | "PROXY_PAY_MULTI_BUYER"
+  | "CROSS_ACCOUNT_SAME_BUYER";
 
 export const AML_STRUCTURING_BLOCK_MESSAGE = "账号高频拆单充值，联系客服处理解决";
 export const PAYMENT_UNPAID_BURST_BLOCK_MESSAGE =
@@ -133,6 +135,8 @@ export const RISK_RULES: Record<RiskRuleCode, Omit<RiskRuleHit, "summary"> & { e
   AML_FIAT_SHARED_IP_MULTI_ACCOUNT: { rule_code: "AML_FIAT_SHARED_IP_MULTI_ACCOUNT", enabled: true, weight: 90, window_seconds: 86400, threshold: AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD },
   AML_FIAT_UNPAID_BURST: { rule_code: "AML_FIAT_UNPAID_BURST", enabled: true, weight: 70, window_seconds: 900, threshold: AML_FIAT_15M_UNPAID_THRESHOLD },
   AML_FIAT_GLOBAL_SURGE: { rule_code: "AML_FIAT_GLOBAL_SURGE", enabled: true, weight: 75, window_seconds: 300, threshold: AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD },
+  PROXY_PAY_MULTI_BUYER: { rule_code: "PROXY_PAY_MULTI_BUYER", enabled: true, weight: 75, window_seconds: 2592000, threshold: 2 },
+  CROSS_ACCOUNT_SAME_BUYER: { rule_code: "CROSS_ACCOUNT_SAME_BUYER", enabled: true, weight: 55, window_seconds: 2592000, threshold: 2 },
 };
 
 const ORDER_RISK_WHITELIST_BUSINESS_TYPES = new Set<RiskBusinessType>(["order", "payment", "recharge"]);

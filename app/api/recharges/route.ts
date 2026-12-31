@@ -25,6 +25,7 @@ import {
   isOnlineFiatChannel,
 } from "@/lib/payments/online-payment-policy.mjs";
 import { getPaymentClientIp } from "@/lib/payments/request-client-ip";
+import { notifyWatchedAccountFiatActivityBestEffort } from "@/lib/risk/precision-fraud-alerts";
 import { derivePaymentClientDevice } from "@/lib/payments/request-client-device.mjs";
 import {
   calculateExpectedUsdtAmount,
@@ -275,6 +276,18 @@ export async function POST(request: Request) {
     });
 
     if (!isUsdtCnyRecharge && (isFiatRechargeRequest || channel.currency === "CNY") && trustProfile.blockFiatRecharge) {
+      void notifyWatchedAccountFiatActivityBestEffort({
+        userId: context.user.id,
+        email: context.user.email ?? null,
+        riskStatus: trustProfile.riskStatus,
+        blockFiatOrder: trustProfile.blockFiatOrder,
+        blockFiatRecharge: trustProfile.blockFiatRecharge,
+        actionType: "recharge",
+        blocked: true,
+        amountCny: typeof body.amount === "string" || typeof body.amount === "number" ? body.amount : null,
+        channelCode: channel.code,
+        clientIp: getPaymentClientIp(request),
+      }).catch(() => undefined);
       return NextResponse.json(
         {
           error: "当前账号暂不支持微信/支付宝在线充值，请联系客服解除风控或切换 USDT 渠道充值",
@@ -551,6 +564,21 @@ export async function POST(request: Request) {
         clientDevice: derivePaymentClientDevice(request.headers.get("user-agent")),
         singleLimitCny: effectiveSingleLimitCny,
       });
+      if (!isUsdtCnyRecharge && (isFiatRechargeRequest || channel.currency === "CNY")) {
+        void notifyWatchedAccountFiatActivityBestEffort({
+          userId: context.user.id,
+          email: context.user.email ?? null,
+          riskStatus: trustProfile.riskStatus,
+          blockFiatOrder: trustProfile.blockFiatOrder,
+          blockFiatRecharge: trustProfile.blockFiatRecharge,
+          actionType: "recharge",
+          blocked: false,
+          businessNo: rechargeNo,
+          amountCny: riskPrincipalAmount,
+          channelCode: channel.code,
+          clientIp: getPaymentClientIp(request),
+        }).catch(() => undefined);
+      }
       return NextResponse.json({ rechargeNo, ...result }, { status: 201 });
     } catch (providerError) {
       const providerRequestId = randomUUID();

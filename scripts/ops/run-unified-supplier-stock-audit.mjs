@@ -311,7 +311,21 @@ export async function runUnifiedSupplierStockAudit({
   };
 }
 
-export function buildUnifiedAuditTelegramAlert(summary, timestamp = new Date()) {
+const NOTABLE_CHANGE_PATTERN = /(?:售罄|恢复|上游下架|状态更新|调价|变更)\s*[1-9]\d*/;
+
+export function hasSupplierAuditNotableChanges(summary) {
+  if (!summary || summary.ok === false || Number(summary.failedCount ?? 0) > 0) {
+    return true;
+  }
+  const results = Array.isArray(summary.results) ? summary.results : [];
+  return results.some((r) => !r?.ok || NOTABLE_CHANGE_PATTERN.test(String(r?.summary ?? "")));
+}
+
+export function buildUnifiedAuditTelegramAlert(summary, timestamp = new Date(), options = {}) {
+  const scheduleLabel =
+    typeof options?.scheduleLabel === "string" && options.scheduleLabel.trim()
+      ? options.scheduleLabel.trim()
+      : "12:00 统一巡检";
   const allOk = summary.failedCount === 0;
   const sortedResults = [
     ...summary.results.filter((r) => !r.ok),
@@ -349,9 +363,9 @@ export function buildUnifiedAuditTelegramAlert(summary, timestamp = new Date()) 
     category: "",
     title: allOk
       ? hasRecovered
-        ? `供应商库存 12:00 统一巡检完成（${summary.passedCount}/${summary.totalCount} 正常，含 ${summary.recoveredCount} 家二次重试恢复）`
-        : `供应商库存 12:00 统一巡检完成（${summary.passedCount}/${summary.totalCount} 正常）`
-      : `供应商库存 12:00 统一巡检异常（失败 ${summary.failedCount}/${summary.totalCount}）`,
+        ? `供应商库存 ${scheduleLabel}完成（${summary.passedCount}/${summary.totalCount} 正常，含 ${summary.recoveredCount} 家二次重试恢复）`
+        : `供应商库存 ${scheduleLabel}完成（${summary.passedCount}/${summary.totalCount} 正常）`
+      : `供应商库存 ${scheduleLabel}异常（失败 ${summary.failedCount}/${summary.totalCount}）`,
     details,
     actionHint: allOk
       ? undefined
@@ -606,6 +620,8 @@ export async function deliverUnifiedAuditNotifications({
   summary,
   env = {},
   statePath = DEFAULT_AUDIT_STATE_PATH,
+  scheduleLabel = "12:00 统一巡检",
+  telegramOnChangeOnly = false,
   telegramTimeoutMs = DEFAULT_TELEGRAM_TIMEOUT_MS,
   telegramMaxAttempts = 3,
   telegramRetryDelayMs = 2_000,
@@ -615,7 +631,14 @@ export async function deliverUnifiedAuditNotifications({
   sendTelegramImpl = sendTelegramHtmlMessage,
   resendEndpoint = DEFAULT_RESEND_ENDPOINT,
 }) {
-  const alert = buildUnifiedAuditTelegramAlert(summary);
+  if (telegramOnChangeOnly && !hasSupplierAuditNotableChanges(summary)) {
+    summary.telegramSent = false;
+    summary.telegramSkippedReason = "no_notable_changes";
+    summary.stateSnapshotSaved = persistAuditSummarySnapshot(summary, statePath);
+    return summary;
+  }
+
+  const alert = buildUnifiedAuditTelegramAlert(summary, new Date(), { scheduleLabel });
   const chatId = String(env.TELEGRAM_ADMIN_CHAT_ID || "").trim();
   const botToken = String(env.TELEGRAM_BOT_TOKEN || "").trim();
   const relayUrl = String(env.TELEGRAM_BOT_RELAY_URL || "").trim();
@@ -678,7 +701,14 @@ async function runCli() {
   const args = process.argv.slice(2);
   const onlyArg = args.find((a) => a.startsWith("--only="));
   const runnerArg = args.find((a) => a.startsWith("--runner="));
+  const labelArg = args.find((a) => a.startsWith("--label="));
+  const statePathArg = args.find((a) => a.startsWith("--state-path="));
   const noTelegram = args.includes("--no-telegram");
+  const telegramOnChangeOnly = args.includes("--telegram-on-change-only");
+  const scheduleLabel = labelArg ? labelArg.slice("--label=".length).trim() || "12:00 统一巡检" : "12:00 统一巡检";
+  const statePath = statePathArg
+    ? statePathArg.slice("--state-path=".length).trim() || DEFAULT_AUDIT_STATE_PATH
+    : DEFAULT_AUDIT_STATE_PATH;
   const runnerPath = runnerArg
     ? runnerArg.slice("--runner=".length)
     : "/usr/local/lib/jianlian-stock-1212/run";
@@ -711,9 +741,15 @@ async function runCli() {
       ...loadEnvFile(path.resolve(".env.local")),
       ...process.env,
     };
-    await deliverUnifiedAuditNotifications({ summary, env });
+    await deliverUnifiedAuditNotifications({
+      summary,
+      env,
+      statePath,
+      scheduleLabel,
+      telegramOnChangeOnly,
+    });
   } else {
-    summary.stateSnapshotSaved = persistAuditSummarySnapshot(summary, DEFAULT_AUDIT_STATE_PATH);
+    summary.stateSnapshotSaved = persistAuditSummarySnapshot(summary, statePath);
   }
 
   console.log(JSON.stringify(summary, null, 2));
