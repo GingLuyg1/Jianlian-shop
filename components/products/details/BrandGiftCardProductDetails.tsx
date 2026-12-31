@@ -26,6 +26,8 @@ import { openPublicSupport } from "@/lib/support/open-public-support";
 import {
   BRAND_PROFILES,
   extractGiftCardDenominationText,
+  isKoreaGooglePlayProduct,
+  isResidentRestrictedGiftCard,
   resolveGiftCardBrand,
   resolveGiftCardRegion,
   type GiftCardDetailProduct,
@@ -54,6 +56,9 @@ export default function BrandGiftCardProductDetails({
   const region = resolveGiftCardRegion(product);
   const denominationText = extractGiftCardDenominationText(product, skus, region.currencyCode);
   const { theme } = brand;
+  const isKoreaGooglePlay = isKoreaGooglePlayProduct(product);
+  const isResidentRestricted = isResidentRestrictedGiftCard(product);
+  const isDirectGooglePlay = brandKey === "google_play" && !isKoreaGooglePlay;
 
   const highlights = brand.highlights(region.regionLabel, region.countryName);
   const specs = brand.specs(
@@ -95,7 +100,7 @@ export default function BrandGiftCardProductDetails({
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                官方直供 · 7×24h 自动发码
+                {isKoreaGooglePlay ? "需先网页提码 · 韩国手机号接码" : "官方直供 · 7×24h 自动发码"}
               </span>
               <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/90">
                 {region.tierBadge}
@@ -174,6 +179,85 @@ export default function BrandGiftCardProductDetails({
           })}
         </div>
       </section>
+
+      {isKoreaGooglePlay ? (
+        <section
+          data-testid="gift-card-korea-notice"
+          className="rounded-2xl border border-rose-300/90 bg-gradient-to-br from-rose-50 via-orange-50/60 to-white p-5 shadow-sm sm:p-6"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-base font-bold text-rose-950">
+                重要提示：韩国区需先网页提取正式兑换码（需韩国手机号接码）
+              </h3>
+              <p className="mt-1.5 text-xs leading-6 text-rose-900/90 sm:text-sm">
+                本商品发放 <strong>11 位数字卡号 + 6 位 PIN 码</strong>，<strong>请勿直接输入 Google Play 商店</strong>。须先前往韩国兑换平台通过韩国手机号接收短信验证码提取正式兑换码，再前往 Google Play 充值。
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-rose-200/80 bg-white/95 p-3.5 text-xs leading-5">
+              <div className="font-bold text-rose-900">① 打开兑换网站验卡</div>
+              <p className="mt-1 text-slate-600">
+                访问{" "}
+                <a
+                  href="https://b2b.giftting.co.kr/exchange/google/view"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="break-all font-semibold text-rose-700 underline underline-offset-2 hover:text-rose-900"
+                >
+                  b2b.giftting.co.kr/exchange/google/view
+                </a>
+                ，输入 11 位数字卡号与 6 位 PIN 码，勾选同意条款后点击验证。
+              </p>
+            </div>
+            <div className="rounded-xl border border-rose-200/80 bg-white/95 p-3.5 text-xs leading-5">
+              <div className="font-bold text-rose-900">② 韩国手机号短信验证</div>
+              <p className="mt-1 text-slate-600">
+                输入可正常收短信的韩国手机号码，点击发送验证码并回填，完成验证后获取正式的 Google Play 礼品卡兑换码。
+              </p>
+            </div>
+            <div className="rounded-xl border border-rose-200/80 bg-white/95 p-3.5 text-xs leading-5">
+              <div className="font-bold text-rose-900">③ 前往 Google Play 充值</div>
+              <p className="mt-1 text-slate-600">
+                打开 Google Play 商店 →「付款和订阅」→「兑换代码」，或访问{" "}
+                <a
+                  href="https://play.google.com/redeem"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-rose-700 underline underline-offset-2 hover:text-rose-900"
+                >
+                  play.google.com/redeem
+                </a>{" "}
+                输入正式兑换码完成充值。
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-rose-800">
+            <span>• 请使用韩国地区 Google Play 账号</span>
+            <span>• 完成手机号验证后无法取消或退款</span>
+            <span>• 请妥善保管卡密，避免泄露</span>
+          </div>
+        </section>
+      ) : null}
+
+      {isResidentRestricted ? (
+        <section
+          data-testid="gift-card-resident-notice"
+          className="rounded-2xl border border-amber-300/90 bg-amber-50/80 p-4 shadow-sm sm:p-5"
+        >
+          <div className="flex items-start gap-2.5 text-xs leading-6 text-amber-950 sm:text-sm">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <div>
+              <strong>地区使用限制提示：</strong>
+              该礼品卡上游条款限定仅限 <strong>{region.regionLabel}</strong> 当地居民账号与对应合规场景兑换，下单前请确认您的账号与所在地区符合要求。
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       {/* 2. 商品详细规格与交付标准（参考 GPT Plus 成品号清晰对照表） */}
       <section className="rounded-2xl border border-slate-200/85 bg-white p-5 shadow-sm sm:p-6">
@@ -287,8 +371,14 @@ export default function BrandGiftCardProductDetails({
               <Zap className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-950">4 步极简自助兑换指南（使用方法）</h3>
-              <p className="text-xs text-slate-500">支付后在「我的订单」复制卡密，按步骤 30 秒自助入账</p>
+              <h3 className="text-base font-bold text-slate-950">
+                {isKoreaGooglePlay ? "韩国区提码与充值指引（使用方法）" : "4 步极简自助兑换指南（使用方法）"}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {isKoreaGooglePlay
+                  ? "请先按上方提示在韩国兑换站提取正式兑换码，再前往 Google Play 充值"
+                  : "支付后在「我的订单」复制卡密，按步骤 30 秒自助入账"}
+              </p>
             </div>
           </div>
 
@@ -356,6 +446,14 @@ export default function BrandGiftCardProductDetails({
         </p>
 
         <div className="mt-4 space-y-2.5">
+          {isDirectGooglePlay ? (
+            <div className="rounded-xl border border-amber-300/80 bg-amber-50/90 p-3.5 text-xs leading-6 sm:text-sm">
+              <strong className="text-amber-900">Google 官方锁区风控提醒：</strong>
+              <span className="text-slate-700">
+                本卡为官方直充兑换码（无需第三方网站或当地手机号），但 Google 校验较严，兑换时请确保「Google 账号地区 + 付款资料国家 + 对应国家纯净 IP」三者一致。
+              </span>
+            </div>
+          ) : null}
           {warnings.map((w) => (
             <div key={w.title} className="rounded-xl border border-rose-200/75 bg-white/95 p-3.5 text-xs leading-6 sm:text-sm">
               <strong className="text-rose-800">{w.title}：</strong>

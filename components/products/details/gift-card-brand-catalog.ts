@@ -251,6 +251,22 @@ export function resolveGiftCardBrand(
   return null;
 }
 
+export function isKoreaGooglePlayProduct(product: GiftCardDetailProduct): boolean {
+  const slug = String(product.slug ?? product.metadata?.slug ?? "").trim().toLowerCase();
+  const supplierProductId = String(product.metadata?.supplier_product_id ?? "").trim().toLowerCase();
+  return slug === "bitrefill-google-play-korea" || supplierProductId === "google-play-korea";
+}
+
+export function isResidentRestrictedGiftCard(product: GiftCardDetailProduct): boolean {
+  const slug = String(product.slug ?? product.metadata?.slug ?? "").trim().toLowerCase();
+  const supplierProductId = String(product.metadata?.supplier_product_id ?? "").trim().toLowerCase();
+  return (
+    slug === "bitrefill-airbnb-brazil" ||
+    supplierProductId === "airbnb-brazil"
+  );
+}
+
+
 export interface GiftCardRegionInfo {
   code: string;
   countryName: string;
