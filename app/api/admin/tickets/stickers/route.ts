@@ -8,7 +8,6 @@ import { TICKET_MEDIA_BUCKET } from "@/lib/tickets/server";
 export const dynamic = "force-dynamic";
 
 const STICKERS_PREFIX = "admin-stickers";
-const MANIFEST_PATH = `${STICKERS_PREFIX}/manifest.json`;
 const SAFE_FILE_RE = /^[a-zA-Z0-9_-]{8,64}\.(png|jpg|jpeg|webp)$/;
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 const MAX_STICKER_BYTES = 2 * 1024 * 1024;
@@ -53,44 +52,40 @@ function detectSafeImageFormat(buffer: Buffer): { ext: string; mimeType: string 
   return null;
 }
 
-async function readManifest(
-  service: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>
-): Promise<StickerRecord[]> {
-  const { data, error } = await service.storage.from(TICKET_MEDIA_BUCKET).download(MANIFEST_PATH);
-  if (error || !data) return [];
-  try {
-    const parsed = JSON.parse(await data.text());
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is StickerRecord =>
-        Boolean(item) &&
-        typeof item.id === "string" &&
-        SAFE_ID_RE.test(item.id) &&
-        typeof item.fileName === "string" &&
-        SAFE_FILE_RE.test(item.fileName) &&
-        typeof item.mimeType === "string" &&
-        typeof item.createdAt === "string"
-    );
-  } catch {
-    return [];
-  }
+function toStickerResponse(record: StickerRecord) {
+  return {
+    ...record,
+    previewUrl: `/api/admin/tickets/stickers?file=${encodeURIComponent(record.fileName)}`,
+  };
 }
 
-async function writeManifest(
-  service: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>,
-  items: StickerRecord[]
-): Promise<void> {
-  const payload = Buffer.from(JSON.stringify(items), "utf8");
-  const { error } = await service.storage
-    .from(TICKET_MEDIA_BUCKET)
-    .upload(MANIFEST_PATH, payload, {
-      contentType: "application/json",
-      upsert: true,
-      cacheControl: "0",
-    });
+async function listStoredStickers(
+  service: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>
+): Promise<StickerRecord[]> {
+  const { data, error } = await service.storage.from(TICKET_MEDIA_BUCKET).list(STICKERS_PREFIX, {
+    limit: 100,
+    sortBy: { column: "created_at", order: "desc" },
+  });
   if (error) {
-    throw new Error(`收藏清单保存失败：${error.message}`);
+    throw new Error(`读取收藏表情列表失败：${error.message}`);
   }
+  if (!Array.isArray(data)) return [];
+  const results: StickerRecord[] = [];
+  for (const item of data) {
+    const fileName = String(item?.name ?? "").trim();
+    if (!SAFE_FILE_RE.test(fileName)) continue;
+    const dotIdx = fileName.lastIndexOf(".");
+    const id = dotIdx > 0 ? fileName.slice(0, dotIdx) : "";
+    const ext = dotIdx > 0 ? fileName.slice(dotIdx + 1).toLowerCase() : "";
+    if (!SAFE_ID_RE.test(id) || !EXT_TO_MIME[ext]) continue;
+    results.push({
+      id,
+      fileName,
+      mimeType: EXT_TO_MIME[ext],
+      createdAt: String(item?.created_at || item?.updated_at || new Date().toISOString()),
+    });
+  }
+  return results;
 }
 
 export async function GET(request: Request) {
@@ -130,13 +125,15 @@ export async function GET(request: Request) {
     });
   }
 
-  const items = await readManifest(service);
-  return NextResponse.json({
-    stickers: items.map((item) => ({
-      ...item,
-      previewUrl: `/api/admin/tickets/stickers?file=${encodeURIComponent(item.fileName)}`,
-    })),
-  });
+  try {
+    const items = await listStoredStickers(service);
+    return NextResponse.json({ stickers: items.map(toStickerResponse) });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "读取收藏表情列表失败" },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(request: Request) {
@@ -177,7 +174,16 @@ export async function POST(request: Request) {
     );
   }
 
-  const existing = await readManifest(service);
+  let existing: StickerRecord[];
+  try {
+    existing = await listStoredStickers(service);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "读取收藏表情列表失败" },
+      { status: 500 }
+    );
+  }
+
   if (existing.length >= MAX_STICKERS_COUNT) {
     return NextResponse.json(
       { error: `收藏表情包已达上限（${MAX_STICKERS_COUNT} 张），请先删除不常用的表情` },
@@ -185,7 +191,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const id = `stk_${crypto.randomBytes(8).toString("hex")}`;
+  const id = `stk_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
   const fileName = `${id}.${detected.ext}`;
   const storagePath = `${STICKERS_PREFIX}/${fileName}`;
 
@@ -203,28 +209,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const record: StickerRecord = {
-    id,
-    fileName,
-    mimeType: detected.mimeType,
-    createdAt: new Date().toISOString(),
-  };
-
-  try {
-    await writeManifest(service, [record, ...existing]);
-  } catch (err) {
-    await service.storage.from(TICKET_MEDIA_BUCKET).remove([storagePath]).catch(() => undefined);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "保存表情清单失败" },
-      { status: 500 }
-    );
-  }
-
   return NextResponse.json({
-    sticker: {
-      ...record,
-      previewUrl: `/api/admin/tickets/stickers?file=${encodeURIComponent(fileName)}`,
-    },
+    sticker: toStickerResponse({
+      id,
+      fileName,
+      mimeType: detected.mimeType,
+      createdAt: new Date().toISOString(),
+    }),
   });
 }
 
@@ -242,18 +233,30 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "无效的表情 ID" }, { status: 400 });
   }
 
-  const existing = await readManifest(service);
+  let existing: StickerRecord[];
+  try {
+    existing = await listStoredStickers(service);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "读取收藏表情列表失败" },
+      { status: 500 }
+    );
+  }
+
   const target = existing.find((item) => item.id === id);
   if (!target) {
     return NextResponse.json({ error: "该表情不存在或已被删除" }, { status: 404 });
   }
 
-  const next = existing.filter((item) => item.id !== id);
-  await writeManifest(service, next);
-  await service.storage
+  const { error: removeError } = await service.storage
     .from(TICKET_MEDIA_BUCKET)
-    .remove([`${STICKERS_PREFIX}/${target.fileName}`])
-    .catch(() => undefined);
+    .remove([`${STICKERS_PREFIX}/${target.fileName}`]);
+  if (removeError) {
+    return NextResponse.json(
+      { error: `删除表情包失败：${removeError.message}` },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({ ok: true, id });
 }

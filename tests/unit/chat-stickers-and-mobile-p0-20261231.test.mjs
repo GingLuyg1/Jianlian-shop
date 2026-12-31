@@ -50,6 +50,9 @@ test("admin stickers API enforces admin auth, magic-byte validation, and securit
   assert.match(src, /file\.includes\("\.\."\)/);
   assert.match(src, /X-Content-Type-Options":\s*"nosniff"/);
   assert.match(src, /Content-Security-Policy":\s*"sandbox; default-src 'none'"/);
+  assert.doesNotMatch(src, /manifest\.json/);
+  assert.doesNotMatch(src, /application\/json/);
+  assert.match(src, /\.list\(STICKERS_PREFIX/);
 });
 
 test("mobile catalog cards and tutorials avoid horizontal marquee clipping and uneven grids", () => {
