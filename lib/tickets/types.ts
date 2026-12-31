@@ -381,3 +381,27 @@ export function applyTicketReceipts(ticket: TicketItem, ids: Set<string>, reader
     : ticket.hasUnreadReply;
   return { ...ticket, messages, hasUnreadReply };
 }
+
+export function isAutoImagePlaceholderContent(content: string | null | undefined): boolean {
+  const trimmed = String(content ?? "").trim();
+  return (
+    trimmed === "" ||
+    trimmed === "（已发送图片附件）" ||
+    trimmed === "(已发送图片附件)"
+  );
+}
+
+export function isPureImageTicketMessage(msg: {
+  content?: string | null;
+  images?: readonly string[];
+  attachments?: readonly unknown[];
+  replyTo?: unknown;
+}): boolean {
+  return (
+    Array.isArray(msg.images) &&
+    msg.images.length > 0 &&
+    !(Array.isArray(msg.attachments) && msg.attachments.length > 0) &&
+    !msg.replyTo &&
+    isAutoImagePlaceholderContent(msg.content)
+  );
+}

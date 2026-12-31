@@ -1,7 +1,7 @@
 "use client";
 
 import { useTicketReceipts } from "@/hooks/use-ticket-receipts";
-import { buildMessageReplyExcerpt, isUnreadMessage, type TicketCounts, type TicketItem, type TicketMessage, type TicketMessageReplyQuote } from "@/lib/tickets/types";
+import { buildMessageReplyExcerpt, isUnreadMessage, isPureImageTicketMessage, type TicketCounts, type TicketItem, type TicketMessage, type TicketMessageReplyQuote } from "@/lib/tickets/types";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ChangeEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
@@ -26,6 +26,7 @@ import { toast } from "sonner";
 
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import ChatMessageContextMenu, { type ChatContextMenuState } from "@/components/support/ChatMessageContextMenu";
+import { ChatEmojiPickerPopover } from "@/components/support/ChatEmojiPickerPopover";
 import {
   ChatComposerReplyBar,
   ChatMessageReplyBubble,
@@ -1376,13 +1377,15 @@ export default function LiveChatBubbleWidget({
                                 <div
                                   title={canManageOwn ? "右键可回复、复制、撤回或删除此消息" : "右键可回复或复制消息内容"}
                                   className={cn(
-                                    "max-w-[84%] break-words rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-2xs transition-all",
+                                    "max-w-[84%] break-words rounded-2xl text-[13px] leading-relaxed transition-all",
                                     modifyingMsgId === msg.id && "opacity-60",
                                     isOptimistic && "opacity-80",
                                     highlightedMsgId === msg.id && "ring-2 ring-[#df7334] ring-offset-2 ring-offset-white",
-                                    isSupport
-                                      ? "rounded-tl-sm border border-orange-100/90 bg-white text-slate-800"
-                                      : "rounded-tr-sm bg-gradient-to-br from-[#eb6f24] to-[#d85814] text-white"
+                                    isPureImageTicketMessage(msg)
+                                      ? "bg-transparent p-0 shadow-none"
+                                      : isSupport
+                                        ? "rounded-tl-sm border border-orange-100/90 bg-white px-3.5 py-2.5 text-slate-800 shadow-2xs"
+                                        : "rounded-tr-sm bg-gradient-to-br from-[#eb6f24] to-[#d85814] px-3.5 py-2.5 text-white shadow-2xs"
                                   )}
                                 >
                                   {msg.replyTo ? (
@@ -1394,21 +1397,37 @@ export default function LiveChatBubbleWidget({
                                       compact
                                     />
                                   ) : null}
-                                  {msg.content ? <p className="whitespace-pre-wrap">{msg.content}</p> : null}
+                                  {msg.content && !isPureImageTicketMessage(msg) ? (
+                                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                                  ) : null}
                                   {msg.images && msg.images.length > 0 ? (
-                                    <div className="mt-2 grid grid-cols-2 gap-1.5">
+                                    <div
+                                      className={cn(
+                                        isPureImageTicketMessage(msg) ? "mt-0" : "mt-2",
+                                        msg.images.length === 1 ? "flex" : "grid grid-cols-2 gap-1.5"
+                                      )}
+                                    >
                                       {msg.images.map((imgUrl, idx) => (
                                         <button
                                           key={`${msg.id}-img-${idx}`}
                                           type="button"
                                           onClick={() => openLightbox(imgUrl)}
-                                          className="overflow-hidden rounded-lg border border-black/10 bg-white/80 transition duration-200 hover:scale-[1.02] hover:opacity-95"
+                                          className={cn(
+                                            "overflow-hidden transition duration-200 hover:scale-[1.02] hover:opacity-95",
+                                            msg.images!.length === 1
+                                              ? "rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm"
+                                              : "rounded-lg border border-black/10 bg-white/80"
+                                          )}
                                         >
                                           {/* eslint-disable-next-line @next/next/no-img-element */}
                                           <img
                                             src={imgUrl}
-                                            alt="聊天截图附件"
-                                            className="h-24 w-full object-cover"
+                                            alt="聊天图片"
+                                            className={cn(
+                                              msg.images!.length === 1
+                                                ? "max-h-48 max-w-[200px] object-contain"
+                                                : "h-24 w-full object-cover"
+                                            )}
                                           />
                                         </button>
                                       ))}
@@ -1529,6 +1548,14 @@ export default function LiveChatBubbleWidget({
                     >
                       <ImagePlus className="h-4 w-4" />
                     </button>
+                    <ChatEmojiPickerPopover
+                      allowCustomStickers={false}
+                      buttonTitle="插入表情或颜文字"
+                      onSelectText={(emoji) => {
+                        setDraft((prev) => `${prev}${emoji}`);
+                        window.requestAnimationFrame(() => composerRef.current?.focus());
+                      }}
+                    />
                     {!activeTicket || creatingNew ? (
                       <button
                         type="button"

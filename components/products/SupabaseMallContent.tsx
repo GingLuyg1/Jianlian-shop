@@ -1816,15 +1816,14 @@ function CategoryButton({
             <Icon className="h-4 w-4" strokeWidth={2} />
           </div>
         )}
-        <HoverMarqueeText
-          text={category.name}
-          autoScroll
-          enabled={isMobile}
+        <span
           className={cn(
-            "mt-1 w-full text-center text-[10px] leading-tight",
+            "mt-1 line-clamp-2 w-full break-words text-center text-[10px] leading-tight",
             active ? "font-bold text-primary" : "font-semibold text-slate-800"
           )}
-        />
+        >
+          {category.name}
+        </span>
       </button>
     );
   }
@@ -2602,16 +2601,26 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
         <div className="flex min-w-0 items-center gap-2.5">
           <CatalogProductIcon product={product} category={category} isMobile={isMobile} priority={priority} />
           <div className="min-w-0 flex-1 text-left">
-            <div data-selection-title className="min-w-0 text-[13.5px] font-bold leading-tight text-slate-900">
-              <HoverMarqueeText text={displayName} autoScroll enabled={isMobile} />
+            <div data-selection-title className="min-w-0 text-[13px] font-bold leading-snug text-slate-900">
+              {isMobile ? (
+                <span className="line-clamp-2 break-words">{displayName}</span>
+              ) : (
+                <HoverMarqueeText text={displayName} autoScroll={false} enabled={false} />
+              )}
             </div>
             {resolvedDescription ? (
-              <HoverMarqueeText
-                text={resolvedDescription}
-                autoScroll
-                enabled={isMobile}
-                className="mt-0.5 text-[11px] leading-tight text-slate-500"
-              />
+              isMobile ? (
+                <p className="mt-0.5 line-clamp-1 truncate text-[11px] leading-tight text-slate-500">
+                  {resolvedDescription}
+                </p>
+              ) : (
+                <HoverMarqueeText
+                  text={resolvedDescription}
+                  autoScroll={false}
+                  enabled={false}
+                  className="mt-0.5 text-[11px] leading-tight text-slate-500"
+                />
+              )
             ) : null}
           </div>
         </div>

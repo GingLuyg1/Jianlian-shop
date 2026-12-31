@@ -1365,7 +1365,7 @@ export default function TempPhoneWorkspaceClient() {
               </div>
 
               {/* 热门应用横滑一键快选带 */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex max-w-full min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {mobileQuickApps.map((prod) => {
                   const active = selectedProduct === prod.code;
                   return (
@@ -1629,7 +1629,7 @@ export default function TempPhoneWorkspaceClient() {
                       </button>
                     ) : null}
                   </div>
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <div className="flex max-w-full min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {APP_CATEGORY_TABS.map((tab) => (
                       <button
                         key={tab.id}
@@ -1864,7 +1864,7 @@ export default function TempPhoneWorkspaceClient() {
           /* 移动端接码箱工作台（自然流畅单列卡片流，零嵌套滚动） */
           <section data-testid="temp-phone-mobile-workbench" className="space-y-3">
             <div className={cn(glass.surface, "space-y-2.5 rounded-[22px] p-3")}>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex max-w-full min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {(
                   [
                     { id: "all", label: `全部 (${activations.length})` },

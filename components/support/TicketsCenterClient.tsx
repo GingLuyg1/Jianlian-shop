@@ -63,6 +63,7 @@ import {
   ChatMessageReplyBubble,
   ChatQuickReplyButton,
 } from "@/components/support/ChatReplyQuote";
+import { ChatEmojiPickerPopover } from "@/components/support/ChatEmojiPickerPopover";
 import { cn } from "@/lib/utils";
 import glass from "@/components/account/AccountGlass.module.css";
 import styles from "@/components/account/AccountCenter.module.css";
@@ -90,6 +91,7 @@ import {
   classifyTicketFile,
   normalizeTicketDataUrl,
   isExcelAttachment,
+  isPureImageTicketMessage,
   formatAttachmentSize,
   clearLegacyLocalTickets,
 } from "@/lib/tickets/types";
@@ -1588,12 +1590,14 @@ export default function TicketsCenterClient() {
                                   <div
                                     title={isUser ? "右键可回复、复制、撤回或删除此消息" : "右键可回复或复制消息内容"}
                                     className={cn(
-                                      "max-w-[85%] rounded-[18px] p-3 text-xs leading-relaxed shadow-xs transition-all",
+                                      "max-w-[85%] rounded-[18px] text-xs leading-relaxed transition-all",
                                       modifyingMsgId === msg.id && "opacity-60",
                                       highlightedMsgId === msg.id && "ring-2 ring-[#df7334] ring-offset-2 ring-offset-white",
-                                      isUser
-                                        ? "rounded-tr-xs bg-gradient-to-r from-orange-500 to-amber-500 text-white font-medium shadow-orange-500/10"
-                                        : "rounded-tl-xs border border-orange-100/80 bg-white/95 text-slate-800 shadow-slate-100"
+                                      isPureImageTicketMessage(msg)
+                                        ? "bg-transparent p-0 shadow-none"
+                                        : isUser
+                                          ? "rounded-tr-xs bg-gradient-to-r from-orange-500 to-amber-500 p-3 font-medium text-white shadow-xs shadow-orange-500/10"
+                                          : "rounded-tl-xs border border-orange-100/80 bg-white/95 p-3 text-slate-800 shadow-xs shadow-slate-100"
                                     )}
                                   >
                                     {msg.replyTo ? (
@@ -1604,17 +1608,24 @@ export default function TicketsCenterClient() {
                                         onJumpToMessage={jumpToMessage}
                                       />
                                     ) : null}
-                                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                                    {msg.content && !isPureImageTicketMessage(msg) ? (
+                                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                                    ) : null}
 
                                   {msg.images && msg.images.length > 0 && (
-                                    <div className="mt-2.5 flex flex-wrap gap-2">
+                                    <div className={cn(isPureImageTicketMessage(msg) ? "mt-0" : "mt-2.5", "flex flex-wrap gap-2")}>
                                       {msg.images.map((img, i) => (
                                         <img
                                           key={i}
                                           src={img}
                                           alt={`凭证截图 ${i + 1}`}
                                           onClick={() => setPreviewImage(img)}
-                                          className="h-14 w-14 cursor-zoom-in rounded-xl border border-white/60 object-cover shadow-xs hover:scale-105 transition-transform"
+                                          className={cn(
+                                            "cursor-zoom-in transition-transform hover:scale-[1.02]",
+                                            msg.images!.length === 1
+                                              ? "max-h-52 max-w-[220px] rounded-2xl border border-orange-100/90 bg-white/90 object-contain shadow-sm"
+                                              : "h-16 w-16 rounded-xl border border-white/60 object-cover shadow-xs"
+                                          )}
                                         />
                                       ))}
                                     </div>
@@ -1789,27 +1800,38 @@ export default function TicketsCenterClient() {
                           </div>
                         )}
 
-                        <div className="flex items-center justify-between pt-0.5">
-                          <label
-                            title="支持 PNG / JPG / WebP 图片及 PDF 文件（单文件 ≤ 5MB）"
-                            className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 hover:text-orange-600 transition-colors"
-                          >
-                            <input
-                              type="file"
-                              accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}
-                              multiple
-                              onChange={(e) =>
-                                handleAttachmentUpload(
-                                  e,
-                                  (url) => setReplyImages((prev) => (prev.length < 6 ? [...prev, url] : prev)),
-                                  (att) => setReplyAttachments((prev) => (prev.length < 6 ? [...prev, att] : prev))
-                                )
-                              }
-                              className="hidden"
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                          <div className="flex items-center gap-2">
+                            <label
+                              title="支持 PNG / JPG / WebP 图片及 PDF 文件（单文件 ≤ 5MB）"
+                              className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 hover:text-orange-600 transition-colors"
+                            >
+                              <input
+                                type="file"
+                                accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}
+                                multiple
+                                onChange={(e) =>
+                                  handleAttachmentUpload(
+                                    e,
+                                    (url) => setReplyImages((prev) => (prev.length < 6 ? [...prev, url] : prev)),
+                                    (att) => setReplyAttachments((prev) => (prev.length < 6 ? [...prev, att] : prev))
+                                  )
+                                }
+                                className="hidden"
+                              />
+                              <Paperclip className="h-3.5 w-3.5" />
+                              <span>上传图片 / PDF</span>
+                            </label>
+                            <ChatEmojiPickerPopover
+                              allowCustomStickers={false}
+                              triggerLabel="表情"
+                              buttonTitle="插入表情或颜文字"
+                              onSelectText={(emoji) => {
+                                setReplyText((prev) => `${prev}${emoji}`);
+                                window.requestAnimationFrame(() => replyTextareaRef.current?.focus());
+                              }}
                             />
-                            <Paperclip className="h-3.5 w-3.5" />
-                            <span>上传图片 / PDF</span>
-                          </label>
+                          </div>
 
                           <Button
                             type="submit"

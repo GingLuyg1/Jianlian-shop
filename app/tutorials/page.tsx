@@ -978,7 +978,7 @@ function TutorialsPageContent() {
           <nav
             key={isSearching ? `search:${matchingTopics.map((t) => t.id).join(",")}` : "all"}
             aria-label="使用教程分类"
-            className={`${tutorial.topicList} ${isSearching ? "page-turn-enter" : ""} ${isMobile ? "!grid !grid-cols-2 !gap-2 !mt-2.5" : ""}`}
+            className={`${tutorial.topicList} ${isSearching ? "page-turn-enter" : ""} ${isMobile ? "!grid !grid-cols-1 !gap-2 !mt-2.5" : ""}`}
             data-topic={topic.id}
           >
             {!isMobile && !isSearching ? <span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.topicIndicator}`} data-ready="true" data-visible={matchingTopics.length > 0} /> : null}

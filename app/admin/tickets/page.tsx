@@ -1,7 +1,7 @@
 "use client";
 
 import { useTicketReceipts } from "@/hooks/use-ticket-receipts";
-import { isUnreadMessage, conversationKey, conversationMessages, groupConversations } from "@/lib/tickets/types";
+import { isUnreadMessage, isPureImageTicketMessage, conversationKey, conversationMessages, groupConversations } from "@/lib/tickets/types";
 
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -36,6 +36,7 @@ import TicketCustomerContextPanel, {
   getTicketStatusTone,
 } from "@/components/admin/tickets/TicketCustomerContextPanel";
 import ChatMessageContextMenu, { type ChatContextMenuState } from "@/components/support/ChatMessageContextMenu";
+import { ChatEmojiPickerPopover } from "@/components/support/ChatEmojiPickerPopover";
 import {
   ChatComposerReplyBar,
   ChatMessageReplyBubble,
@@ -452,6 +453,74 @@ export default function AdminTicketsPage() {
     window.requestAnimationFrame(() => replyTextareaRef.current?.focus());
     toast.success("已插入快捷回复模板");
   }, []);
+
+  const insertEmojiIntoReply = useCallback((text: string) => {
+    setReplyText((prev) => `${prev}${text}`);
+    window.requestAnimationFrame(() => replyTextareaRef.current?.focus());
+  }, []);
+
+  const handleSendStickerDirect = useCallback(
+    async (dataUrl: string) => {
+      if (!currentTicket || submittingReply) return;
+      const ticketId = currentTicket.id;
+      const prevSnapshot = ticketsRef.current;
+      const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const nowStr = getNowFormatted();
+
+      setSubmittingReply(true);
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === ticketId
+            ? {
+                ...t,
+                updatedAt: nowStr,
+                hasUnreadReply: true,
+                messages: [
+                  ...t.messages,
+                  {
+                    id: optimisticId,
+                    sender: "support" as const,
+                    senderName: "Jianlian 官方客服",
+                    content: "（已发送图片附件）",
+                    images: [dataUrl],
+                    createdAt: nowStr,
+                  },
+                ],
+              }
+            : t
+        )
+      );
+
+      try {
+        const response = await fetch("/api/admin/tickets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ticketId,
+            content: "",
+            images: [dataUrl],
+          }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          tickets?: TicketItem[];
+        };
+        if (!response.ok || !Array.isArray(payload.tickets)) {
+          setTickets(prevSnapshot);
+          toast.error(payload.error || `发送表情包失败（HTTP ${response.status}）`);
+          return;
+        }
+        setTickets(payload.tickets);
+        toast.success("表情包已发送");
+      } catch (err) {
+        setTickets(prevSnapshot);
+        toast.error(err instanceof Error ? `发送表情包失败：${err.message}` : "发送表情包失败，请重试");
+      } finally {
+        setSubmittingReply(false);
+      }
+    },
+    [currentTicket, submittingReply]
+  );
 
   // 发送官方答复后自动将工单显示为「已处理」（标记状态保持不变；客户再次回复会自动回到待处理）。
   const handleAdminReply = async (e: FormEvent) => {
@@ -1039,16 +1108,23 @@ export default function AdminTicketsPage() {
                           <div
                             title="右键可回复、复制、撤回或彻底删除此消息"
                             className={cn(
-                              "min-w-0 max-w-[85%] overflow-hidden rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs transition-all",
+                              "min-w-0 max-w-[85%] overflow-hidden rounded-2xl text-xs leading-relaxed transition-all",
                               modifyingMsgId === msg.id && "opacity-60",
                               highlightedMsgId === msg.id && "ring-2 ring-blue-500 ring-offset-2 ring-offset-white",
                               isDeletedByUser
-                                ? "rounded-tl-xs border border-dashed border-rose-300 bg-rose-50/55 text-slate-700"
+                                ? "rounded-tl-xs border border-dashed border-rose-300 bg-rose-50/55 p-3.5 text-slate-700 shadow-2xs"
                                 : isRecalled
-                                  ? "rounded-tl-xs border border-dashed border-amber-300 bg-amber-50/55 text-slate-700"
-                                  : isSupport
-                                    ? "rounded-tr-xs bg-slate-900 text-white"
-                                    : "rounded-tl-xs border border-slate-200/90 bg-slate-50/90 text-slate-800"
+                                  ? "rounded-tl-xs border border-dashed border-amber-300 bg-amber-50/55 p-3.5 text-slate-700 shadow-2xs"
+                                  : isPureImageTicketMessage({
+                                        content: displayContent,
+                                        images: displayImages,
+                                        attachments: displayAttachments,
+                                        replyTo: msg.replyTo,
+                                      })
+                                    ? "bg-transparent p-0 shadow-none"
+                                    : isSupport
+                                      ? "rounded-tr-xs bg-slate-900 p-3.5 text-white shadow-2xs"
+                                      : "rounded-tl-xs border border-slate-200/90 bg-slate-50/90 p-3.5 text-slate-800 shadow-2xs"
                             )}
                           >
                             {msg.replyTo && !isRecalled ? (
@@ -1061,28 +1137,49 @@ export default function AdminTicketsPage() {
                             ) : null}
                             {hasOriginalBody ? (
                               <>
-                                {displayContent ? (
-                                  <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                                    {displayContent}
-                                  </p>
-                                ) : null}
-                                {displayImages && displayImages.length > 0 ? (
-                                  <div className="mt-2 flex flex-wrap gap-2">
-                                    {displayImages.filter(isSafeAdminTicketImageSrc).map((img, i) => {
-                                      const resolvedSrc = toAdminTicketMediaSrc(img);
-                                      return (
-                                        <img
-                                          key={i}
-                                          src={resolvedSrc}
-                                          alt="截图"
-                                          referrerPolicy="no-referrer"
-                                          onClick={() => setPreviewImage(resolvedSrc)}
-                                          className="h-14 w-14 cursor-zoom-in rounded-lg border border-white/20 object-cover"
-                                        />
-                                      );
-                                    })}
-                                  </div>
-                                ) : null}
+                                {(() => {
+                                  const pureImage =
+                                    !isDeletedByUser &&
+                                    !isRecalled &&
+                                    isPureImageTicketMessage({
+                                      content: displayContent,
+                                      images: displayImages,
+                                      attachments: displayAttachments,
+                                      replyTo: msg.replyTo,
+                                    });
+                                  return (
+                                    <>
+                                      {displayContent && !pureImage ? (
+                                        <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                                          {displayContent}
+                                        </p>
+                                      ) : null}
+                                      {displayImages && displayImages.length > 0 ? (
+                                        <div className={cn(pureImage ? "mt-0" : "mt-2", "flex flex-wrap gap-2")}>
+                                          {displayImages.filter(isSafeAdminTicketImageSrc).map((img, i) => {
+                                            const resolvedSrc = toAdminTicketMediaSrc(img);
+                                            const single = displayImages.length === 1;
+                                            return (
+                                              <img
+                                                key={i}
+                                                src={resolvedSrc}
+                                                alt="聊天图片"
+                                                referrerPolicy="no-referrer"
+                                                onClick={() => setPreviewImage(resolvedSrc)}
+                                                className={cn(
+                                                  "cursor-zoom-in transition hover:opacity-95",
+                                                  single
+                                                    ? "max-h-52 max-w-[220px] rounded-2xl border border-slate-200/90 bg-white/90 object-contain shadow-sm"
+                                                    : "h-20 w-20 rounded-xl border border-slate-200/70 object-cover"
+                                                )}
+                                              />
+                                            );
+                                          })}
+                                        </div>
+                                      ) : null}
+                                    </>
+                                  );
+                                })()}
                                 {displayAttachments && displayAttachments.length > 0 ? (
                                   <div className="mt-2 space-y-1.5">
                                     {displayAttachments.map((att, i) => {
@@ -1244,20 +1341,27 @@ export default function AdminTicketsPage() {
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-3">
-                      <label
-                        title="支持 PNG / JPG / WebP 图片（超大图自动压缩）及 PDF 文件（单文件 ≤ 5MB）"
-                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 transition-colors hover:text-blue-700"
-                      >
-                        <Paperclip className="h-3.5 w-3.5" />
-                        <span>添加图片 / PDF</span>
-                        <input
-                          type="file"
-                          multiple
-                          accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}
-                          onChange={handleAttachmentFiles}
-                          className="hidden"
+                        <label
+                          title="支持 PNG / JPG / WebP 图片（超大图自动压缩）及 PDF 文件（单文件 ≤ 5MB）"
+                          className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 transition-colors hover:text-blue-700"
+                        >
+                          <Paperclip className="h-3.5 w-3.5" />
+                          <span>添加图片 / PDF</span>
+                          <input
+                            type="file"
+                            multiple
+                            accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}
+                            onChange={handleAttachmentFiles}
+                            className="hidden"
+                          />
+                        </label>
+                        <ChatEmojiPickerPopover
+                          allowCustomStickers
+                          triggerLabel="表情包"
+                          buttonTitle="插入表情、颜文字或发送收藏表情包"
+                          onSelectText={insertEmojiIntoReply}
+                          onSendSticker={handleSendStickerDirect}
                         />
-                      </label>
                       <span className="text-[11px] text-slate-500">
                         发送回复不会自动结单；处理完成后请点击右上角<strong className="font-semibold text-emerald-700">「标记已处理」</strong>。
                       </span>

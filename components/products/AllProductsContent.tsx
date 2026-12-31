@@ -1132,16 +1132,26 @@ export default function AllProductsContent({
                             />
                           </span>
                           <div className="min-w-0 flex-1 text-left">
-                            <div className="min-w-0 text-[14px] font-extrabold leading-snug text-slate-900">
-                              <HoverMarqueeText text={displayName} autoScroll enabled={isMobile} />
+                            <div className="min-w-0 text-[13.5px] font-extrabold leading-snug text-slate-900">
+                              {isMobile ? (
+                                <span className="line-clamp-2 break-words">{displayName}</span>
+                              ) : (
+                                <HoverMarqueeText text={displayName} autoScroll={false} enabled={false} />
+                              )}
                             </div>
                             {cleanDesc ? (
-                              <HoverMarqueeText
-                                text={cleanDesc}
-                                autoScroll
-                                enabled={isMobile}
-                                className="mt-0.5 text-[11.5px] leading-snug text-slate-500"
-                              />
+                              isMobile ? (
+                                <p className="mt-0.5 line-clamp-1 truncate text-[11.5px] leading-snug text-slate-500">
+                                  {cleanDesc}
+                                </p>
+                              ) : (
+                                <HoverMarqueeText
+                                  text={cleanDesc}
+                                  autoScroll={false}
+                                  enabled={false}
+                                  className="mt-0.5 text-[11.5px] leading-snug text-slate-500"
+                                />
+                              )
                             ) : null}
                           </div>
                         </div>

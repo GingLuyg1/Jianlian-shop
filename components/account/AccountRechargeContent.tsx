@@ -975,7 +975,7 @@ export default function AccountRechargeContent() {
         className={cn(
           "mx-auto flex w-full max-w-[1540px] flex-col gap-3.5 overflow-visible md:min-h-0 md:overflow-hidden",
           publicMainPanelHeightClassName,
-          isMobile && "!h-auto !min-h-0 !overflow-visible !gap-3"
+          isMobile && "!h-auto !min-h-0 !overflow-visible !gap-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))]"
         )}
       >
         {/* 顶部通栏：与网站暖瓷玻璃完全统一风格的「账户充值」头卡 */}
