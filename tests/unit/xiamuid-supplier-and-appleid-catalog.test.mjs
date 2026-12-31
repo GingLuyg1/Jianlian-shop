@@ -27,7 +27,7 @@ import {
   XIAMUID_PLAN1_ICLOUD_ITEMS,
   XIAMUID_PLAN1_COUNTRY_ITEMS,
 } from "../../scripts/ops/sync-xiamuid-apple-id-catalog.mjs";
-import { xiamuidStock, resolveOnlineStockStatus } from "../../scripts/ops/sync-xiamuid-stock-snapshots.mjs";
+import { xiamuidStock, xiamuidUnitCost, resolveOnlineStockStatus } from "../../scripts/ops/sync-xiamuid-stock-snapshots.mjs";
 import {
   extractXiamuidDeliveryContent,
   extractXiamuidOrderMeta,
@@ -175,8 +175,8 @@ test("xiamuid Apple ID catalog helpers match Fig-1 title format, pricing rules, 
   assert.equal(/[\u4e00-\u9fff]/.test(enOld.name + enOld.short_description + enOld.description), false);
 
   assert.deepEqual(resolveXiamuidPricing("new", 4.75), { salePrice: 6.8, maxUnitCost: 5.2 });
-  assert.deepEqual(resolveXiamuidPricing("old", 4.75), { salePrice: 12.6, maxUnitCost: 6.5 });
-  assert.deepEqual(resolveXiamuidPricing("old", 4.5, { hasIcloud: true }), { salePrice: 15.8, maxUnitCost: 6.5 });
+  assert.deepEqual(resolveXiamuidPricing("old", 4.75), { salePrice: 9.8, maxUnitCost: 6.5 });
+  assert.deepEqual(resolveXiamuidPricing("old", 4.5, { hasIcloud: true }), { salePrice: 12.9, maxUnitCost: 6.5 });
   assert.deepEqual(resolveXiamuidPricing("old", 15.0), { salePrice: 23.0, maxUnitCost: 16.5 });
 
   const plan = planXiamuidAppleIdCatalogDiff({
@@ -205,14 +205,14 @@ test("xiamuid Apple ID catalog helpers match Fig-1 title format, pricing rules, 
 
   assert.equal(plan.toCreate.length, 1);
   assert.equal(plan.toCreate[0].slug, "appleid-old-tr");
-  assert.equal(plan.toCreate[0].price, 12.6);
+  assert.equal(plan.toCreate[0].price, 9.8);
   assert.equal(plan.toCreate[0].supplier_max_unit_cost, 6.5);
   assert.equal(plan.toCreate[0].name, "土耳其Apple ID | 带密保可改密 | 独享 | 老号 (注册时间一年以上)");
   assert.equal(plan.skipped.some((s) => s.productId === "2380" && s.reason === "covered_by_existing_didipifa"), true);
   assert.equal(plan.skipped.some((s) => s.productId === "158" && s.reason === "covered_by_existing_didipifa"), true);
 });
 
-test("xiamuid Plan 1 produces exact 79 items (5 iCloud ¥15.80 + 37 new ¥6.80 + 37 old ¥12.60), excludes CN, protects Didipifa", () => {
+test("xiamuid Plan 1 produces exact 79 items (5 iCloud ¥12.90 + 37 new ¥6.80 + 37 old ¥9.80), excludes CN, protects Didipifa", () => {
   assert.equal(XIAMUID_PLAN1_ICLOUD_ITEMS.length, 5);
   assert.equal(XIAMUID_PLAN1_COUNTRY_ITEMS.length, 37);
 
@@ -238,7 +238,7 @@ test("xiamuid Plan 1 produces exact 79 items (5 iCloud ¥15.80 + 37 new ¥6.80 +
   assert.equal(oldStdItems.length, 37);
 
   for (const item of icloudItems) {
-    assert.equal(item.price, 15.8);
+    assert.equal(item.price, 12.9);
     assert.equal(item.supplier_max_unit_cost, 6.5);
     assert.match(item.name, /已开iCloud$/);
   }
@@ -249,7 +249,7 @@ test("xiamuid Plan 1 produces exact 79 items (5 iCloud ¥15.80 + 37 new ¥6.80 +
     assert.match(item.name, /无密保可改密 \| 独享 \| 新号 \(已养号一周以上\)$/);
   }
   for (const item of oldStdItems) {
-    assert.equal(item.price, 12.6);
+    assert.equal(item.price, 9.8);
     assert.equal(item.supplier_max_unit_cost, 6.5);
     assert.equal(item.subcategory, "老Apple ID");
     assert.match(item.name, /带密保可改密 \| 独享 \| 老号 \(注册时间一年以上\)$/);
@@ -350,4 +350,42 @@ test("xiamuid fulfillment polls pending orders safely and ops scripts enforce 42
   assert.match(catalogSyncSrc, /slug=eq\.apple-id/);
   assert.match(catalogSyncSrc, /res\.status === 429/);
   assert.match(catalogSyncSrc, /parseRetryAfterMs/);
+});
+
+test("xiamuid unit cost audit and SEO canonical/hreflang fixes match contracts", () => {
+  assert.equal(
+    xiamuidUnitCost({ skus: [{ id: 2671, price: "4.75" }, { id: 9999, price: "5.94" }] }, "2671"),
+    4.75
+  );
+  assert.equal(xiamuidUnitCost({ skus: [{ id: 2671, price: "" }] }, "2671"), null);
+  assert.equal(xiamuidUnitCost({ price: 4.5 }, null), 4.5);
+
+  const enLayout = readText("app/en/layout.tsx");
+  assert.match(enLayout, /canonical:\s*"\.\/"/);
+  assert.equal(/alternatePaths:\s*\{\s*zhPath:\s*"\/",\s*enPath:\s*"\/en"\s*\}/.test(enLayout), false);
+
+  const enTempPhoneLayout = readText("app/en/temp-phone/layout.tsx");
+  assert.match(enTempPhoneLayout, /path:\s*"\/en\/temp-phone"/);
+  assert.match(enTempPhoneLayout, /zhPath:\s*"\/temp-phone",\s*enPath:\s*"\/en\/temp-phone"/);
+
+  const zhTempPhoneLayout = readText("app/temp-phone/layout.tsx");
+  assert.match(zhTempPhoneLayout, /path:\s*"\/temp-phone"/);
+  assert.match(zhTempPhoneLayout, /zhPath:\s*"\/temp-phone",\s*enPath:\s*"\/en\/temp-phone"/);
+
+  const apiOtpLayout = readText("app/api-otp/layout.tsx");
+  assert.match(apiOtpLayout, /path:\s*"\/api-otp"/);
+  assert.match(apiOtpLayout, /zhPath:\s*"\/api-otp",\s*enPath:\s*"\/en\/api-otp"/);
+
+  const apiDocsPage = readText("app/api-docs/page.tsx");
+  assert.match(apiDocsPage, /buildPageMetadata/);
+  assert.match(apiDocsPage, /zhPath:\s*"\/api-docs",\s*enPath:\s*"\/en\/api-docs"/);
+
+  const enTicketsPage = readText("app/en/tickets/page.tsx");
+  assert.match(enTicketsPage, /noIndex:\s*true/);
+  assert.equal(/alternatePaths/.test(enTicketsPage), false);
+
+  const helpers = readText("lib/seo/catalog-page-helpers.ts");
+  assert.match(helpers, /hasFilterParam\?:\s*boolean/);
+  assert.match(readText("app/products/all/page.tsx"), /hasFilterParam/);
+  assert.match(readText("app/en/products/all/page.tsx"), /hasFilterParam/);
 });

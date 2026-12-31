@@ -9,7 +9,7 @@ export const metadata: Metadata = buildPageMetadata({
     "Submit and track support tickets for orders, deliveries, refunds, and technical questions. Our team responds within 24 hours.",
   path: "/en/tickets",
   locale: "en",
-  alternatePaths: { zhPath: "/tickets", enPath: "/en/tickets" },
+  noIndex: true,
 });
 
 export default function EnTicketsPage() {

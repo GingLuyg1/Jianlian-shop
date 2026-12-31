@@ -136,6 +136,18 @@ export function xiamuidStock(product, variantId) {
   return total;
 }
 
+export function xiamuidUnitCost(product, variantId) {
+  const rows = Array.isArray(product?.skus) && product.skus.length ? product.skus : [product];
+  const target = variantId && rows[0] !== product
+    ? rows.find((row) => String(row?.id) === String(variantId))
+    : rows[0];
+  if (!target) return null;
+  const rawPrice = target.price ?? target.unit_price;
+  if (rawPrice === null || rawPrice === undefined || String(rawPrice).trim() === "") return null;
+  const num = Number(rawPrice);
+  return Number.isFinite(num) && num > 0 ? Number(num.toFixed(4)) : null;
+}
+
 async function supabaseGet(table, query) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
     headers: sbHeaders,
@@ -171,6 +183,8 @@ export async function runXiamuidStockSync() {
   let updatedSkus = 0;
   let markedSoldOut = 0;
   let restoredActive = 0;
+  let priceChanged = 0;
+  const priceAlerts = [];
   const touchedProductIds = new Set();
 
   const [products, skus] = await Promise.all([
@@ -196,10 +210,31 @@ export async function runXiamuidStockSync() {
           if (data.ok === false || String(product?.id) !== id) throw new Error("INVALID_PRODUCT");
           catalog.set(id, product);
         }
-        const stock = xiamuidStock(catalog.get(id), meta.supplier_sku ?? meta.supplier_sku_id);
+        const productData = catalog.get(id);
+        const variantId = meta.supplier_sku ?? meta.supplier_sku_id;
+        const stock = xiamuidStock(productData, variantId);
         if (stock === null) {
           failed++;
           continue;
+        }
+        const liveCost = xiamuidUnitCost(productData, variantId);
+        const prevCost = Number(meta?.supplier_cost);
+        const maxCost = Number(meta?.supplier_max_unit_cost);
+        const costMetaPatch = {};
+        if (liveCost !== null) {
+          costMetaPatch.supplier_cost = String(liveCost);
+          costMetaPatch.supplier_cost_checked_at = nowIso;
+          if (Number.isFinite(prevCost) && prevCost > 0 && Math.abs(liveCost - prevCost) >= 0.0001) {
+            priceChanged++;
+          }
+          if (Number.isFinite(maxCost) && maxCost > 0 && liveCost > maxCost + 0.0001 && priceAlerts.length < 10) {
+            priceAlerts.push({
+              table,
+              productId: id,
+              liveCost,
+              maxCost,
+            });
+          }
         }
         const nextStatus = resolveOnlineStockStatus(row.status, stock);
         await supabasePatch(table, row.id, {
@@ -207,6 +242,7 @@ export async function runXiamuidStockSync() {
           status: nextStatus,
           metadata: {
             ...meta,
+            ...costMetaPatch,
             supplier_stock_snapshot: stock,
             supplier_stock_stale: false,
             supplier_stock_sync_status: "synced",
@@ -255,6 +291,9 @@ export async function runXiamuidStockSync() {
     updatedSkus,
     markedSoldOut,
     restoredActive,
+    priceChanged,
+    priceAlertCount: priceAlerts.length,
+    priceAlerts,
     syncedAt: nowIso,
   };
 }

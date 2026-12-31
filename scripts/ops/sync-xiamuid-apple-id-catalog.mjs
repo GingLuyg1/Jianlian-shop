@@ -24,9 +24,9 @@ import { signDujiaoNextRequest } from "../../lib/providers/xingxuan/signing.mjs"
 
 export const XIAMUID_DEFAULT_NEW_PRICE = 6.8;
 export const XIAMUID_DEFAULT_NEW_MAX_COST = 5.2;
-export const XIAMUID_DEFAULT_OLD_PRICE = 12.6;
+export const XIAMUID_DEFAULT_OLD_PRICE = 9.8;
 export const XIAMUID_DEFAULT_OLD_MAX_COST = 6.5;
-export const XIAMUID_DEFAULT_ICLOUD_OLD_PRICE = 15.8;
+export const XIAMUID_DEFAULT_ICLOUD_OLD_PRICE = 12.9;
 export const XIAMUID_DEFAULT_ICLOUD_OLD_MAX_COST = 6.5;
 export const XIAMUID_DEFAULT_APPLE_ID_IMAGE_URL = "/assets/apple-id-icon.jpg";
 

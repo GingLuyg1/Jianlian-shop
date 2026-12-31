@@ -25,7 +25,13 @@ export async function generateMetadata({ searchParams }: AllProductsPageProps): 
   const rawPage = Number(readSingleSearchParam(params?.page) || 1);
   const page = Number.isFinite(rawPage) && rawPage > 1 ? Math.trunc(rawPage) : 1;
   const modalProductParam = readSingleSearchParam(params?.p) || readSingleSearchParam(params?.product);
-  return buildAllProductsPageMetadata({ locale: "zh-CN", keyword, page, modalProductParam });
+  const hasFilterParam = Boolean(
+    readSingleSearchParam(params?.category) ||
+      readSingleSearchParam(params?.subcategory) ||
+      readSingleSearchParam(params?.sort) ||
+      readSingleSearchParam(params?.inStock)
+  );
+  return buildAllProductsPageMetadata({ locale: "zh-CN", keyword, page, modalProductParam, hasFilterParam });
 }
 
 export default async function AllProductsPage({ searchParams }: AllProductsPageProps) {

@@ -246,8 +246,9 @@ export async function buildAllProductsPageMetadata(input: {
   keyword?: string;
   page?: number;
   modalProductParam?: string;
+  hasFilterParam?: boolean;
 }): Promise<Metadata> {
-  const { locale, keyword = "", page = 1, modalProductParam } = input;
+  const { locale, keyword = "", page = 1, modalProductParam, hasFilterParam = false } = input;
   if (modalProductParam) {
     const productMeta = await buildModalProductOverrideMetadata(modalProductParam, locale);
     if (productMeta) return productMeta;
@@ -257,7 +258,7 @@ export async function buildAllProductsPageMetadata(input: {
   const basePath = isEn ? copy.enPath : copy.path;
   const baseTitle = isEn ? copy.titleEn : copy.titleZh;
   const baseDescription = isEn ? copy.descriptionEn : copy.descriptionZh;
-  const hasSearchOrDeepPage = Boolean(keyword.trim()) || page > 1;
+  const hasSearchOrDeepPage = Boolean(keyword.trim()) || page > 1 || hasFilterParam;
 
   const base = buildPageMetadata({
     title: baseTitle,

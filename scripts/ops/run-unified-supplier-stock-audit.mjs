@@ -32,7 +32,7 @@ const DEFAULT_RESEND_TIMEOUT_MS = 15_000;
 export const UNIFIED_SUPPLIER_ORDER = Object.freeze([
   { key: "didipifa", label: "滴滴批发网", timeoutMs: 6 * 60_000 },
   { key: "xingxuan", label: "星选", timeoutMs: 3 * 60_000 },
-  { key: "xiamuid", label: "下木", timeoutMs: 3 * 60_000 },
+  { key: "xiamuid", label: "下木", timeoutMs: 5 * 60_000 },
   { key: "fivemail", label: "5mail 接码", timeoutMs: 4 * 60_000 },
   { key: "simcardhome", label: "国际 SIM 卡", timeoutMs: 6 * 60_000 },
   { key: "fivesim", label: "5SIM 全球接码", timeoutMs: 8 * 60_000 },
@@ -117,8 +117,12 @@ export function parseSupplierOutputSummary(key, stdout, stderr) {
     const prods = kv.updatedProducts ?? 0;
     const soldOut = kv.markedSoldOut ?? 0;
     const restored = kv.restoredActive ?? 0;
+    const priceChanged = key === "xiamuid" ? Number(kv.priceChanged ?? 0) : 0;
+    const priceAlertCount = key === "xiamuid" ? Number(kv.priceAlertCount ?? 0) : 0;
     const statusNote = soldOut || restored ? `，售罄 ${soldOut} / 恢复 ${restored}` : "";
-    return `更新 ${skus} 规格、${prods} 商品${statusNote}`;
+    const priceNote = priceChanged > 0 ? `，底价变动 ${priceChanged}` : "";
+    const alertNote = priceAlertCount > 0 ? `，⚠️底价超限 ${priceAlertCount}` : "";
+    return `更新 ${skus} 规格、${prods} 商品${statusNote}${priceNote}${alertNote}`;
   }
   if (key === "kuajingzy" && kv) {
     const updated = kv.SKUS_UPDATED ?? 0;
