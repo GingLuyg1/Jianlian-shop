@@ -59,7 +59,7 @@ export function SkuSelector({
               disabled={disabled || skuUnavailable}
               aria-label={skuUnavailable ? `${sku.label} ¥${sku.rmb.toFixed(2)}（已售罄）` : undefined}
               className={cn(
-                "group relative min-w-0 rounded-xl border px-2.5 py-2 text-center transition-all duration-200 ease-out active:scale-[0.985]",
+                "group relative min-w-0 rounded-xl border px-2 py-2 text-center transition-all duration-200 ease-out active:scale-[0.985]",
                 skuUnavailable
                   ? "cursor-not-allowed border-slate-200/80 bg-slate-100/85 text-slate-400 opacity-75 active:scale-100"
                   : selected
@@ -98,7 +98,7 @@ export function SkuSelector({
 
               <div
                 className={cn(
-                  "px-1 text-sm font-bold leading-snug transition-colors duration-200",
+                  "px-1 text-[13px] font-bold leading-snug transition-colors duration-200",
                   skuUnavailable
                     ? "pr-9 text-slate-400"
                     : selected || preselected
@@ -108,8 +108,8 @@ export function SkuSelector({
               >
                 <HoverMarqueeText
                   text={sku.label}
-                  hovered={selected || preselected}
-                  autoScroll={!skuUnavailable}
+                  hovered={preselected}
+                  autoScroll={false}
                   alwaysFadeEdges
                   enabled
                   speedPxPerSec={26}

@@ -142,6 +142,7 @@ export default function LiveChatBubbleWidget({
   });
   const [dockSide, setDockSide] = useState<DockSide>("right");
   const [topRatio, setTopRatio] = useState<number>(0.76);
+  const [hasCustomDock, setHasCustomDock] = useState(false);
   const [nearPointer, setNearPointer] = useState(false);
   const [isBubbleHovered, setIsBubbleHovered] = useState(false);
   const [isBubbleFocused, setIsBubbleFocused] = useState(false);
@@ -316,9 +317,11 @@ export default function LiveChatBubbleWidget({
         const parsed = JSON.parse(raw) as { side?: unknown; topRatio?: unknown };
         if (parsed.side === "left" || parsed.side === "right") {
           setDockSide(parsed.side);
+          setHasCustomDock(true);
         }
         if (typeof parsed.topRatio === "number" && Number.isFinite(parsed.topRatio)) {
           setTopRatio(clampValue(parsed.topRatio, 0.08, 0.92));
+          setHasCustomDock(true);
         }
       }
     } catch {
@@ -333,10 +336,18 @@ export default function LiveChatBubbleWidget({
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  const isCheckoutSidebarRoute = /^\/(?:en\/)?(?:products\/[^/]+|checkout)(?:\/|$)/.test(pathname ?? "");
+  const tuckBubbleCorner =
+    !hasCustomDock && isCheckoutSidebarRoute && viewport.width >= 1024 && dockSide === "right";
+  const effectiveDockInset = tuckBubbleCorner ? 8 : DOCK_REVEAL_INSET;
+
   const dockedTop = useMemo(() => {
+    if (tuckBubbleCorner) {
+      return Math.max(72, viewport.height - BUBBLE_SIZE - 12);
+    }
     const { minTop, maxTop } = getSafeVerticalBounds(viewport.height, viewport.width);
     return Math.round(clampValue(viewport.height * topRatio, minTop, maxTop));
-  }, [topRatio, viewport.height, viewport.width]);
+  }, [topRatio, tuckBubbleCorner, viewport.height, viewport.width]);
 
   const bubbleExpanded =
     isDragging ||
@@ -347,13 +358,13 @@ export default function LiveChatBubbleWidget({
     recentDropReveal;
 
   const dockedLeft = useMemo(() => {
-    const safeMinLeft = DOCK_REVEAL_INSET;
-    const safeMaxLeft = Math.max(safeMinLeft, viewport.width - BUBBLE_SIZE - DOCK_REVEAL_INSET);
+    const safeMinLeft = effectiveDockInset;
+    const safeMaxLeft = Math.max(safeMinLeft, viewport.width - BUBBLE_SIZE - effectiveDockInset);
     if (dockSide === "left") {
       return safeMinLeft;
     }
     return safeMaxLeft;
-  }, [dockSide, viewport.width]);
+  }, [dockSide, effectiveDockInset, viewport.width]);
 
   const currentLeft = dockedLeft;
   const currentTop = dockedTop;
@@ -435,6 +446,7 @@ export default function LiveChatBubbleWidget({
 
     setDockSide(nextSide);
     setTopRatio(nextRatio);
+    setHasCustomDock(true);
     setIsDragging(false);
     setDragPos(null);
 
@@ -1586,11 +1598,11 @@ export default function LiveChatBubbleWidget({
                 }
               : dockSide === "left"
                 ? {
-                    left: `${DOCK_REVEAL_INSET}px`,
+                    left: `${effectiveDockInset}px`,
                     top: `${currentTop}px`,
                   }
                 : {
-                    right: `${DOCK_REVEAL_INSET}px`,
+                    right: `${effectiveDockInset}px`,
                     top: `${currentTop}px`,
                   }
           }

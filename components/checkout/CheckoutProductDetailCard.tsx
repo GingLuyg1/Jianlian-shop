@@ -20,6 +20,7 @@ import CheckoutModalSkeleton from "@/components/checkout/CheckoutModalSkeleton";
 import type { CheckoutLayoutHint } from "@/lib/catalog/public-product-preview";
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { sanitizePublicProductCopy } from "@/lib/products/public-copy-sanitizer";
 import {
   GIFFGAFF_TOPUP_PRODUCT_ID,
   isAirMobileProduct,
@@ -253,7 +254,7 @@ export function ProductDetailCard({
               <h1 className="text-xl font-bold leading-snug sm:text-2xl">{product.name}</h1>
             )}
             <p className="mt-2 w-full text-sm leading-relaxed text-muted-foreground sm:mt-3">
-              {product.description}
+              {sanitizePublicProductCopy(product.description)}
             </p>
 
             {(() => {

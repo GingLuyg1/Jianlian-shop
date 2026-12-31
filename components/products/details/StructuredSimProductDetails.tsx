@@ -166,14 +166,14 @@ function ShippingAndSupportFooter({
   isCloud: boolean;
 }) {
   return (
-    <section className="rounded-3xl border border-slate-200/90 bg-slate-50/85 p-5 sm:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <section className="rounded-2xl border border-stone-200/90 bg-[#fffdf9] p-5 sm:p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-2.5">
-          <h3 className="flex items-center gap-2 text-sm font-black text-slate-900">
+          <h3 className="flex items-center gap-2 text-sm font-black text-stone-900">
             <ShieldCheck className="h-4 w-4 text-orange-600" />
             <span>发货方式与售后保障说明</span>
           </h3>
-          <ul className="space-y-1.5 text-xs leading-relaxed text-slate-600">
+          <ul className="space-y-1.5 text-xs leading-relaxed text-stone-600">
             {shipping.length > 0 ? (
               shipping.map((line, idx) => (
                 <li key={idx} className="flex items-start gap-2">
@@ -210,15 +210,17 @@ function ShippingAndSupportFooter({
           </ul>
         </div>
 
-        <button
-          type="button"
-          onClick={() => openPublicSupport()}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-orange-300 bg-white px-4 py-2.5 text-xs font-bold text-orange-700 shadow-sm transition hover:bg-orange-50 active:scale-95"
-        >
-          <HelpCircle className="h-3.5 w-3.5" />
-          <MessageSquare className="h-3.5 w-3.5" />
-          <span>购前咨询在线客服</span>
-        </button>
+        <div className="flex shrink-0 flex-col items-stretch gap-1.5 sm:items-center">
+          <button
+            type="button"
+            onClick={() => openPublicSupport()}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-orange-300/90 bg-orange-50/70 px-4 py-2.5 text-xs font-semibold text-orange-800 shadow-xs transition hover:bg-orange-100/80 active:scale-95"
+          >
+            <MessageSquare className="h-4 w-4" />
+            <span>购前咨询在线客服</span>
+          </button>
+          <span className="text-center text-[11px] text-stone-500">售前核对 · 12:00–24:00</span>
+        </div>
       </div>
     </section>
   );

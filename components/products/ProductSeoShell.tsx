@@ -27,6 +27,7 @@ import { formatCnyAsUsd } from "@/lib/i18n/storefront-currency";
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import { resolveLegacyProductSlugFallbackPath } from "@/lib/seo-redirects.mjs";
 import { resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
+import { sanitizePublicProductCopy } from "@/lib/products/public-copy-sanitizer";
 import {
   isLegacyUpstreamProductSlug,
   sanitizePublicSkuCode,
@@ -269,8 +270,7 @@ export async function generateLocalizedProductMetadata(
   const usdHint = formatApproxUsdtHint(product.price, usdtRate);
   const title = `${product.name}${isSoldOut ? "（已售罄）" : ""}`;
   const rawDesc =
-    product.short_description ||
-    product.description ||
+    sanitizePublicProductCopy(product.short_description || product.description) ||
     `${product.name} | ${SITE_NAME} ${deliveryCopy.kind === "shipping" ? "国际实体 SIM 卡服务" : "数字商品服务"}`;
   const enrichedDesc = `${rawDesc}${categoryPath ? ` · ${categoryPath}` : ""} · 售价 ¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? ` (${usdHint})` : ""} · ${deliveryCopy.metaSuffixZh}`;
 
@@ -385,14 +385,14 @@ export async function ProductSeoLayoutShell(props: {
     locale === "en" && hasSignificantCjkText(rawDisplayCategory) ? "Digital Goods" : rawDisplayCategory;
   const rawDisplayShortDesc =
     locale === "en"
-      ? translateSeoTextToEnglish(product.short_description || "")
-      : (product.short_description || "");
+      ? translateSeoTextToEnglish(sanitizePublicProductCopy(product.short_description || ""))
+      : sanitizePublicProductCopy(product.short_description || "");
   const displayShortDesc =
     locale === "en" && hasSignificantCjkText(rawDisplayShortDesc) ? "" : rawDisplayShortDesc;
   const rawDisplayDesc =
     locale === "en"
-      ? translateSeoTextToEnglish(product.description || product.short_description || "")
-      : (product.description || product.short_description || "");
+      ? translateSeoTextToEnglish(sanitizePublicProductCopy(product.description || product.short_description || ""))
+      : sanitizePublicProductCopy(product.description || product.short_description || "");
   const cleanEnFallbackSummary =
     locale === "en"
       ? buildCleanEnglishProductSummary({

@@ -80,13 +80,32 @@ function getAllPatterns(): ReadonlyArray<DynamicPatternRule> {
   return cachedPatterns;
 }
 
+const SUBSTRING_PHRASE_DENYLIST = new Set([
+  "使用",
+  "商品",
+  "申请",
+  "海外",
+  "月租",
+  "取消",
+  "确认",
+  "提交",
+  "查看",
+  "详情",
+  "产品",
+  "服务",
+  "国内",
+  "国际",
+  "漫游",
+  "出口",
+]);
+
 // Longest phrases first to avoid partial mid-phrase collisions.
 function getPhrasePairs(): ReadonlyArray<[string, string]> {
   if (!cachedPhrasePairs) {
     const merged = new Map<string, string>();
     const addPair = (zh: string, en: string) => {
       const k = String(zh ?? "").trim();
-      if (k.length < 2 || !CJK_RE.test(k)) return;
+      if (k.length < 2 || !CJK_RE.test(k) || SUBSTRING_PHRASE_DENYLIST.has(k)) return;
       if (!merged.has(k)) merged.set(k, String(en ?? ""));
     };
     for (const [zh, en] of Object.entries(EN_PRODUCT_SSR_EXTRA_MAP)) addPair(zh, en);
@@ -160,11 +179,16 @@ function translateFragment(input: string): string {
 
 function applyPhraseReplacements(input: string): string {
   let out = input;
+  let replaced = false;
   for (const [zh, en] of getPhrasePairs()) {
     if (!CJK_RE.test(out)) break;
     if (out.includes(zh)) {
       out = out.split(zh).join(en);
+      replaced = true;
     }
+  }
+  if (!replaced || CJK_REGEX_SAFE(out)) {
+    return input;
   }
   return out
     .replace(/（/g, " (")
@@ -184,6 +208,10 @@ function applyPhraseReplacements(input: string): string {
     .replace(/([(\[])\s+/g, "$1")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
+}
+
+function CJK_REGEX_SAFE(value: string): boolean {
+  return CJK_RE.test(value);
 }
 
 export function translateTextToEnglishSync(raw: string | null | undefined): string {

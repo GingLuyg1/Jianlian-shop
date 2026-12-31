@@ -15,6 +15,7 @@ import { checkoutHref } from "@/lib/products/checkout-navigation";
 import { prioritizeSimEsimSubcategories } from "@/lib/catalog/subcategory-order.mjs";
 import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
+import { sanitizePublicProductCopy } from "@/lib/products/public-copy-sanitizer";
 import {
   ArrowUpDown,
   Bot,
@@ -140,7 +141,7 @@ export function extractProductSubcategoryLabel(product: {
       ? product.metadata.subcategory.trim()
       : "";
   if (fromMeta) return fromMeta;
-  const raw = String(product.description || product.detail || "").trim();
+  const raw = sanitizePublicProductCopy(product.description || product.detail || "").trim();
   const match = raw.match(/^【([^】]{1,60})】/);
   return match?.[1]?.trim() ?? "";
 }

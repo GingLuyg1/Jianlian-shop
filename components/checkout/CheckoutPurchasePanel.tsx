@@ -157,7 +157,7 @@ export function CheckoutPurchasePanel({
               data-testid="checkout-sku-scroll"
               data-sku-expanded={!paymentDropdownOpen ? "true" : "false"}
               className={cn(
-                "min-h-0 overflow-y-auto px-1 py-1 -mx-1 pr-1.5 sidebar-scroll transition-[max-height] duration-300 ease-apple",
+                "min-h-[84px] overflow-y-auto px-1 py-1 -mx-1 pr-1.5 sidebar-scroll transition-[max-height] duration-300 ease-apple",
                 paymentDropdownOpen
                   ? "shrink-0 lg:max-h-[112px]"
                   : "flex-[0_1_auto] lg:max-h-[340px]"
@@ -405,31 +405,19 @@ export function CheckoutPurchasePanel({
               </p>
             ) : null}
             {!selectedPaymentUnavailable && paymentOverLimit ? (
-              <p
-                data-testid="checkout-payment-over-limit-warning"
-                className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50/85 px-2.5 py-1.5 text-xs font-medium text-rose-700"
-              >
-                当前金额已超过单笔法币上限 ¥{effectiveFiatSingleLimitCny}（不含手续费），请{isGuestUser ? "登录正式账号、" : ""}切换余额 / USDT 支付或拆单下单。
-              </p>
-            ) : null}
-            {!selectedPaymentUnavailable &&
-            isOnlineFiatChannel(paymentMethod) &&
-            paymentLimitProfile &&
-            (paymentLimitProfile.newAccountRestricted || paymentLimitProfile.blockFiatOrder) ? (
               <div
-                data-testid="checkout-payment-limit-banner"
+                data-testid="checkout-payment-over-limit-warning"
                 data-no-currency-convert="true"
-                className="mt-1.5 rounded-lg border border-slate-200/80 bg-slate-50/90 px-2.5 py-2 text-[11px] leading-4 text-slate-600"
+                className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50/85 px-2.5 py-1.5 text-[11px] leading-4 font-medium text-rose-700"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 flex-1 break-words font-medium text-slate-700">
-                    {paymentLimitProfile.blockFiatOrder
-                      ? "当前账号暂不支持法币在线支付"
-                      : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveFiatSingleLimitCny}`}
-                  </span>
+                <span className="min-w-0 flex-1 break-words">
+                  超法币单笔上限 ¥{effectiveFiatSingleLimitCny}（不含手续费），请{isGuestUser ? "登录提额、" : ""}换余额/USDT 或拆单
+                </span>
+                {paymentLimitProfile &&
+                (paymentLimitProfile.newAccountRestricted || paymentLimitProfile.blockFiatOrder) ? (
                   <button
                     type="button"
-                    className="shrink-0 whitespace-nowrap rounded-full border border-orange-200/90 bg-white px-2 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-orange-50"
+                    className="shrink-0 whitespace-nowrap rounded-full border border-rose-200 bg-white px-2 py-0.5 text-[11px] font-medium text-rose-700 transition-colors hover:bg-rose-50"
                     onClick={() => {
                       setRiskDialogState({
                         kind: paymentLimitProfile.blockFiatOrder ? "fiat_blocked" : "new_account_risk",
@@ -447,14 +435,48 @@ export function CheckoutPurchasePanel({
                       setAmountLimitDialogOpen(true);
                     }}
                   >
-                    联系客服解除
+                    联系客服
                   </button>
-                </div>
-                {!paymentLimitProfile.blockFiatOrder ? (
-                  <p className="mt-1 break-words text-[10.5px] leading-4 text-slate-500">
-                    不含手续费{isGuestUser ? " · 登录正式账号后可按消费记录逐步提升额度" : ""}
-                  </p>
                 ) : null}
+              </div>
+            ) : null}
+            {!selectedPaymentUnavailable &&
+            !paymentOverLimit &&
+            isOnlineFiatChannel(paymentMethod) &&
+            paymentLimitProfile &&
+            (paymentLimitProfile.newAccountRestricted || paymentLimitProfile.blockFiatOrder) ? (
+              <div
+                data-testid="checkout-payment-limit-banner"
+                data-no-currency-convert="true"
+                className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/90 px-2.5 py-1.5 text-[11px] leading-4 text-slate-600"
+              >
+                <span className="min-w-0 flex-1 break-words font-medium text-slate-600">
+                  {paymentLimitProfile.blockFiatOrder
+                    ? "暂不支持法币在线支付"
+                    : `${isGuestUser ? "游客" : paymentLimitProfile.tierLabel}法币上限 ¥${effectiveFiatSingleLimitCny}（不含手续费${isGuestUser ? "，登录可提额" : ""}）`}
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 whitespace-nowrap rounded-full border border-orange-200/90 bg-white px-2 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-orange-50"
+                  onClick={() => {
+                    setRiskDialogState({
+                      kind: paymentLimitProfile.blockFiatOrder ? "fiat_blocked" : "new_account_risk",
+                      title: paymentLimitProfile.blockFiatOrder
+                        ? "当前账号暂不支持法币在线支付"
+                        : `新账号风控保护（单笔上限 ¥${effectiveFiatSingleLimitCny}）`,
+                      message: paymentLimitProfile.blockFiatOrder
+                        ? "当前账号已开启法币支付保护，请联系客服处理或切换余额 / USDT 支付。"
+                        : `新注册账号在 24 小时保护期内单笔微信 / 支付宝限额为 ¥${effectiveFiatSingleLimitCny}（不含手续费），联系客服核验后可提前解除。`,
+                      limitCny: effectiveFiatSingleLimitCny,
+                      tierLabel: paymentLimitProfile.tierLabel,
+                      nextTierHint: paymentLimitProfile.nextTierHint,
+                      isNewAccountRisk: paymentLimitProfile.newAccountRestricted,
+                    });
+                    setAmountLimitDialogOpen(true);
+                  }}
+                >
+                  联系客服
+                </button>
               </div>
             ) : null}
             {selectedPaymentChannel?.providerExternalFeeDisclosure ? (
