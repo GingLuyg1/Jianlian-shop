@@ -250,39 +250,41 @@ export default function StructuredSimProductDetails({
   });
 
   // =========================================================================
-  // 版型 6：翡翠大湾区商务版（港澳一卡多行 / 中港澳台储值卡）
+  // 版型 6：杂志白瓷松石版（港澳大湾区 / 一卡多行储值卡）
   // =========================================================================
   if (variant === "gba_emerald") {
     return localizeReactNodeForEn(__jlIsEn, ((
       <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
-        <section className="relative overflow-hidden rounded-3xl border border-emerald-300/60 bg-gradient-to-br from-emerald-950 via-teal-900 to-slate-900 p-6 text-white shadow-xl sm:p-8">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-emerald-400/20 blur-3xl" />
-          <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-3 lg:max-w-xl">
+        <section className="overflow-hidden rounded-[28px] border border-[#D4E2DA] bg-[#FAFBF9] p-6 sm:p-8">
+          <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr] lg:items-start">
+            <div className="space-y-3.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-100">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.12em] text-[#0F6B54]">
                   <Globe className="h-3.5 w-3.5" />
                   <span>{parsed.badge}</span>
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-teal-100">
-                  <Truck className="h-3.5 w-3.5" />
-                  <span>{resolvePhysicalShippingBadge(product.name, parsed.shipping, "人工发货")}</span>
+                <span className="h-3 w-px bg-[#CBD8D0]" />
+                <span className="text-[11px] font-medium text-[#526B5D]">
+                  {resolvePhysicalShippingBadge(product.name, parsed.shipping, "人工发货")}
                 </span>
               </div>
-              <h2 className="text-balance text-2xl font-black tracking-tight sm:text-3xl">
+              <h2 className="text-balance text-2xl font-bold tracking-tight text-[#14261C] sm:text-[26px]">
                 {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
               </h2>
               {parsed.summary ? (
-                <p className="text-xs leading-relaxed text-emerald-50/85 sm:text-sm">{parsed.summary}</p>
+                <p className="text-[13px] leading-6 text-[#4D6156]">{parsed.summary}</p>
               ) : null}
             </div>
+
             {parsed.metrics.length > 0 ? (
-              <div className="grid shrink-0 grid-cols-2 gap-2.5 lg:w-80">
+              <div className="divide-y divide-[#DCE7E0] border-y border-[#DCE7E0] bg-white/70 px-4">
                 {parsed.metrics.map((m, idx) => (
-                  <div key={`${m.label}-${idx}`} className="rounded-2xl border border-emerald-300/20 bg-white/10 p-3 backdrop-blur">
-                    <div className="text-[10px] font-semibold text-emerald-200">{m.label}</div>
-                    <div className="mt-1 text-sm font-black text-white">{m.value}</div>
-                    <div className="mt-0.5 text-[10px] text-emerald-100/75">{m.sub}</div>
+                  <div key={`${m.label}-${idx}`} className="flex items-baseline justify-between gap-4 py-2.5 text-xs">
+                    <span className="shrink-0 text-[#607569]">{m.label}</span>
+                    <div className="text-right">
+                      <span className="font-bold text-[#14261C]">{m.value}</span>
+                      {m.sub ? <span className="ml-1.5 text-[10px] text-[#7A8F83]">{m.sub}</span> : null}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -290,32 +292,40 @@ export default function StructuredSimProductDetails({
           </div>
         </section>
 
-        <section className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-3xl border border-emerald-200/80 bg-emerald-50/50 p-5">
-            <h3 className="flex items-center gap-2 text-sm font-black text-emerald-950">
-              <ShieldCheck className="h-4.5 w-4.5 text-emerald-600" />
+        <section className="grid gap-5 lg:grid-cols-12">
+          <div className="rounded-[24px] border border-[#E5E7EB] bg-white p-6 lg:col-span-7">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-[#14261C]">
+              <ShieldCheck className="h-4 w-4 text-[#0F6B54]" />
               <span>实名登记与跨境漫游重点</span>
             </h3>
-            <ul className="mt-3 space-y-2 text-xs leading-relaxed text-emerald-950/90">
-              <li className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /><span>香港通讯办规定实名制：支持按随卡指引使用合规证件线上登记激活。</span></li>
-              <li className="flex items-start gap-2"><Wifi className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /><span>大湾区 / 内地漫游直连，开启数据漫游即可顺畅访问海外常用服务。</span></li>
-              <li className="flex items-start gap-2"><MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /><span>长期收验证码建议关闭数据漫游，并按周期完成续期保号。</span></li>
-            </ul>
+            <div className="mt-4 divide-y divide-slate-100">
+              {[
+                { label: "实名要求", text: "遵循香港通讯办规定，按随卡指引使用合规证件线上提交登记激活。" },
+                { label: "内地漫游", text: "大湾区 / 内地漫游直连，开启数据漫游即可顺畅访问海外常用服务。" },
+                { label: "保号技巧", text: "长期仅接收短信验证码请关闭数据漫游，并按周期完成小额续期。" },
+              ].map((item) => (
+                <div key={item.label} className="grid gap-1 py-3 text-xs first:pt-0 last:pb-0 sm:grid-cols-[84px_1fr] sm:gap-3">
+                  <span className="font-bold text-[#0F6B54]">{item.label}</span>
+                  <span className="leading-5 text-slate-600">{item.text}</span>
+                </div>
+              ))}
+            </div>
           </div>
+
           {parsed.highlights.length > 0 ? (
-            <div className="rounded-3xl border border-slate-200/90 bg-white p-5">
-              <h3 className="flex items-center gap-2 text-sm font-black text-slate-900">
-                <Sparkles className="h-4.5 w-4.5 text-teal-600" />
-                <span>核心优势一览</span>
+            <div className="rounded-[24px] border border-[#D4E2DA] bg-[#F2F7F4] p-6 lg:col-span-5">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-[#14261C]">
+                <Sparkles className="h-4 w-4 text-[#0F6B54]" />
+                <span>精选亮点</span>
               </h3>
-              <div className="mt-3 space-y-2.5">
+              <ul className="mt-3.5 space-y-3">
                 {parsed.highlights.slice(0, 3).map((item, idx) => (
-                  <div key={`${item.title}-${idx}`} className="rounded-2xl bg-slate-50 px-3.5 py-2.5 text-xs">
-                    <div className="font-bold text-slate-900">{item.title}</div>
-                    <div className="mt-0.5 leading-relaxed text-slate-600">{item.desc}</div>
-                  </div>
+                  <li key={`${item.title}-${idx}`} className="border-l-2 border-[#0F6B54]/60 pl-3 text-xs">
+                    <div className="font-bold text-[#14261C]">{item.title}</div>
+                    <p className="mt-0.5 leading-5 text-[#4D6156]">{item.desc}</p>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           ) : null}
         </section>
@@ -323,16 +333,16 @@ export default function StructuredSimProductDetails({
         <SkuGridBlock activeSkus={activeSkus} accent="emerald" />
 
         {parsed.tariffs.length > 0 ? (
-          <section className="overflow-hidden rounded-3xl border border-emerald-200/80 bg-white p-5 shadow-xs sm:p-6">
-            <h3 className="mb-3 flex items-center gap-2 text-base font-black text-slate-900">
-              <CreditCard className="h-4.5 w-4.5 text-emerald-600" />
-              <span>资费与大湾区漫游参数明细</span>
+          <section className="overflow-hidden rounded-[24px] border border-[#E5E7EB] bg-white p-6">
+            <h3 className="mb-3.5 flex items-center gap-2 text-sm font-bold text-[#14261C]">
+              <CreditCard className="h-4 w-4 text-[#0F6B54]" />
+              <span>资费与大湾区漫游参数</span>
             </h3>
-            <div className="divide-y divide-emerald-100/80 rounded-2xl border border-emerald-100 bg-emerald-50/20">
+            <div className="divide-y divide-slate-100 border-t border-slate-100">
               {parsed.tariffs.map((row, idx) => (
-                <div key={`${row.label}-${idx}`} className="grid grid-cols-1 gap-1 px-4 py-2.5 text-xs sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3">
-                  <div className="font-bold text-emerald-950">{row.label}</div>
-                  <div className="leading-relaxed text-slate-700">{row.value}</div>
+                <div key={`${row.label}-${idx}`} className="grid grid-cols-1 gap-1 py-2.5 text-xs sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-4">
+                  <div className="font-semibold text-slate-500">{row.label}</div>
+                  <div className="leading-relaxed text-slate-800">{row.value}</div>
                 </div>
               ))}
             </div>
@@ -340,14 +350,14 @@ export default function StructuredSimProductDetails({
         ) : null}
 
         {parsed.cautions.length > 0 ? (
-          <section className="rounded-3xl border border-amber-200/80 bg-amber-50/60 p-5">
-            <h3 className="flex items-center gap-2 text-sm font-black text-amber-950">
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
+          <section className="rounded-[22px] border border-[#EAE0D0] bg-[#FDF9F3] p-5">
+            <h3 className="flex items-center gap-2 text-xs font-bold text-[#4B3820]">
+              <AlertTriangle className="h-4 w-4 text-[#B45309]" />
               <span>购前必读与注意项</span>
             </h3>
-            <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-amber-900">
+            <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#5C4932]">
               {parsed.cautions.map((c, idx) => (
-                <li key={idx} className="flex items-start gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /><span>{c}</span></li>
+                <li key={idx} className="flex items-start gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#B45309]/70" /><span>{c}</span></li>
               ))}
             </ul>
           </section>
@@ -360,37 +370,39 @@ export default function StructuredSimProductDetails({
   }
 
   // =========================================================================
-  // 版型 7：皇家靛金欧洲通行版（英国 / 欧盟原生预付卡与注册卡）
+  // 版型 7：暖羊皮纸头等舱通行证版（英国 / 欧盟原生预付卡与注册卡）
   // =========================================================================
   if (variant === "euro_royal") {
     return localizeReactNodeForEn(__jlIsEn, ((
       <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
-        <section className="relative overflow-hidden rounded-3xl border border-indigo-400/35 bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 p-6 text-white shadow-xl sm:p-8">
-          <div className="pointer-events-none absolute -right-20 -bottom-20 h-60 w-60 rounded-full bg-amber-400/15 blur-3xl" />
-          <div className="relative z-10 space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-300/40 bg-indigo-500/20 px-3 py-1 text-xs font-bold text-indigo-100">
-                <Radio className="h-3.5 w-3.5 text-amber-300" />
-                <span>{parsed.badge}</span>
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/30 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-100">
-                <Truck className="h-3.5 w-3.5" />
-                <span>{resolvePhysicalShippingBadge(product.name, parsed.shipping, "实体卡")}</span>
-              </span>
+        {/* Boarding-pass / passport style editorial card */}
+        <section className="overflow-hidden rounded-[28px] border border-[#E4D9C8] bg-[#FCFAF6]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#D8CBB6] px-6 py-4 sm:px-8">
+            <div className="flex items-center gap-2 text-[11px] font-bold tracking-[0.16em] text-[#14213D]">
+              <Radio className="h-3.5 w-3.5 text-[#B08D57]" />
+              <span>EU / UK ROAMING PASS</span>
             </div>
-            <h2 className="text-balance text-2xl font-black tracking-tight sm:text-3xl">
+            <span className="rounded-full border border-[#D8CBB6] bg-white px-3 py-0.5 text-[11px] font-medium text-[#5C5142]">
+              {resolvePhysicalShippingBadge(product.name, parsed.shipping, "实体卡")}
+            </span>
+          </div>
+
+          <div className="px-6 py-6 sm:px-8">
+            <div className="text-[11px] font-medium text-[#B08D57]">{parsed.badge}</div>
+            <h2 className="mt-1.5 text-balance text-2xl font-bold tracking-tight text-[#14213D] sm:text-[28px]">
               {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
             </h2>
             {parsed.summary ? (
-              <p className="max-w-2xl text-xs leading-relaxed text-indigo-100/85 sm:text-sm">{parsed.summary}</p>
+              <p className="mt-2.5 max-w-2xl text-[13px] leading-6 text-[#57534E]">{parsed.summary}</p>
             ) : null}
+
             {parsed.metrics.length > 0 ? (
-              <div className="grid grid-cols-2 gap-2.5 pt-2 sm:grid-cols-4">
+              <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-[#E6DAC8] pt-5 sm:grid-cols-4">
                 {parsed.metrics.map((m, idx) => (
-                  <div key={`${m.label}-${idx}`} className="rounded-2xl border border-indigo-300/20 bg-white/[0.06] p-3">
-                    <div className="text-[10px] font-semibold text-indigo-200">{m.label}</div>
-                    <div className="mt-1 text-sm font-black text-white">{m.value}</div>
-                    <div className="mt-0.5 text-[10px] text-indigo-100/70">{m.sub}</div>
+                  <div key={`${m.label}-${idx}`}>
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A7D6A]">{m.label}</div>
+                    <div className="mt-1 text-base font-bold text-[#14213D]">{m.value}</div>
+                    <div className="mt-0.5 text-[11px] text-[#78716C]">{m.sub}</div>
                   </div>
                 ))}
               </div>
@@ -398,23 +410,22 @@ export default function StructuredSimProductDetails({
           </div>
         </section>
 
-        <section className="rounded-3xl border border-indigo-200/80 bg-white p-5 shadow-xs sm:p-6">
-          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-base font-black text-indigo-950">
-              <Globe className="h-4.5 w-4.5 text-indigo-600" />
-              <span>欧洲 / 英国原生漫游与保号看板</span>
-            </h3>
-            <span className="rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-700">欧盟 FUP &amp; 长期收码提示</span>
+        {/* Borderless numbered editorial 3-column grid */}
+        <section className="rounded-[24px] border border-[#E5E7EB] bg-white p-6 sm:p-7">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-[#14213D]">欧洲 / 英国原生漫游与保号重点</h3>
+            <span className="font-mono text-[10px] tracking-[0.16em] text-[#B08D57]">FUP &amp; KEEP-ALIVE</span>
           </div>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-6 md:grid-cols-3">
             {(parsed.highlights.length > 0 ? parsed.highlights.slice(0, 3) : [
               { title: "原生欧洲运营商号段", desc: "支持接收海外主流社媒、电商与金融平台短信验证。" },
               { title: "国内待机保号省心", desc: "仅收短信建议关闭数据漫游，按周期小额充值续期即可。" },
               { title: "申根/英国多地适用", desc: "出门旅行前可按需叠加官方流量包，灵活控制成本。" },
             ]).map((item, idx) => (
-              <div key={`${item.title}-${idx}`} className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4">
-                <div className="text-sm font-black text-indigo-950">{item.title}</div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{item.desc}</p>
+              <div key={`${item.title}-${idx}`} className="border-t-2 border-[#B08D57]/55 pt-3.5">
+                <div className="font-mono text-lg font-light text-[#B08D57]">0{idx + 1}</div>
+                <div className="mt-1 text-xs font-bold text-[#14213D]">{item.title}</div>
+                <p className="mt-1.5 text-xs leading-5 text-slate-600">{item.desc}</p>
               </div>
             ))}
           </div>
@@ -423,19 +434,16 @@ export default function StructuredSimProductDetails({
         <SkuGridBlock activeSkus={activeSkus} accent="indigo" />
 
         {parsed.tariffs.length > 0 ? (
-          <section className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 text-slate-100 shadow-md">
-            <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
-              <span className="flex items-center gap-2 text-sm font-bold text-white">
-                <Terminal className="h-4 w-4 text-amber-300" />
-                欧洲资费、公平使用与保号规则
-              </span>
-              <span className="font-mono text-[11px] text-indigo-300">EU / UK TARIFF</span>
-            </div>
-            <div className="divide-y divide-white/10">
+          <section className="rounded-[24px] border border-[#E4D9C8] bg-[#FCFAF6] p-6">
+            <h3 className="mb-3.5 flex items-center gap-2 text-sm font-bold text-[#14213D]">
+              <CreditCard className="h-4 w-4 text-[#B08D57]" />
+              <span>欧洲资费、公平使用与保号明细</span>
+            </h3>
+            <div className="divide-y divide-[#EAE0D0]">
               {parsed.tariffs.map((row, idx) => (
-                <div key={`${row.label}-${idx}`} className="grid grid-cols-1 gap-1 px-5 py-3 text-xs sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3">
-                  <div className="font-bold text-amber-200">{row.label}</div>
-                  <div className="leading-relaxed text-slate-200">{row.value}</div>
+                <div key={`${row.label}-${idx}`} className="grid grid-cols-1 gap-1 py-2.5 text-xs sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-4">
+                  <div className="font-semibold text-[#14213D]">{row.label}</div>
+                  <div className="leading-relaxed text-[#57534E]">{row.value}</div>
                 </div>
               ))}
             </div>
@@ -443,14 +451,14 @@ export default function StructuredSimProductDetails({
         ) : null}
 
         {parsed.cautions.length > 0 ? (
-          <section className="rounded-3xl border border-rose-200/80 bg-rose-50/50 p-5">
-            <h3 className="flex items-center gap-2 text-sm font-black text-rose-900">
-              <ShieldAlert className="h-4.5 w-4.5 text-rose-600" />
+          <section className="border-l-4 border-[#B08D57] bg-[#FDFBF7] py-4 pl-5 pr-4">
+            <h3 className="flex items-center gap-2 text-xs font-bold text-[#14213D]">
+              <ShieldAlert className="h-4 w-4 text-[#B08D57]" />
               <span>使用与合规避坑提示</span>
             </h3>
-            <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-rose-950/90">
+            <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#57534E]">
               {parsed.cautions.map((c, idx) => (
-                <li key={idx} className="flex items-start gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" /><span>{c}</span></li>
+                <li key={idx}>• {c}</li>
               ))}
             </ul>
           </section>
@@ -463,63 +471,64 @@ export default function StructuredSimProductDetails({
   }
 
   // =========================================================================
-  // 版型 8：北美红盾旗舰版（美国 / 加拿大原生卡与 Wi-Fi Calling 步骤指引）
+  // 版型 8：瑞士极简工业规格单版（美国 / 加拿大原生卡与 Wi-Fi Calling 速通）
   // =========================================================================
   if (variant === "north_america_crimson") {
     return localizeReactNodeForEn(__jlIsEn, ((
       <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
-        <section className="relative overflow-hidden rounded-3xl border border-rose-400/35 bg-gradient-to-br from-[#230b12] via-slate-950 to-[#111827] p-6 text-white shadow-xl sm:p-8">
-          <div className="pointer-events-none absolute -left-16 -top-16 h-60 w-60 rounded-full bg-rose-500/20 blur-3xl" />
-          <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-3 lg:max-w-xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/40 bg-rose-500/20 px-3 py-1 text-xs font-bold text-rose-100">
-                  <Smartphone className="h-3.5 w-3.5" />
-                  <span>{parsed.badge}</span>
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-100">
-                  <Truck className="h-3.5 w-3.5 text-rose-300" />
-                  <span>{resolvePhysicalShippingBadge(product.name, parsed.shipping, "实体卡")}</span>
-                </span>
-              </div>
-              <h2 className="text-balance text-2xl font-black tracking-tight sm:text-3xl">
-                {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
-              </h2>
-              {parsed.summary ? (
-                <p className="text-xs leading-relaxed text-slate-200/90 sm:text-sm">{parsed.summary}</p>
-              ) : null}
+        {/* Swiss clean typographic header + hairline matrix */}
+        <section className="overflow-hidden rounded-[24px] border border-zinc-200 bg-white">
+          <div className="h-1 w-full bg-[#B91C1C]" />
+          <div className="p-6 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.14em] text-[#B91C1C]">
+                <Smartphone className="h-3.5 w-3.5" />
+                <span>{parsed.badge}</span>
+              </span>
+              <span className="text-[11px] font-medium text-zinc-500">
+                {resolvePhysicalShippingBadge(product.name, parsed.shipping, "实体卡")}
+              </span>
             </div>
-            {parsed.metrics.length > 0 ? (
-              <div className="grid shrink-0 grid-cols-2 gap-2.5 lg:w-80">
-                {parsed.metrics.map((m, idx) => (
-                  <div key={`${m.label}-${idx}`} className="rounded-2xl border border-rose-300/20 bg-white/[0.06] p-3">
-                    <div className="text-[10px] font-semibold text-rose-200">{m.label}</div>
-                    <div className="mt-1 text-sm font-black text-white">{m.value}</div>
-                    <div className="mt-0.5 text-[10px] text-slate-300">{m.sub}</div>
-                  </div>
-                ))}
-              </div>
+            <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight text-zinc-900 sm:text-[28px]">
+              {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
+            </h2>
+            {parsed.summary ? (
+              <p className="mt-2 max-w-2xl text-[13px] leading-6 text-zinc-600">{parsed.summary}</p>
             ) : null}
           </div>
+
+          {parsed.metrics.length > 0 ? (
+            <div className="grid grid-cols-2 divide-x divide-y divide-zinc-200 border-t border-zinc-200 sm:grid-cols-4 sm:divide-y-0">
+              {parsed.metrics.map((m, idx) => (
+                <div key={`${m.label}-${idx}`} className="bg-zinc-50/50 px-5 py-4">
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-500">{m.label}</div>
+                  <div className="mt-1 text-sm font-bold text-zinc-900">{m.value}</div>
+                  <div className="mt-0.5 text-[11px] text-zinc-500">{m.sub}</div>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </section>
 
-        <section className="rounded-3xl border border-rose-200/80 bg-white p-5 shadow-xs sm:p-6">
-          <h3 className="flex items-center gap-2 text-base font-black text-slate-900">
-            <Wifi className="h-4.5 w-4.5 text-rose-600" />
-            <span>国内使用 Wi-Fi Calling 接收验证码 3 步速通</span>
-          </h3>
-          <div className="mt-3.5 grid gap-3 md:grid-cols-3">
+        {/* Horizontal 3-step Wi-Fi Calling track */}
+        <section className="rounded-[24px] border border-zinc-200 bg-white p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+              <Wifi className="h-4 w-4 text-[#B91C1C]" />
+              <span>国内 Wi-Fi Calling 接收验证码 3 步速通</span>
+            </h3>
+            <span className="font-mono text-[10px] tracking-[0.16em] text-zinc-400">US / CA GUIDE</span>
+          </div>
+          <div className="grid gap-6 md:grid-cols-3">
             {[
-              { step: "01", title: "激活并填写 E911 地址", desc: "按卡板/套餐说明完成激活（包激活版到手跳过此步），在官方账户设置合规紧急地址。" },
-              { step: "02", title: "打开手机 Wi-Fi Calling", desc: "iPhone / Android 蜂窝网络设置中开启「无线局域网通话」，并保持稳定网络环境。" },
-              { step: "03", title: "关闭数据漫游安心收码", desc: "仅收短信和验证码时关闭数据漫游，避免产生额外国际漫游扣费。" },
+              { step: "STEP 01", title: "激活并填写 E911 地址", desc: "按卡板/套餐说明完成激活（包激活版到手跳过此步），在官方账户设置合规紧急地址。" },
+              { step: "STEP 02", title: "开启 Wi-Fi Calling", desc: "iPhone / Android 蜂窝网络设置中开启「无线局域网通话」，保持稳定网络环境。" },
+              { step: "STEP 03", title: "关数据漫游安心收码", desc: "日常仅收短信与验证码时关闭数据漫游，避免产生额外国际漫游扣费。" },
             ].map((item) => (
-              <div key={item.step} className="rounded-2xl border border-rose-100 bg-rose-50/40 p-4">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-rose-600 font-mono text-xs font-bold text-white">{item.step}</span>
-                  <span className="text-xs font-black text-slate-900">{item.title}</span>
-                </div>
-                <p className="mt-2 text-xs leading-relaxed text-slate-600">{item.desc}</p>
+              <div key={item.step} className="border-t-2 border-zinc-900 pt-3">
+                <div className="font-mono text-[10px] font-bold tracking-[0.14em] text-[#B91C1C]">{item.step}</div>
+                <div className="mt-1 text-xs font-bold text-zinc-900">{item.title}</div>
+                <p className="mt-1.5 text-xs leading-5 text-zinc-600">{item.desc}</p>
               </div>
             ))}
           </div>
@@ -527,34 +536,39 @@ export default function StructuredSimProductDetails({
 
         <SkuGridBlock activeSkus={activeSkus} accent="rose" />
 
-        {parsed.tariffs.length > 0 ? (
-          <section className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs sm:p-6">
-            <h3 className="mb-3 flex items-center gap-2 text-base font-black text-slate-900">
-              <CreditCard className="h-4.5 w-4.5 text-rose-600" />
-              <span>月租、漫游与续期资费明细</span>
-            </h3>
-            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/70 bg-slate-50/40">
-              {parsed.tariffs.map((row, idx) => (
-                <div key={`${row.label}-${idx}`} className="grid grid-cols-1 gap-1 px-4 py-2.5 text-xs sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3">
-                  <div className="font-bold text-slate-900">{row.label}</div>
-                  <div className="leading-relaxed text-slate-700">{row.value}</div>
+        {/* Split tariff list & caution note */}
+        {parsed.tariffs.length > 0 || parsed.cautions.length > 0 ? (
+          <section className="grid gap-5 lg:grid-cols-12">
+            {parsed.tariffs.length > 0 ? (
+              <div className={cn("rounded-[24px] border border-zinc-200 bg-white p-6", parsed.cautions.length > 0 ? "lg:col-span-7" : "lg:col-span-12")}>
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-zinc-900">
+                  <CreditCard className="h-4 w-4 text-[#B91C1C]" />
+                  <span>月租、漫游与续期资费</span>
+                </h3>
+                <div className="divide-y divide-zinc-100">
+                  {parsed.tariffs.map((row, idx) => (
+                    <div key={`${row.label}-${idx}`} className="grid grid-cols-1 gap-1 py-2.5 text-xs sm:grid-cols-[132px_minmax(0,1fr)] sm:gap-3">
+                      <div className="font-semibold text-zinc-500">{row.label}</div>
+                      <div className="leading-relaxed text-zinc-900">{row.value}</div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </section>
-        ) : null}
+              </div>
+            ) : null}
 
-        {parsed.cautions.length > 0 ? (
-          <section className="rounded-3xl border border-amber-200/80 bg-amber-50/60 p-5">
-            <h3 className="flex items-center gap-2 text-sm font-black text-amber-950">
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
-              <span>下单与使用避坑提醒</span>
-            </h3>
-            <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-amber-900">
-              {parsed.cautions.map((c, idx) => (
-                <li key={idx} className="flex items-start gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /><span>{c}</span></li>
-              ))}
-            </ul>
+            {parsed.cautions.length > 0 ? (
+              <div className={cn("rounded-[24px] border border-zinc-200 bg-zinc-50 p-6", parsed.tariffs.length > 0 ? "lg:col-span-5" : "lg:col-span-12")}>
+                <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+                  <AlertTriangle className="h-4 w-4 text-[#B91C1C]" />
+                  <span>下单与使用避坑提醒</span>
+                </h3>
+                <ul className="mt-3 space-y-2 text-xs leading-relaxed text-zinc-700">
+                  {parsed.cautions.map((c, idx) => (
+                    <li key={idx} className="flex items-start gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#B91C1C]" /><span>{c}</span></li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </section>
         ) : null}
 

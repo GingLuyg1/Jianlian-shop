@@ -175,3 +175,8 @@ test("TravelEsimProductDetails defines 3 distinct regional themes and passes whi
   assert.match(esimSrc, /双卡手机怎么设置/);
   assert.doesNotMatch(esimSrc, /免税州|48小时内寄出|bitrefill|esimaccess/i);
 });
+
+test("SeoTutorialLandingPage stays stacked above fixed ceramic backdrop", () => {
+  const tutorialSrc = fs.readFileSync("components/tutorials/SeoTutorialLandingPage.tsx", "utf8");
+  assert.match(tutorialSrc, /className="relative z-10 min-h-screen/);
+});

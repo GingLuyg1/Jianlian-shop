@@ -55,7 +55,7 @@ export function SeoTutorialLandingPage(props: {
   ];
 
   return (
-    <div lang={locale} className="min-h-screen bg-[#faf7f2] text-stone-800">
+    <div lang={locale} className="relative z-10 min-h-screen bg-transparent text-stone-800">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
