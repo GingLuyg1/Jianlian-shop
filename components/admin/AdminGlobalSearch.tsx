@@ -353,6 +353,11 @@ export default function AdminGlobalSearch() {
                                 <div className="min-w-0">
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     <span className="truncate font-semibold text-[var(--admin-v2-text-primary)]">{result.title}</span>
+                                    {result.roleLabel === "游客账号" ? (
+                                      <span className="inline-flex items-center rounded-full border border-amber-200/80 bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-700">
+                                        游客账号
+                                      </span>
+                                    ) : null}
                                     {isDisabled && result.subtitle ? (
                                       <span className={cn("inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10.5px] font-semibold", getStatusBadgeClass(result.accountStatus ?? "disabled"))}>
                                         {result.subtitle}
@@ -368,7 +373,7 @@ export default function AdminGlobalSearch() {
                                     {result.businessNo ? (
                                       <span className="truncate font-mono">{result.businessNo}</span>
                                     ) : null}
-                                    {result.roleLabel ? <span>{result.roleLabel}</span> : null}
+                                    {result.roleLabel && result.roleLabel !== "游客账号" ? <span>{result.roleLabel}</span> : null}
                                     {riskNormal && !isDisabled ? (
                                       <span className="inline-flex items-center gap-1 text-emerald-700">
                                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />

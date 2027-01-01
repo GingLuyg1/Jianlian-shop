@@ -32,3 +32,80 @@ test('actual global inventory search returns import_status and no card content',
   const result=await search.runAdminGlobalSearch(c,'B_TEST');const inventory=result.groups.find(g=>g.group==='inventory');
   assert.equal(inventory.results[0].status,'completed');assert.equal(inventory.results[0].subtitle,'可用 0 / 总计 2');assert.equal(inventory.error,undefined);
 });
+
+test('global search backfills guest checkout account profile for super admin without leaking synthetic guest email', async () => {
+  const search = loadTs('lib/admin/global-search.ts', {
+    '@/lib/admin/display-labels': loadTs('lib/admin/display-labels.ts', {}),
+    '@/lib/admin/guest-email': loadTs('lib/admin/guest-email.ts', {}),
+    '@/lib/business/business-ids': { normalizeBusinessKeyword: (v) => v, isUuid: () => false, isLikelyBusinessNo: () => false },
+    '@/lib/security/postgrest-sanitize': loadTs('lib/security/postgrest-sanitize.ts', {}),
+  });
+  const guestUid = '9b971283-5bd6-4056-939c-ff13e2f09ebc';
+  const mockOrders = [
+    {
+      id: 'ord-1',
+      order_no: 'JL202701011733228573',
+      user_id: guestUid,
+      customer_email: 'russyuki57@gmail.com',
+      total_amount: 23.8,
+      currency: 'CNY',
+      status: 'delivered',
+      payment_status: 'paid',
+      created_at: '2027-01-01T17:33:22.717553+00:00',
+    },
+  ];
+  const mockGuestProfile = {
+    id: guestUid,
+    email: 'guest_2f999e7cc560f136_4b5c99868064@guest.jianlian.shop',
+    display_name: null,
+    role: 'user',
+    balance: 0,
+    account_status: 'active',
+    risk_status: 'normal',
+    created_at: '2027-01-01T17:33:17.75422+00:00',
+  };
+  let profileInCalled = false;
+  const makeClient = () => ({
+    from(table) {
+      let mode = 'default';
+      const q = {
+        select() { return q; },
+        or() { return q; },
+        not() { return q; },
+        order() { return q; },
+        limit() { return q; },
+        in(col, values) {
+          if (table === 'profiles' && col === 'id' && values.includes(guestUid)) {
+            profileInCalled = true;
+            mode = 'profile_in';
+          }
+          return q;
+        },
+        then(ok, bad) {
+          let data = [];
+          if (table === 'orders') data = mockOrders;
+          else if (table === 'profiles' && mode === 'profile_in') data = [mockGuestProfile];
+          return Promise.resolve({ data, error: null }).then(ok, bad);
+        },
+      };
+      return q;
+    },
+  });
+
+  const superResult = await search.runAdminGlobalSearch(makeClient(), 'russyuki57@gmail.com', { isSuperAdmin: true });
+  assert.equal(profileInCalled, true);
+  assert.equal(superResult.groups[0].group, 'users');
+  const userItem = superResult.groups[0].results[0];
+  assert.equal(userItem.title, 'rus***@gmail.com');
+  assert.equal(userItem.roleLabel, '游客账号');
+  assert.equal(userItem.amountLabel, '余额 ¥0.00');
+  assert.equal(userItem.ordersHref, '/admin/orders?search=russyuki57%40gmail.com');
+  assert.equal(userItem.href, `/admin/users/${guestUid}`);
+  assert.equal(userItem.exact, true);
+  assert.doesNotMatch(JSON.stringify(superResult), /@guest\.jianlian\.shop/i);
+
+  profileInCalled = false;
+  const nonSuperResult = await search.runAdminGlobalSearch(makeClient(), 'russyuki57@gmail.com', { isSuperAdmin: false });
+  assert.equal(profileInCalled, false);
+  assert.equal(nonSuperResult.groups.some((g) => g.group === 'users'), false);
+});

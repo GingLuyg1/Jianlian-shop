@@ -126,7 +126,7 @@ export async function runAdminGlobalSearch(
     safeQuery<Record<string, unknown>>(() =>
       supabase
         .from("orders")
-        .select("id,order_no,customer_email,total_amount,currency,status,payment_status,created_at")
+        .select("id,order_no,user_id,customer_email,total_amount,currency,status,payment_status,created_at")
         .or(`order_no.ilike.${like},customer_email.ilike.${like}`)
         .order("created_at", { ascending: false })
         .limit(8)
@@ -278,7 +278,7 @@ export async function runAdminGlobalSearch(
       ? safeQuery<Record<string, unknown>>(() =>
           supabase
             .from("orders")
-            .select("id,order_no,customer_email,total_amount,currency,status,payment_status,created_at")
+            .select("id,order_no,user_id,customer_email,total_amount,currency,status,payment_status,created_at")
             .in("id", extraOrderIds)
         )
       : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
@@ -301,6 +301,55 @@ export async function runAdminGlobalSearch(
   const mergedOrderRows = Array.from(mergedOrderRowMap.values());
   const mergedRechargeRows = [...rechargeRows.rows, ...extraRechargeRes.rows];
   const mergedOrderIds = mergedOrderRows.map((row) => String(row.id ?? "")).filter(Boolean);
+
+  // Backfill linked account profiles (including guest checkout accounts whose profiles.email
+  // is synthetic @guest.jianlian.shop) when searching directly by order, recharge, or contact email.
+  const matchedItemOrderIdSet = new Set(matchedItemOrderIds);
+  const directOrderIdSet = new Set(orderRows.rows.map((r) => String(r.id ?? "")));
+  const directLinkedOrders = mergedOrderRows.filter((row) => {
+    const id = String(row.id ?? "");
+    return directOrderIdSet.has(id) || !matchedItemOrderIdSet.has(id);
+  });
+  const linkedContactEmailByUserId = new Map<string, string>();
+  const linkedUserIdSet = new Set<string>();
+  for (const row of directLinkedOrders) {
+    const uid = text(row.user_id);
+    if (!uid) continue;
+    linkedUserIdSet.add(uid);
+    const contactEmail = sanitizeAdminEmail(row.customer_email);
+    if (contactEmail && !linkedContactEmailByUserId.has(uid)) {
+      linkedContactEmailByUserId.set(uid, contactEmail);
+    }
+  }
+  for (const row of mergedRechargeRows) {
+    const uid = text(row.user_id);
+    if (!uid) continue;
+    linkedUserIdSet.add(uid);
+    const contactEmail = sanitizeAdminEmail(row.user_email);
+    if (contactEmail && !linkedContactEmailByUserId.has(uid)) {
+      linkedContactEmailByUserId.set(uid, contactEmail);
+    }
+  }
+  const existingUserIds = new Set(userRows.rows.map((r) => String(r.id ?? "")));
+  const missingLinkedUserIds = Array.from(linkedUserIdSet)
+    .filter((uid) => uid && !existingUserIds.has(uid))
+    .slice(0, 8);
+  const linkedUserRes =
+    isSuperAdmin && missingLinkedUserIds.length > 0
+      ? await safeQuery<Record<string, unknown>>(() =>
+          supabase
+            .from("profiles")
+            .select("id,email,display_name,role,balance,account_status,risk_status,created_at")
+            .in("id", missingLinkedUserIds)
+        )
+      : { rows: [] as Record<string, unknown>[], error: undefined as string | undefined };
+  const mergedUserRowMap = new Map<string, Record<string, unknown>>();
+  for (const row of [...userRows.rows, ...linkedUserRes.rows]) {
+    const id = String(row.id ?? "");
+    if (!id || mergedUserRowMap.has(id)) continue;
+    mergedUserRowMap.set(id, row);
+  }
+  const mergedUserRows = Array.from(mergedUserRowMap.values());
 
   const orderItemSummaryMap = new Map<string, string>();
   if (mergedOrderIds.length > 0) {
@@ -598,18 +647,19 @@ export async function runAdminGlobalSearch(
           {
             group: "users" as const,
             label: GROUP_LABELS.users,
-            error: userRows.error,
+            error: userRows.error || linkedUserRes.error,
             results: sortResults(
-              userRows.rows.map((row) => {
+              mergedUserRows.map((row) => {
                 const userId = String(row.id);
                 const rawEmail = text(row.email);
                 const isGuest = isSyntheticGuestEmail(rawEmail);
-                const cleanEmail = sanitizeAdminEmail(rawEmail);
+                const linkedContactEmail = linkedContactEmailByUserId.get(userId) ?? null;
+                const cleanEmail = sanitizeAdminEmail(rawEmail) ?? linkedContactEmail;
                 const maskedEmail = emailLabel(cleanEmail);
                 const displayName = text(row.display_name);
                 const title = displayName ?? maskedEmail ?? (isGuest ? "游客用户" : "用户");
                 const balanceLabel = money(row.balance, "CNY");
-                const roleText = row.role ? detailLabel(row.role) : null;
+                const roleText = isGuest ? "游客账号" : (row.role ? detailLabel(row.role) : null);
                 const accountStatusText =
                   row.account_status && String(row.account_status) !== "active"
                     ? statusLabel(row.account_status)
