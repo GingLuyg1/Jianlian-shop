@@ -20,6 +20,7 @@ test("Unified supplier stock audit runs active suppliers serially, excludes depr
     "didipifa",
     "xingxuan",
     "xiamuid",
+    "tigeracc",
     "fivemail",
     "simcardhome",
     "fivesim",

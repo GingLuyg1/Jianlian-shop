@@ -33,6 +33,7 @@ export const UNIFIED_SUPPLIER_ORDER = Object.freeze([
   { key: "didipifa", label: "滴滴批发网", timeoutMs: 6 * 60_000 },
   { key: "xingxuan", label: "星选", timeoutMs: 3 * 60_000 },
   { key: "xiamuid", label: "下木", timeoutMs: 5 * 60_000 },
+  { key: "tigeracc", label: "老虎网", timeoutMs: 8 * 60_000 },
   { key: "fivemail", label: "5mail 接码", timeoutMs: 4 * 60_000 },
   { key: "simcardhome", label: "国际 SIM 卡", timeoutMs: 6 * 60_000 },
   { key: "fivesim", label: "5SIM 全球接码", timeoutMs: 8 * 60_000 },
@@ -112,13 +113,14 @@ export function parseSupplierOutputSummary(key, stdout, stderr) {
     const missingNote = missing > 0 ? `，上游下架 ${missing}` : "";
     return `更新 ${updated} 规格（在售 ${active + failover} / 售罄 ${soldOut}${missingNote}）`;
   }
-  if ((key === "xingxuan" || key === "xiamuid") && kv) {
+  if ((key === "xingxuan" || key === "xiamuid" || key === "tigeracc") && kv) {
     const skus = kv.updatedSkus ?? 0;
     const prods = kv.updatedProducts ?? 0;
     const soldOut = kv.markedSoldOut ?? 0;
     const restored = kv.restoredActive ?? 0;
-    const priceChanged = key === "xiamuid" ? Number(kv.priceChanged ?? 0) : 0;
-    const priceAlertCount = key === "xiamuid" ? Number(kv.priceAlertCount ?? 0) : 0;
+    const trackPrice = key === "xiamuid" || key === "tigeracc";
+    const priceChanged = trackPrice ? Number(kv.priceChanged ?? 0) : 0;
+    const priceAlertCount = trackPrice ? Number(kv.priceAlertCount ?? 0) : 0;
     const statusNote = soldOut || restored ? `，售罄 ${soldOut} / 恢复 ${restored}` : "";
     const priceNote = priceChanged > 0 ? `，底价变动 ${priceChanged}` : "";
     const alertNote = priceAlertCount > 0 ? `，⚠️底价超限 ${priceAlertCount}` : "";
@@ -384,7 +386,7 @@ function defaultExecuteSupplier(item, runnerPath) {
       ? [item.key]
       : item.key === "simcardhome"
         ? [path.resolve("scripts/ops/monitor-simcardhome-stock.mjs"), "--scope=all", "--apply-stock"]
-        : ["didipifa", "kuajingzy", "xingxuan", "xiamuid"].includes(item.key)
+        : ["didipifa", "kuajingzy", "xingxuan", "xiamuid", "tigeracc"].includes(item.key)
           ? [path.resolve(`scripts/ops/sync-${item.key}-stock-snapshots.mjs`)]
           : [path.resolve("scripts/ops/supplier-stock-round.ts"), item.key];
 

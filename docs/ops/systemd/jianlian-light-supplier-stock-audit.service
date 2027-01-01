@@ -1,11 +1,11 @@
 [Unit]
-Description=Jianlian light serial supplier stock audit (didipifa, xingxuan, xiamuid)
+Description=Jianlian light serial supplier stock audit (didipifa, xingxuan, xiamuid, tigeracc)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/lib/jianlian-stock-1212/run unified --only=didipifa,xingxuan,xiamuid --telegram-on-change-only --label=轻量发卡巡检 --state-path=/var/lib/jianlian/last-light-stock-audit.json
+ExecStart=/usr/local/lib/jianlian-stock-1212/run unified --only=didipifa,xingxuan,xiamuid,tigeracc --telegram-on-change-only --label=轻量发卡巡检 --state-path=/var/lib/jianlian/last-light-stock-audit.json
 TimeoutStartSec=15min
 Nice=5
 StandardOutput=journal

@@ -20,6 +20,10 @@ function loadRefreshModule() {
       createXiamuidClient: () => { throw new Error("unexpected network"); },
       isXiamuidConfigured: () => false,
     },
+    "@/lib/providers/tigeracc/client": {
+      createTigeraccClient: () => { throw new Error("unexpected network"); },
+      isTigeraccConfigured: () => false,
+    },
   });
 }
 

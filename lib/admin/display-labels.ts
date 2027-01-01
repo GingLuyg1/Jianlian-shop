@@ -434,6 +434,15 @@ const supplierErrorCodeLabels: Record<string, string> = {
   XIAMUID_PAYMENT_OUTCOME_UNKNOWN: '下木供应链扣款结果待核实',
   XIAMUID_DELIVERY_PENDING: '下木供应链出货待核实',
   XIAMUID_DELIVERY_CONTENT_EMPTY_AFTER_SANITIZE: '下木供应链交付内容清洗后为空，需人工核查',
+  TIGERACC_NOT_CONFIGURED: '老虎网 API 凭证未配置',
+  TIGERACC_ORDER_COST_CAP_EXCEEDED: '老虎网订单成本超过单笔安全上限（¥500），已转人工审核',
+  TIGERACC_UNIT_COST_EXCEEDED: '老虎网实时单价超出成本保护上限',
+  TIGERACC_OUT_OF_STOCK: '老虎网实时库存不足',
+  TIGERACC_SKU_NOT_FOUND: '老虎网规格不存在或已下架',
+  TIGERACC_UPSTREAM_UNAVAILABLE: '老虎网上游暂不可用',
+  TIGERACC_PAYMENT_OUTCOME_UNKNOWN: '老虎网扣款结果待核实',
+  TIGERACC_DELIVERY_PENDING: '老虎网出货待核实',
+  TIGERACC_DELIVERY_CONTENT_EMPTY_AFTER_SANITIZE: '老虎网交付内容清洗后为空，需人工核查',
   SUPPLIER_TIMEOUT: '上游接口超时',
   SUPPLIER_NETWORK_ERROR: '上游网络连接失败',
   SUPPLIER_HTTP_ERROR: '上游接口返回错误',
@@ -450,6 +459,7 @@ const supplierErrorPrefixes: Array<[string, string]> = [
   ['DIDIPIFA_', '滴滴批发网'],
   ['XINGXUAN_', '星选AI'],
   ['XIAMUID_', '下木供应链'],
+  ['TIGERACC_', '老虎网'],
   ['SUPPLIER_', '上游'],
 ];
 export function supplierErrorCodeLabel(value: unknown): string {
@@ -467,6 +477,11 @@ export function supplierErrorCodeLabel(value: unknown): string {
   if (xiamuidHttp) {
     const stage = xiamuidHttp[1] === 'CATALOG' ? '取价' : xiamuidHttp[1] === 'ORDER' ? '下单' : '查单';
     return `下木供应链 ${stage}异常（HTTP ${xiamuidHttp[2]}）`;
+  }
+  const tigeraccHttp = upper.match(/^TIGERACC_(CATALOG|ORDER|QUERY)_HTTP_([45][0-9]{2})$/);
+  if (tigeraccHttp) {
+    const stage = tigeraccHttp[1] === 'CATALOG' ? '取价' : tigeraccHttp[1] === 'ORDER' ? '下单' : '查单';
+    return `老虎网 ${stage}异常（HTTP ${tigeraccHttp[2]}）`;
   }
   const fivemailCodeMatch = upper.match(/^FIVEMAIL_CODE_(\d+)$/);
   if (fivemailCodeMatch) return `5mail 上游返回错误 (${fivemailCodeMatch[1]})`;

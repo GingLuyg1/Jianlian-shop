@@ -6,6 +6,7 @@ import { isAutoDeliveryType } from "@/lib/orders/delivery-attention";
 import { isFivemailAutoPurchaseEnabled } from "@/lib/providers/fivemail/client";
 import { parseEsimaccessMaxOrderQuantity } from "@/lib/providers/esimaccess/protocol.mjs";
 import { parseXiamuidMaxOrderQuantity } from "@/lib/providers/xiamuid/client";
+import { parseTigeraccMaxOrderQuantity } from "@/lib/providers/tigeracc/client";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -136,5 +137,17 @@ export async function verifySupplierOrderFulfillmentReadiness(
 
   // Never block checkout on upstream supplier readiness; post-payment fulfillment
   // enforces all procurement safety rails and escalates failures to manual handling.
+  if (supplier === "tigeracc") {
+    const maxQty = parseTigeraccMaxOrderQuantity();
+    if (input.quantity > maxQty) {
+      return {
+        ok: false,
+        code: "TIGERACC_QUANTITY_LIMIT_EXCEEDED",
+        message: `该商品单笔最多购买 ${maxQty} 件，请调整数量或分批下单`,
+        status: 400,
+      };
+    }
+  }
+
   return { ok: true };
 }

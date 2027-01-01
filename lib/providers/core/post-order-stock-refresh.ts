@@ -9,11 +9,12 @@ import { createDidipifaClient } from "@/lib/providers/didipifa/client";
 import { fetchFivemailShopProductInfo } from "@/lib/providers/fivemail/client";
 import { createXingxuanClient } from "@/lib/providers/xingxuan/client";
 import { createXiamuidClient, isXiamuidConfigured } from "@/lib/providers/xiamuid/client";
+import { createTigeraccClient, isTigeraccConfigured } from "@/lib/providers/tigeracc/client";
 
 const BITREFILL_DEFAULT_RESTOCK_QTY = 99;
 const REFRESH_TIMEOUT_MS = 10_000;
 
-type SupportedSupplier = "bitrefill" | "kuajingzy" | "didipifa" | "xingxuan" | "xiamuid" | "fivemail";
+type SupportedSupplier = "bitrefill" | "kuajingzy" | "didipifa" | "xingxuan" | "xiamuid" | "tigeracc" | "fivemail";
 
 const SUPPORTED_SUPPLIERS = new Set<string>([
   "bitrefill",
@@ -21,6 +22,7 @@ const SUPPORTED_SUPPLIERS = new Set<string>([
   "didipifa",
   "xingxuan",
   "xiamuid",
+  "tigeracc",
   "fivemail",
 ]);
 
@@ -196,6 +198,36 @@ async function defaultFetchLiveSupplierStock(
           if (vn < 0) return 999;
           return Math.floor(vn);
         }
+      }
+      return null;
+    }
+    const n = Number(detail?.stock);
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  }
+
+  if (supplier === "tigeracc") {
+    if (!isTigeraccConfigured() || !supplierProductId) {
+      return null;
+    }
+    const detail = await createTigeraccClient().getProduct(supplierProductId);
+    if (supplierSku && Array.isArray(detail.skuVariants) && detail.skuVariants.length > 0) {
+      const matched = detail.skuVariants.find((v) => {
+        const rec = asRecord(v);
+        const candidates = [rec.id, rec.sku_id, rec.sku, rec.code]
+          .map((x) => String(x ?? "").trim())
+          .filter(Boolean);
+        return candidates.includes(supplierSku);
+      });
+      if (!matched) return 0;
+      const rec = asRecord(matched);
+      if (rec.isActive === false || rec.is_active === false) return 0;
+      const stockStatus = String(rec.stockStatus ?? rec.stock_status ?? "").trim().toLowerCase();
+      if (["out_of_stock", "sold_out", "empty", "unavailable"].includes(stockStatus)) return 0;
+      if (stockStatus === "unlimited") return 999;
+      const rawQty = rec.stockQuantity ?? rec.stock_quantity ?? rec.stock ?? rec.available_stock ?? rec.inventory ?? rec.qty;
+      if (rawQty !== null && rawQty !== undefined && rawQty !== "") {
+        const vn = Number(rawQty);
+        if (Number.isFinite(vn)) return vn < 0 ? 999 : Math.floor(vn);
       }
       return null;
     }

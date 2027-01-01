@@ -97,7 +97,7 @@ export function getDeliveryErrorMessage(error: unknown, fallback = "自动发货
 const CUSTOMER_DELIVERY_FALLBACK = "订单已支付成功，自动发货暂未完成，系统已安排客服人工为您处理，请稍候或联系在线客服";
 
 const INTERNAL_DELIVERY_DETAIL_RE =
-  /bitrefill|5sim|fivesim|fivemail|5mail|kuajingzy|didipifa|xingxuan|xiamuid|下木|hanfolk|daju|simcardhome|snpay|liuhaoyi|上游|供应商|进价|成本风控|后台|人工停售|停售该规格|补充余额|账户余额不足|未启用|采购结果|migration|数据库初始化|service\s*role|schema\s*cache|pgrst|42p01|42883/i;
+  /bitrefill|5sim|fivesim|fivemail|5mail|kuajingzy|didipifa|xingxuan|xiamuid|tigeracc|5ee\.ee|泰格|老虎网|下木|hanfolk|daju|simcardhome|snpay|liuhaoyi|上游|供应商|进价|成本风控|后台|人工停售|停售该规格|补充余额|账户余额不足|未启用|采购结果|migration|数据库初始化|service\s*role|schema\s*cache|pgrst|42p01|42883/i;
 
 /**
  * Returns a strict white-label customer-safe delivery notice.
