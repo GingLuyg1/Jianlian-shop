@@ -7,12 +7,14 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
   LockKeyhole,
   Mail,
   Sparkles,
+  X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -386,6 +388,10 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
       setError("邀请关系绑定失败，请联系客服核实。");
     else if (reason === "invalid_link")
       setError("登录链接已过期或无效，请重新登录。");
+    else if (reason === "google_failed")
+      setError("Google 授权验证失败，请稍后重试或改用邮箱登录。");
+    else if (reason === "google_cancelled")
+      setError("已取消 Google 登录，您可以重新尝试或改用邮箱登录。");
     else if (reason === "config") setError("登录服务暂时不可用。");
   }, [searchParams]);
 
@@ -665,6 +671,42 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
 
   return (
     <main ref={authMainRef} className="relative min-h-screen overflow-hidden bg-[#fff6ee] text-foreground">
+      {error || message ? (
+        <div
+          data-testid="auth-top-alert"
+          className="pointer-events-none fixed inset-x-0 top-5 z-50 flex justify-center px-4"
+        >
+          <div
+            role={error ? "alert" : "status"}
+            aria-live="polite"
+            className={cn(
+              "pointer-events-auto flex w-fit max-w-[min(480px,calc(100vw-32px))] items-center gap-2.5 rounded-2xl border px-4 py-2.5 text-sm font-medium shadow-[0_14px_40px_-10px_rgba(15,23,42,0.22)] backdrop-blur-md transition-all",
+              error
+                ? "border-rose-200/95 bg-white/95 text-rose-700 ring-1 ring-rose-100"
+                : "border-emerald-200/95 bg-white/95 text-emerald-700 ring-1 ring-emerald-100"
+            )}
+          >
+            {error ? (
+              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" aria-hidden="true" />
+            )}
+            <span className="leading-5">{error || message}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setMessage("");
+              }}
+              aria-label="关闭提示"
+              className="ml-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {/* 优化后的高级暖色微光背景 */}
       <div
         className="pointer-events-none fixed -left-32 -top-32 h-[520px] w-[520px] rounded-full opacity-70"
@@ -679,7 +721,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
         style={{ background: "radial-gradient(circle, rgba(255,207,158,0.7) 0%, rgba(255,232,209,0.3) 48%, transparent 74%)" }}
       />
 
-      <div className="relative mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 py-6">
+      <div className="relative mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 py-4">
         <div className="flex items-center justify-between gap-2">
           {isAdminHost ? (
             <div className="inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-orange-200/60 backdrop-blur">
@@ -698,7 +740,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
           {!isAdminHost ? <StorefrontLocaleToggle variant="auth" /> : null}
         </div>
 
-        <div className="grid flex-1 items-center gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_430px]">
+        <div className="grid flex-1 items-center gap-8 py-3 lg:grid-cols-[minmax(0,1fr)_430px] lg:py-4">
           {/* 左侧暖瓷液态玻璃互动角色舞台（静态直出，零加载塌陷，色温与全站暖瓷焦糖体系高度统一） */}
           <section className="hidden lg:block">
             <div
@@ -779,14 +821,14 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
           {/* 右侧表单卡片 */}
           <section className="w-full">
             <div className="mx-auto max-w-[430px] rounded-[32px] border border-white/90 bg-white/80 p-2 shadow-[0_28px_90px_rgba(15,23,42,0.14)] ring-1 ring-orange-100/60 backdrop-blur-xl">
-              <div className="rounded-[26px] border border-orange-50 bg-white/90 p-6 sm:p-7">
-                <div className="mb-6 flex items-center gap-3">
+              <div className="rounded-[26px] border border-orange-50 bg-white/90 p-5 sm:p-6">
+                <div className="mb-4 flex items-center gap-3">
                   <img
                     src="/assets/jianlian-brand-logo-96-v2.webp"
                     alt="Jianlian"
-                    width={44}
-                    height={44}
-                    className="h-11 w-11 rounded-2xl object-cover shadow-xs ring-1 ring-orange-200/50"
+                    width={40}
+                    height={40}
+                    className="h-10 w-10 rounded-2xl object-cover shadow-xs ring-1 ring-orange-200/50"
                   />
                   <div>
                     <h1 className="text-xl font-black leading-tight tracking-tight text-slate-900">
@@ -800,7 +842,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
 
                 {/* 后台独立域名仅保留管理员邮箱登录，隐藏被 404 隔离的 C 端注册入口 */}
                 {!isAdminHost ? (
-                  <div className="relative mb-6 flex rounded-2xl bg-slate-100/90 p-1">
+                  <div className="relative mb-4 flex rounded-2xl bg-slate-100/90 p-1">
                     <div
                       className={cn(
                         "absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-spring-soft",
@@ -813,7 +855,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                       type="button"
                       onClick={() => switchMode("login")}
                       className={cn(
-                        "relative z-10 flex h-10 flex-1 items-center justify-center rounded-xl text-sm font-semibold transition-colors duration-200",
+                        "relative z-10 flex h-9 flex-1 items-center justify-center rounded-xl text-sm font-semibold transition-colors duration-200",
                         !isRegister
                           ? "text-primary"
                           : "text-slate-500 hover:text-slate-700"
@@ -825,7 +867,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                       type="button"
                       onClick={() => switchMode("register")}
                       className={cn(
-                        "relative z-10 flex h-10 flex-1 items-center justify-center rounded-xl text-sm font-semibold transition-colors duration-200",
+                        "relative z-10 flex h-9 flex-1 items-center justify-center rounded-xl text-sm font-semibold transition-colors duration-200",
                         isRegister
                           ? "text-primary"
                           : "text-slate-500 hover:text-slate-700"
@@ -836,25 +878,26 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                   </div>
                 ) : null}
 
-                <div className="mb-5 transition-all duration-200">
-                  <h2 className="text-2xl font-black text-slate-900">
-                    {isAdminHost ? "管理后台登录" : isRegister ? "创建新账号" : "欢迎回来"}
-                  </h2>
-                  {isAdminHost ? (
+                {isAdminHost ? (
+                  <div className="mb-4 transition-all duration-200">
+                    <h2 className="text-2xl font-black text-slate-900">管理后台登录</h2>
                     <p className="mt-1 text-xs text-slate-500">
                       仅限已授权管理员使用邮箱与密码登录，登录后将按策略核验 2FA。
                     </p>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
 
                 <>
                     <form
                       onSubmit={handleSubmit}
-                      className="space-y-4 transition-opacity duration-200"
+                      className={cn(
+                        isRegister ? "space-y-3" : "space-y-4",
+                        "transition-opacity duration-200"
+                      )}
                     >
                       <div className="space-y-1.5">
                         <Label htmlFor="email">邮箱</Label>
-                        <div className="group flex h-11 w-full items-center rounded-xl border border-slate-200/90 bg-white/95 px-3.5 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+                        <div className="group flex h-10 w-full items-center rounded-xl border border-slate-200/90 bg-white/95 px-3.5 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
                           <Mail className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-focus-within:text-primary mr-3" />
                           <input
                             id="email"
@@ -906,7 +949,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                                 </span>
                               ) : null}
                             </div>
-                            <div className="group flex h-11 w-full items-center rounded-xl border border-slate-200/90 bg-white/95 px-3.5 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+                            <div className="group flex h-10 w-full items-center rounded-xl border border-slate-200/90 bg-white/95 px-3.5 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
                               <KeyRound className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-focus-within:text-primary mr-3" />
                               <input
                                 id="emailOtp"
@@ -947,7 +990,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
 
                       <div className="space-y-1.5">
                         <Label htmlFor="password">密码</Label>
-                        <div className="group flex h-11 w-full items-center rounded-xl border border-slate-200/90 bg-white/95 px-3.5 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+                        <div className="group flex h-10 w-full items-center rounded-xl border border-slate-200/90 bg-white/95 px-3.5 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
                           <LockKeyhole className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-focus-within:text-primary mr-3" />
                           <input
                             id="password"
@@ -986,7 +1029,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                         {isRegister ? (
                           <p
                             className={cn(
-                              "text-xs leading-relaxed",
+                              "text-[11px] leading-4",
                               password.length > 0 && validateAuthPassword(password)
                                 ? "text-red-600 font-medium"
                                 : "text-slate-500"
@@ -1030,9 +1073,9 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                         )}
                       >
                         <div className="min-h-0 overflow-hidden">
-                          <div className="space-y-4 pt-1 pb-1 px-1 -mx-1">
+                          <div className="space-y-3 pt-0.5 pb-0.5 px-1 -mx-1">
                           {/* 共享槽位：注册时若开启 Cloudflare Turnstile，先借用邀请码区域完成人机验证；验证通过后无缝过渡覆盖为「邀请码（选填）」输入框，零高度跳动 */}
-                          <div className="relative min-h-[68px]">
+                          <div className="relative min-h-[62px]">
                             {cfRequiredForRegister ? (
                               <div
                                 aria-hidden={showInviteSlot}
@@ -1088,7 +1131,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                                   </span>
                                 ) : null}
                               </div>
-                              <div className="group flex h-11 w-full items-center rounded-xl border border-slate-200/90 bg-white/95 px-3.5 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+                              <div className="group flex h-10 w-full items-center rounded-xl border border-slate-200/90 bg-white/95 px-3.5 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
                                 <KeyRound className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-focus-within:text-primary mr-3" />
                                 <input
                                   id="inviteCode"
@@ -1103,7 +1146,7 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                               </div>
                             </div>
                           </div>
-                          <div className="flex items-start gap-3 rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5">
+                          <div className="flex items-start gap-3 rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2">
                             <Checkbox
                               id="acceptedTerms"
                               aria-label="我已阅读并同意用户协议和隐私政策"
@@ -1137,30 +1180,10 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
                         </div>
                       </div>
 
-                      {error ? (
-                        <div
-                          role="alert"
-                          aria-live="polite"
-                          className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-600"
-                        >
-                          {error}
-                        </div>
-                      ) : null}
-
-                      {message ? (
-                        <div
-                          role="status"
-                          aria-live="polite"
-                          className="rounded-xl border border-green-200 bg-green-50 px-3.5 py-2.5 text-xs text-green-700"
-                        >
-                          {message}
-                        </div>
-                      ) : null}
-
                       <Button
                         ref={submitBtnRef}
                         type="submit"
-                        className="h-11 w-full rounded-xl text-sm font-semibold"
+                        className="h-10 w-full rounded-xl text-sm font-semibold"
                         disabled={loading}
                       >
                         {loading
@@ -1173,14 +1196,16 @@ export default function AuthScreen({ mode: initialMode, isAdminHost = false }: A
 
                     {/* 后台独立域名隐藏 C 端第三方 Google 登录按钮（/api/auth/google 在后台白名单外） */}
                     {!isAdminHost ? (
-                      <div className="mt-3">
+                      <div className="mt-2.5">
                         <AlternateLoginMethods
                           mode={effectiveMode}
-                          redirectTo={
-                            redirectTo === "/" ? "/account" : redirectTo
-                          }
+                          redirectTo={postLoginTarget}
                           inviteCode={inviteCode}
                           acceptedTerms={acceptedTerms}
+                          onError={(errMsg) => {
+                            setMessage("");
+                            setError(errMsg);
+                          }}
                         />
                       </div>
                     ) : null}

@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     // Missing signing configuration must stop invited signup before contacting Google.
     const intent = invite ? signGoogleSignupIntent(invite, process.env.AUTH_OAUTH_INTENT_SECRET) : null;
     const callback = new URL("/auth/callback", getAuthSiteOrigin(siteOrigin));
-    callback.searchParams.set("next", getSafeInternalRedirect(typeof body.next === "string" ? body.next : null, "/account"));
+    callback.searchParams.set("next", getSafeInternalRedirect(typeof body.next === "string" ? body.next : null, "/"));
     if (intent) {
       const registration = readGoogleSignupIntent(intent, process.env.AUTH_OAUTH_INTENT_SECRET);
       if (!registration) throw new Error("GOOGLE_SIGNUP_INTENT_UNAVAILABLE");

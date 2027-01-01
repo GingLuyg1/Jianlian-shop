@@ -15,7 +15,10 @@ function finish(response: NextResponse) {
   return response;
 }
 
-function loginError(siteOrigin: string, reason: "config" | "invalid_link" | "restricted" | "invite") {
+function loginError(
+  siteOrigin: string,
+  reason: "config" | "invalid_link" | "restricted" | "invite" | "google_failed" | "google_cancelled"
+) {
   const target = new URL("/login", siteOrigin);
   target.searchParams.set("auth_error", reason);
   return finish(NextResponse.redirect(target));
@@ -29,10 +32,26 @@ export async function GET(request: NextRequest) {
     requestUrl.searchParams.get("next") ??
       requestUrl.searchParams.get("redirect") ??
       requestUrl.searchParams.get("returnTo"),
-    "/account"
+    "/"
   );
 
   if (!hasSupabaseServerConfig()) return loginError(siteOrigin, "config");
+  const oauthError = (requestUrl.searchParams.get("error") ?? "").trim().toLowerCase();
+  const oauthErrorDescription = (requestUrl.searchParams.get("error_description") ?? "").trim().toLowerCase();
+  if (oauthError) {
+    if (oauthError === "access_denied") {
+      return loginError(siteOrigin, "google_cancelled");
+    }
+    if (
+      oauthError === "server_error" ||
+      oauthError === "temporarily_unavailable" ||
+      oauthErrorDescription.includes("exchange external code") ||
+      oauthErrorDescription.includes("oauth")
+    ) {
+      return loginError(siteOrigin, "google_failed");
+    }
+    return loginError(siteOrigin, "invalid_link");
+  }
   if (!code) return loginError(siteOrigin, "invalid_link");
 
   const supabase = getSupabaseServerClient();

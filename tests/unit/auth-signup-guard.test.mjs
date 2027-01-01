@@ -41,12 +41,27 @@ test("Google OAuth routes remain wired to NEXT_PUBLIC_GOOGLE_AUTH_ENABLED and AU
   assert.match(googleStart, /AUTH_OAUTH_INTENT_SECRET/);
   assert.match(googleStart, /getRequestSiteOrigin\(request\)/);
   assert.doesNotMatch(googleStart, /new URL\(request\.url\)\.origin/);
+  assert.match(googleStart, /getSafeInternalRedirect\(typeof body\.next === "string" \? body\.next : null, "\/"\)/);
   assert.match(callback, /AUTH_OAUTH_INTENT_SECRET/);
   assert.match(callback, /provider === "google"/);
+  assert.match(callback, /"google_failed"/);
+  assert.match(callback, /"google_cancelled"/);
+  assert.match(callback, /requestUrl\.searchParams\.get\("returnTo"\),\s*"\/"/);
   assert.match(button, /NEXT_PUBLIC_GOOGLE_AUTH_ENABLED/);
   assert.match(button, /GoogleMark/);
   assert.match(button, /serverError/);
   assert.match(button, /或使用快捷登录/);
+  assert.match(button, /onError\?: \(message: string\) => void/);
+
+  const authScreen = fs.readFileSync(
+    path.join(rootDir, "components/auth/AuthScreen.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(authScreen, /欢迎回来/);
+  assert.doesNotMatch(authScreen, /创建新账号/);
+  assert.match(authScreen, /data-testid="auth-top-alert"/);
+  assert.match(authScreen, /reason === "google_failed"/);
+  assert.match(authScreen, /redirectTo=\{postLoginTarget\}/);
 });
 
 test("Before User Created Auth Hook migration enforces strict ACL, search_path, allowlist, and 403 reject", () => {

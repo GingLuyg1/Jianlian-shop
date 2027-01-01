@@ -10,6 +10,7 @@ type Props = {
   redirectTo: string;
   inviteCode: string;
   acceptedTerms: boolean;
+  onError?: (message: string) => void;
 };
 
 const googleEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
@@ -48,10 +49,20 @@ export default function AlternateLoginMethods({
   redirectTo,
   inviteCode,
   acceptedTerms,
+  onError,
 }: Props) {
   const isRegister = mode === "register";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const reportError = (msg: string) => {
+    if (onError) {
+      setError("");
+      onError(msg);
+    } else {
+      setError(msg);
+    }
+  };
 
   useEffect(() => {
     const onPageShow = () => setBusy(false);
@@ -63,13 +74,14 @@ export default function AlternateLoginMethods({
 
   async function googleLogin() {
     setError("");
+    onError?.("");
     if (busy) return;
     if (isRegister && !acceptedTerms) {
-      setError("请先同意用户协议和隐私政策。");
+      reportError("请先同意用户协议和隐私政策。");
       return;
     }
     if (!hasSupabaseConfig()) {
-      setError("登录服务尚未配置。");
+      reportError("登录服务尚未配置。");
       return;
     }
     setBusy(true);
@@ -93,20 +105,20 @@ export default function AlternateLoginMethods({
           typeof result?.error === "string" && result.error.trim()
             ? result.error.trim()
             : "Google 登录暂时不可用，请使用邮箱登录。";
-        setError(serverError);
+        reportError(serverError);
         setBusy(false);
         return;
       }
       window.location.assign(result.url);
       // Supabase redirects the browser to Google; completion happens in /auth/callback.
     } catch {
-      setError("Google 登录暂时不可用，请使用邮箱登录。");
+      reportError("Google 登录暂时不可用，请使用邮箱登录。");
       setBusy(false);
     }
   }
 
   return (
-    <div className="mt-4 space-y-3" data-testid="alternate-login-methods">
+    <div className="mt-3 space-y-2.5" data-testid="alternate-login-methods">
       <div className="flex items-center gap-3">
         <span className="h-px flex-1 bg-slate-200/80" aria-hidden="true" />
         <span className="shrink-0 text-[11px] font-medium tracking-wide text-slate-400">
@@ -118,7 +130,7 @@ export default function AlternateLoginMethods({
         type="button"
         onClick={() => void googleLogin()}
         disabled={busy}
-        className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200/90 bg-gradient-to-b from-white to-slate-50/70 px-4 text-sm font-medium text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_8px_-4px_rgba(15,23,42,0.12)] transition-all duration-150 hover:border-slate-300 hover:from-white hover:to-slate-50 hover:text-slate-900 hover:shadow-[0_4px_14px_-6px_rgba(15,23,42,0.18)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65"
+        className="flex h-10 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200/90 bg-gradient-to-b from-white to-slate-50/70 px-4 text-sm font-medium text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_8px_-4px_rgba(15,23,42,0.12)] transition-all duration-150 hover:border-slate-300 hover:from-white hover:to-slate-50 hover:text-slate-900 hover:shadow-[0_4px_14px_-6px_rgba(15,23,42,0.18)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-65"
       >
         {busy ? (
           <>
