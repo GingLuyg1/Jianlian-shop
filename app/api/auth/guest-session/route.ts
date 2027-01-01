@@ -127,6 +127,7 @@ export async function POST(request: Request) {
       app_metadata: {
         is_guest: true,
         contact_email: contactEmail,
+        signup_source: "server_guest",
       },
       user_metadata: {
         is_guest: true,

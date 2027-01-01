@@ -110,10 +110,15 @@ export async function POST(request: Request) {
     }
 
     // Create confirmed formal member account in one atomic Admin API step.
+    // Stamp immutable app_metadata.signup_source so the Before User Created Auth Hook
+    // can reliably distinguish server-verified signups from direct anon /auth/v1/signup calls.
     const { data: created, error: createError } = await service.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
+      app_metadata: {
+        signup_source: "server_verified",
+      },
       user_metadata: {
         ...(normalizedInviteCode ? { invite_code: normalizedInviteCode } : {}),
       },
