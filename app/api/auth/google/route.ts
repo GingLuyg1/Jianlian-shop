@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSafeInternalRedirect } from "@/lib/auth/redirect";
-import { getAuthSiteOrigin } from "@/lib/auth/site-origin";
+import { getAuthSiteOrigin, getRequestSiteOrigin } from "@/lib/auth/site-origin";
 import { GOOGLE_INVITE_CODE, GOOGLE_SIGNUP_COOKIE, GOOGLE_SIGNUP_MAX_AGE, signGoogleSignupIntent, readGoogleSignupIntent } from "@/lib/auth/google-signup-intent";
 import { checkRateLimit, getRequestSourceKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const origin = new URL(request.url).origin;
-  if (request.headers.get("origin") !== origin) return NextResponse.json({ error: "请求来源无效。" }, { status: 403 });
+  const siteOrigin = getRequestSiteOrigin(request);
+  const requestOriginHeader = request.headers.get("origin")?.trim() || "";
+  if (!requestOriginHeader || requestOriginHeader !== siteOrigin) {
+    return NextResponse.json({ error: "请求来源无效，请刷新页面后重试。" }, { status: 403 });
+  }
   if (process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED !== "true" || !hasSupabaseServerConfig()) {
     return NextResponse.json({ error: "Google 登录尚未配置。" }, { status: 503 });
   }
@@ -26,7 +29,7 @@ export async function POST(request: Request) {
   try {
     // Missing signing configuration must stop invited signup before contacting Google.
     const intent = invite ? signGoogleSignupIntent(invite, process.env.AUTH_OAUTH_INTENT_SECRET) : null;
-    const callback = new URL("/auth/callback", getAuthSiteOrigin(origin));
+    const callback = new URL("/auth/callback", getAuthSiteOrigin(siteOrigin));
     callback.searchParams.set("next", getSafeInternalRedirect(typeof body.next === "string" ? body.next : null, "/account"));
     if (intent) {
       const registration = readGoogleSignupIntent(intent, process.env.AUTH_OAUTH_INTENT_SECRET);
@@ -40,7 +43,7 @@ export async function POST(request: Request) {
     const response = NextResponse.json({ url: data.url });
     response.headers.set("Cache-Control", "no-store");
     response.cookies.set(GOOGLE_SIGNUP_COOKIE, intent ?? "", {
-      httpOnly: true, secure: origin.startsWith("https:"), sameSite: "lax", path: "/auth",
+      httpOnly: true, secure: siteOrigin.startsWith("https:"), sameSite: "lax", path: "/auth",
       maxAge: intent ? GOOGLE_SIGNUP_MAX_AGE : 0,
     });
     return response;

@@ -1,11 +1,10 @@
 ﻿"use client";
 import { statusLabel } from '@/lib/admin/display-labels';
 
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronUp, Loader2, Search, UserCheck, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, Search, UserCheck, UserRound, X } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -23,6 +22,10 @@ type SearchResult = {
   userLabel: string | null;
   amountLabel: string | null;
   status: string | null;
+  paymentStatus?: string | null;
+  roleLabel?: string | null;
+  accountStatus?: string | null;
+  ordersHref?: string | null;
   createdAt: string | null;
   href: string;
   exact: boolean;
@@ -44,7 +47,47 @@ type SearchPayload = {
 
 function formatDate(value: string | null) {
   if (!value) return "—";
-  return new Date(value).toLocaleString("zh-CN", { hour12: false });
+  return new Date(value).toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+function getStatusBadgeClass(status: string | null) {
+  const s = String(status ?? "").trim().toLowerCase();
+  if (
+    s === "delivered" ||
+    s === "completed" ||
+    s === "paid" ||
+    s === "succeeded" ||
+    s === "normal" ||
+    s === "active"
+  ) {
+    return "border-emerald-200/80 bg-emerald-50 text-emerald-700";
+  }
+  if (
+    s === "pending" ||
+    s === "processing" ||
+    s === "watch" ||
+    s === "pending_payment" ||
+    s === "review"
+  ) {
+    return "border-amber-200/80 bg-amber-50 text-amber-700";
+  }
+  if (
+    s === "failed" ||
+    s === "disabled" ||
+    s === "blocked" ||
+    s === "high_risk" ||
+    s === "refunded"
+  ) {
+    return "border-rose-200/80 bg-rose-50 text-rose-700";
+  }
+  return "border-slate-200/80 bg-slate-100 text-slate-600";
 }
 
 const DEFAULT_GROUP_VISIBLE_COUNT = 5;
@@ -74,6 +117,11 @@ export default function AdminGlobalSearch() {
       };
     });
   }, [payload, expandedGroups]);
+
+  const hasPinnedUserGroup = useMemo(
+    () => visibleGroups.some((group) => group.group === "users" && group.visibleResults.length > 0),
+    [visibleGroups]
+  );
 
   const flatResults = useMemo(() => visibleGroups.flatMap((group) => group.visibleResults), [visibleGroups]);
 
@@ -228,7 +276,15 @@ export default function AdminGlobalSearch() {
       )}
 
       {open && keyword.trim() ? (
-        <div id="admin-global-search-results" role="listbox" aria-label="全局搜索结果" className={cn(glass.searchPopover, "absolute left-0 right-0 top-11 z-50 max-h-[min(560px,calc(100dvh-88px))] overflow-hidden")}>
+        <div
+          id="admin-global-search-results"
+          role="listbox"
+          aria-label="全局搜索结果"
+          className={cn(
+            glass.searchPopover,
+            "absolute left-0 top-11 z-50 w-[min(680px,calc(100vw-32px))] max-w-[calc(100vw-24px)] max-h-[min(560px,calc(100dvh-88px))] overflow-hidden"
+          )}
+        >
           {error ? (
             <div className="px-4 py-5 text-sm text-[var(--admin-v2-danger-foreground)]">{error}</div>
           ) : loading && !payload ? (
@@ -242,14 +298,14 @@ export default function AdminGlobalSearch() {
               <div className="mt-1">请检查编号、邮箱或商品名称是否正确。</div>
             </div>
           ) : payload ? (
-            <div className="max-h-[min(560px,calc(100dvh-88px))] overflow-y-auto py-2">
+            <div className="max-h-[min(560px,calc(100dvh-88px))] overflow-y-auto pb-2">
               {visibleGroups.map((group, groupIdx) => {
                 if (!group.visibleResults.length && !group.error) return null;
                 const hiddenCount = Math.max(0, group.totalCount - group.visibleResults.length);
                 const isPinnedUsers = group.group === "users" && group.visibleResults.length > 0;
                 return (
-                  <div key={group.group} className={cn("py-1.5", groupIdx > 0 && "border-t border-[#e8eef8]/80")}>
-                    <div className="flex items-center justify-between px-4 py-1 text-xs font-semibold text-[var(--admin-v2-text-muted)]">
+                  <div key={group.group} className={cn(groupIdx > 0 && "border-t border-[#e8eef8]/80")}>
+                    <div className="sticky top-0 z-10 flex items-center justify-between bg-white/95 px-4 py-2 text-xs font-semibold text-[var(--admin-v2-text-muted)] backdrop-blur-sm">
                       <span className="inline-flex items-center gap-2">
                         <span>{group.label}</span>
                         {isPinnedUsers ? (
@@ -259,16 +315,125 @@ export default function AdminGlobalSearch() {
                           </span>
                         ) : null}
                       </span>
-                      {group.error ? <span className="text-[var(--admin-v2-danger-foreground)]">{group.error}</span> : <span className="font-mono text-[11px]">{group.totalCount}</span>}
+                      {group.error ? (
+                        <span className="text-[var(--admin-v2-danger-foreground)]">{group.error}</span>
+                      ) : (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600">
+                          {group.totalCount}
+                        </span>
+                      )}
                     </div>
-                    <div className="space-y-1 px-2">
+                    <div className="space-y-1 px-2 pb-1.5">
                       {group.visibleResults.map((result) => {
                         const index = flatResults.findIndex((item) => item.id === result.id && item.group === result.group);
+                        const isActive = index === activeIndex;
+
+                        if (result.group === "users") {
+                          const riskNormal = !result.status || result.status === "normal";
+                          const isDisabled = Boolean(result.accountStatus && result.accountStatus !== "active");
+                          return (
+                            <div
+                              id={`admin-global-search-result-${index}`}
+                              role="option"
+                              aria-selected={isActive}
+                              key={`${result.group}-${result.id}`}
+                              onClick={() => navigateToResult(result.href)}
+                              className={cn(
+                                glass.searchItem,
+                                "flex cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm",
+                                isActive
+                                  ? cn(glass.searchItemActive, "bg-[var(--admin-v2-selected)]")
+                                  : "hover:bg-[var(--admin-v2-surface-muted)]"
+                              )}
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#d6e2fa] bg-[#eef3ff] text-[#2f51bc]">
+                                  <UserRound className="h-4 w-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="truncate font-semibold text-[var(--admin-v2-text-primary)]">{result.title}</span>
+                                    {isDisabled && result.subtitle ? (
+                                      <span className={cn("inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10.5px] font-semibold", getStatusBadgeClass(result.accountStatus ?? "disabled"))}>
+                                        {result.subtitle}
+                                      </span>
+                                    ) : null}
+                                    {!riskNormal && result.status ? (
+                                      <span className={cn("inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10.5px] font-semibold", getStatusBadgeClass(result.status))}>
+                                        {statusLabel(result.status)}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-[var(--admin-v2-text-muted)]">
+                                    {result.businessNo ? (
+                                      <span className="truncate font-mono">{result.businessNo}</span>
+                                    ) : null}
+                                    {result.roleLabel ? <span>{result.roleLabel}</span> : null}
+                                    {riskNormal && !isDisabled ? (
+                                      <span className="inline-flex items-center gap-1 text-emerald-700">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                                        正常
+                                      </span>
+                                    ) : null}
+                                    <span className="text-slate-300">·</span>
+                                    <span className="font-mono tabular-nums">{formatDate(result.createdAt)}</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                                {result.amountLabel ? (
+                                  <div className="font-mono text-sm font-bold tabular-nums text-[var(--admin-v2-primary)]">
+                                    {result.amountLabel}
+                                  </div>
+                                ) : null}
+                                <div className="flex items-center gap-1.5">
+                                  {result.ordersHref ? (
+                                    <Link
+                                      href={result.ordersHref}
+                                      prefetch={false}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+                                          return;
+                                        }
+                                        event.preventDefault();
+                                        navigateToResult(result.ordersHref!);
+                                      }}
+                                      className="inline-flex h-6 items-center rounded-full border border-[#cfdbf7] bg-white px-2.5 text-[11px] font-semibold text-[#2f51bc] transition-colors hover:bg-[#edf3ff]"
+                                    >
+                                      查TA订单
+                                    </Link>
+                                  ) : null}
+                                  <Link
+                                    href={result.href}
+                                    prefetch={false}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+                                        return;
+                                      }
+                                      event.preventDefault();
+                                      navigateToResult(result.href);
+                                    }}
+                                    className="inline-flex h-6 items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+                                  >
+                                    查看详情
+                                  </Link>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        const showInlineUser = Boolean(result.userLabel) && !(result.group === "orders" && hasPinnedUserGroup);
+                        const orderDisplayTitle =
+                          result.group === "orders" && result.businessNo ? result.businessNo : result.title;
+
                         return (
                           <Link
                             id={`admin-global-search-result-${index}`}
                             role="option"
-                            aria-selected={index === activeIndex}
+                            aria-selected={isActive}
                             key={`${result.group}-${result.id}`}
                             prefetch={false}
                             href={result.href}
@@ -282,37 +447,79 @@ export default function AdminGlobalSearch() {
                             className={cn(
                               glass.searchItem,
                               "block rounded-xl px-3 py-2 text-sm",
-                              index === activeIndex
+                              isActive
                                 ? cn(glass.searchItemActive, "bg-[var(--admin-v2-selected)]")
                                 : "hover:bg-[var(--admin-v2-surface-muted)]"
                             )}
                           >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <span className="rounded-[var(--admin-v2-status-radius)] bg-[var(--admin-v2-surface-muted)] px-1.5 py-0.5 text-[11px] text-[var(--admin-v2-text-secondary)]">{result.typeLabel}</span>
-                                  <span className="truncate font-semibold text-[var(--admin-v2-text-primary)]">{result.title}</span>
-                                </div>
-                                {result.group === "orders" && result.itemSummary ? (
-                                  <div className="mt-1 truncate text-xs font-medium text-[var(--admin-v2-text-secondary)]">{result.itemSummary}</div>
-                                ) : result.businessNo ? (
-                                  <div className="mt-1 truncate font-mono text-xs text-[var(--admin-v2-text-muted)]">{result.businessNo}</div>
-                                ) : null}
-                                {result.subtitle ? <div className="mt-1 truncate text-xs text-[var(--admin-v2-text-muted)]">{result.subtitle}</div> : null}
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span className="shrink-0 rounded-[var(--admin-v2-status-radius)] bg-[var(--admin-v2-surface-muted)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--admin-v2-text-secondary)]">
+                                  {result.typeLabel}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "truncate font-semibold text-[var(--admin-v2-text-primary)]",
+                                    result.group === "orders" && "font-mono text-[13px]"
+                                  )}
+                                >
+                                  {orderDisplayTitle}
+                                </span>
                               </div>
-                              <div className="shrink-0 text-right text-xs text-[var(--admin-v2-text-muted)]">
-                                {result.amountLabel ? <div className="font-semibold text-[var(--admin-v2-primary)]">{result.amountLabel}</div> : null}
-                                {result.status ? <div>{statusLabel(result.status)}</div> : null}
-                                <div>{formatDate(result.createdAt)}</div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                {result.status ? (
+                                  <span
+                                    className={cn(
+                                      "inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
+                                      getStatusBadgeClass(result.status)
+                                    )}
+                                  >
+                                    {statusLabel(result.status)}
+                                  </span>
+                                ) : null}
+                                {result.amountLabel ? (
+                                  <span className="font-mono text-[13px] font-bold tabular-nums text-[var(--admin-v2-primary)]">
+                                    {result.amountLabel}
+                                  </span>
+                                ) : null}
                               </div>
                             </div>
-                            {result.userLabel ? <div className="mt-1 truncate text-xs text-[var(--admin-v2-text-muted)]">用户：{result.userLabel}</div> : null}
+
+                            <div className="mt-1 flex items-center justify-between gap-3 text-[11.5px] text-[var(--admin-v2-text-muted)]">
+                              <div className="flex min-w-0 items-center gap-1.5 truncate">
+                                {result.group === "orders" && result.itemSummary ? (
+                                  <span className="truncate font-medium text-[var(--admin-v2-text-secondary)]">
+                                    {result.itemSummary}
+                                  </span>
+                                ) : result.businessNo && result.businessNo !== result.title ? (
+                                  <span className="truncate font-mono">{result.businessNo}</span>
+                                ) : null}
+                                {result.subtitle ? (
+                                  <>
+                                    {((result.group === "orders" && result.itemSummary) ||
+                                      (result.businessNo && result.businessNo !== result.title)) ? (
+                                      <span className="shrink-0 text-slate-300">·</span>
+                                    ) : null}
+                                    <span className="truncate">{result.subtitle}</span>
+                                  </>
+                                ) : null}
+                                {showInlineUser ? (
+                                  <>
+                                    <span className="shrink-0 text-slate-300">·</span>
+                                    <span className="shrink-0 font-mono">{result.userLabel}</span>
+                                  </>
+                                ) : null}
+                              </div>
+                              <span className="shrink-0 font-mono tabular-nums text-[11px]">
+                                {formatDate(result.createdAt)}
+                              </span>
+                            </div>
                           </Link>
                         );
                       })}
                     </div>
                     {group.group !== "users" && group.totalCount > DEFAULT_GROUP_VISIBLE_COUNT ? (
-                      <div className="px-3 pt-1.5">
+                      <div className="px-3 pb-1.5">
                         <button
                           type="button"
                           onMouseDown={(event) => event.preventDefault()}

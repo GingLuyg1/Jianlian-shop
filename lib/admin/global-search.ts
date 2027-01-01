@@ -27,6 +27,10 @@ export type GlobalSearchResult = {
   userLabel: string | null;
   amountLabel: string | null;
   status: string | null;
+  paymentStatus?: string | null;
+  roleLabel?: string | null;
+  accountStatus?: string | null;
+  ordersHref?: string | null;
   createdAt: string | null;
   href: string;
   exact: boolean;
@@ -390,14 +394,15 @@ export async function runAdminGlobalSearch(
             itemSummary,
             subtitle: [
               !itemSummary && orderItemTitleMap.get(String(row.id)) ? `商品：${orderItemTitleMap.get(String(row.id))}` : null,
-              `订单状态：${statusLabel(row.status)} / 支付：${statusLabel(row.payment_status)}`,
+              row.payment_status ? `支付：${statusLabel(row.payment_status)}` : null,
               providerNo ? `平台单号：${providerNo}` : null,
             ]
               .filter(Boolean)
-              .join(" · "),
+              .join(" · ") || null,
             userLabel: emailLabel(row.customer_email),
             amountLabel: money(row.total_amount, row.currency),
             status: text(row.status),
+            paymentStatus: text(row.payment_status),
             createdAt: text(row.created_at),
             href: `/admin/orders?search=${encodeURIComponent(no)}`,
             exact: exactCandidate ? [no, providerNo].some((v) => text(v)?.toLowerCase() === exactCandidate) : false,
@@ -616,10 +621,13 @@ export async function runAdminGlobalSearch(
                   typeLabel: "用户",
                   businessNo: secondaryEmail,
                   title,
-                  subtitle: [accountStatusText, roleText].filter(Boolean).join(" · ") || null,
+                  subtitle: accountStatusText,
                   userLabel: null,
                   amountLabel: balanceLabel ? `余额 ${balanceLabel}` : null,
                   status: text(row.risk_status),
+                  roleLabel: roleText,
+                  accountStatus: text(row.account_status),
+                  ordersHref: cleanEmail ? `/admin/orders?search=${encodeURIComponent(cleanEmail)}` : null,
                   createdAt: text(row.created_at),
                   href: `/admin/users/${encodeURIComponent(userId)}`,
                   exact: keyword.includes("@") ? (cleanEmail?.toLowerCase() === keyword.toLowerCase()) : userId === keyword,

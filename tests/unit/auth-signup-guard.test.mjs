@@ -39,9 +39,14 @@ test("Google OAuth routes remain wired to NEXT_PUBLIC_GOOGLE_AUTH_ENABLED and AU
   );
   assert.match(googleStart, /NEXT_PUBLIC_GOOGLE_AUTH_ENABLED/);
   assert.match(googleStart, /AUTH_OAUTH_INTENT_SECRET/);
+  assert.match(googleStart, /getRequestSiteOrigin\(request\)/);
+  assert.doesNotMatch(googleStart, /new URL\(request\.url\)\.origin/);
   assert.match(callback, /AUTH_OAUTH_INTENT_SECRET/);
   assert.match(callback, /provider === "google"/);
   assert.match(button, /NEXT_PUBLIC_GOOGLE_AUTH_ENABLED/);
+  assert.match(button, /GoogleMark/);
+  assert.match(button, /serverError/);
+  assert.match(button, /或使用快捷登录/);
 });
 
 test("Before User Created Auth Hook migration enforces strict ACL, search_path, allowlist, and 403 reject", () => {
