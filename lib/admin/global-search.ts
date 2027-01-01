@@ -199,7 +199,7 @@ export async function runAdminGlobalSearch(
       ? safeQuery<Record<string, unknown>>(() => {
           let query = supabase
             .from("profiles")
-            .select("id,email,display_name,role,account_status,risk_status,created_at")
+            .select("id,email,display_name,role,balance,account_status,risk_status,created_at")
             .or(userQuery)
             .order("created_at", { ascending: false })
             .limit(8);
@@ -601,15 +601,24 @@ export async function runAdminGlobalSearch(
                 const isGuest = isSyntheticGuestEmail(rawEmail);
                 const cleanEmail = sanitizeAdminEmail(rawEmail);
                 const maskedEmail = emailLabel(cleanEmail);
+                const displayName = text(row.display_name);
+                const title = displayName ?? maskedEmail ?? (isGuest ? "游客用户" : "用户");
+                const balanceLabel = money(row.balance, "CNY");
+                const roleText = row.role ? detailLabel(row.role) : null;
+                const accountStatusText =
+                  row.account_status && String(row.account_status) !== "active"
+                    ? statusLabel(row.account_status)
+                    : null;
+                const secondaryEmail = maskedEmail && maskedEmail !== title ? maskedEmail : "";
                 return {
                   id: userId,
                   group: "users" as const,
                   typeLabel: "用户",
-                  businessNo: maskedEmail ?? (isGuest ? "游客用户" : userId),
-                  title: text(row.display_name) ?? maskedEmail ?? (isGuest ? "游客用户" : "用户"),
-                  subtitle: row.account_status ? statusLabel(row.account_status) : row.role ? detailLabel(row.role) : null,
-                  userLabel: maskedEmail,
-                  amountLabel: null,
+                  businessNo: secondaryEmail,
+                  title,
+                  subtitle: [accountStatusText, roleText].filter(Boolean).join(" · ") || null,
+                  userLabel: null,
+                  amountLabel: balanceLabel ? `余额 ${balanceLabel}` : null,
                   status: text(row.risk_status),
                   createdAt: text(row.created_at),
                   href: `/admin/users/${encodeURIComponent(userId)}`,

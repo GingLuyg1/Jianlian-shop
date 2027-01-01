@@ -295,9 +295,9 @@ export default function AdminGlobalSearch() {
                                 </div>
                                 {result.group === "orders" && result.itemSummary ? (
                                   <div className="mt-1 truncate text-xs font-medium text-[var(--admin-v2-text-secondary)]">{result.itemSummary}</div>
-                                ) : (
+                                ) : result.businessNo ? (
                                   <div className="mt-1 truncate font-mono text-xs text-[var(--admin-v2-text-muted)]">{result.businessNo}</div>
-                                )}
+                                ) : null}
                                 {result.subtitle ? <div className="mt-1 truncate text-xs text-[var(--admin-v2-text-muted)]">{result.subtitle}</div> : null}
                               </div>
                               <div className="shrink-0 text-right text-xs text-[var(--admin-v2-text-muted)]">
