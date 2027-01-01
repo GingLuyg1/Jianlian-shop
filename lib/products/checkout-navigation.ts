@@ -26,10 +26,19 @@ export function checkoutHref(idOrSlug: string, source?: string): string {
 type Evidence = { id?: string; slug?: string | null; name: string; category?: string; metadata?: Record<string, unknown> | null };
 
 export function resolveRechargeProductFamily(product: Evidence): "chatgpt" | "claude" | "gemini" | "grok" | "muse" | "other" {
-  if (product.category && product.category !== "ai-membership") return "other";
   const slugLower = String(product.slug ?? product.id ?? "").toLowerCase();
   const nameLower = String(product.name ?? "").toLowerCase();
+  const metadata = product.metadata ?? {};
+  const catPathLower = String(metadata.category_path ?? "").trim().toLowerCase();
+  const catSlugLower = String(metadata.category_slug ?? metadata.categorySlug ?? "").trim().toLowerCase();
+  const supplierLower = String(metadata.supplier ?? metadata.supplier_code ?? "").trim().toLowerCase();
+
+  // Never let auto-delivery account listings (TigerAcc acct-*, price-diff-makeup) or non-AI categories
+  // get hijacked into AI manual-recharge templates based on brand keywords in titles.
   if (
+    slugLower.startsWith("acct-") ||
+    slugLower === "price-diff-makeup" ||
+    supplierLower === "tigeracc" ||
     slugLower.startsWith("bitrefill-") ||
     slugLower.startsWith("gift-") ||
     slugLower.includes("gift-card") ||
@@ -37,7 +46,25 @@ export function resolveRechargeProductFamily(product: Evidence): "chatgpt" | "cl
   ) {
     return "other";
   }
-  const metadata = product.metadata ?? {};
+
+  if (product.category && product.category !== "ai-membership") return "other";
+  if (
+    catPathLower &&
+    (catPathLower.startsWith("digital-accounts") ||
+      catPathLower.startsWith("other-services") ||
+      catPathLower.startsWith("gift-cards") ||
+      catPathLower.startsWith("sim-cards") ||
+      /数字\s*\/?\s*社媒|其他\s*\/?\s*服务|礼品卡|国际通讯卡/.test(catPathLower))
+  ) {
+    return "other";
+  }
+  if (
+    catSlugLower &&
+    ["other-account-tools", "cloud-trial", "windows-office", "other-memberships", "spotify", "capcut", "apple-id", "gmail", "outlook", "telegram", "tiktok", "instagram", "facebook", "x", "threads", "youtube", "steam", "github", "linkedin", "discord", "whatsapp", "reddit", "quora", "pinterest", "snapchat", "twitch", "trustpilot", "bluesky", "overseas-email", "google"].includes(catSlugLower)
+  ) {
+    return "other";
+  }
+
   const evidence = [metadata.category_path, metadata.category_slug, metadata.subcategory_slug, product.slug, metadata.slug, product.id, product.name];
   for (const value of evidence) {
     if (typeof value !== "string") continue;

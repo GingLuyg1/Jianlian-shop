@@ -49,7 +49,24 @@ export const TIGERACC_CATEGORY_ICON_MAP = Object.freeze({
   gmail: "/assets/digital-gmail.svg",
   google: "/assets/digital-gmail.svg",
   twitch: "/assets/digital-twitch.svg",
+  reddit: "/assets/digital-reddit.svg",
+  quora: "/assets/digital-quora.svg",
+  pinterest: "/assets/digital-pinterest.svg",
+  snapchat: "/assets/digital-snapchat.svg",
+  trustpilot: "/assets/digital-trustpilot.svg",
+  bluesky: "/assets/digital-bluesky.svg",
+  "overseas-email": "/assets/digital-overseas-email.svg",
   deepseek: "/assets/ai-deepseek-icon.svg",
+  cursor: "/assets/ai-cursor.svg",
+  elevenlabs: "/assets/ai-elevenlabs.svg",
+  "higgsfield-ai": "/assets/ai-higgsfield.svg",
+  spotify: "/assets/service-spotify.svg",
+  capcut: "/assets/service-capcut.svg",
+  "windows-office": "/assets/service-windows.svg",
+  "cloud-trial": "/assets/service-cloud.svg",
+  "other-memberships": "/assets/service-memberships.svg",
+  "other-account-tools": "/assets/service-tools.svg",
+  "apple-id": "/assets/apple-id-icon.jpg",
 });
 
 const EMOJI_NOISE_RE = /[🔥👍💎⭐👑🚀✅⚠️✨🎯📌]+/g;
@@ -206,6 +223,17 @@ export function classifyTigeraccItem(item, topName, subName) {
     }
     return { action: "onboard", topSlug: "digital-accounts", subSlug: "overseas-email", subName: "海外邮箱", subcategory: subName };
   }
+  const tgMerge = {
+    "成品号「30天+」": "月/半年老号「30–180天+」",
+    "成品号「180天+」": "月/半年老号「30–180天+」",
+    "Telegram月/半年老号": "月/半年老号「30–180天+」",
+    "成品号「365天+」": "1-2年老号「365天+」",
+    "1-2年老号": "1-2年老号「365天+」",
+    "会员成品号": "Telegram 会员号",
+    "会员号": "Telegram 会员号",
+    "TG协议+Tdata+API ｢一年+｣": "Telegram TDATA / 协议直登号",
+    "Telegram TDATA / 协议直登号": "Telegram TDATA / 协议直登号",
+  };
   const digitalMap = {
     Instagram: ["instagram", "Instagram"],
     TikTok: ["tiktok", "TikTok"],
@@ -214,7 +242,7 @@ export function classifyTigeraccItem(item, topName, subName) {
     Facebook: ["facebook", "Facebook"],
     "Twitter/X": ["x", "X-Twitter"],
     YouTube: ["youtube", "YouTube"],
-    Google: ["google", "Google 账号"],
+    Google: ["gmail", "Gmail 邮箱"],
     Reddit: ["reddit", "Reddit"],
     Discord: ["discord", "Discord"],
     LinkedIn: ["linkedin", "LinkedIn"],
@@ -229,7 +257,8 @@ export function classifyTigeraccItem(item, topName, subName) {
   };
   if (digitalMap[topName]) {
     const [subSlug, display] = digitalMap[topName];
-    return { action: "onboard", topSlug: "digital-accounts", subSlug, subName: display, subcategory: subName };
+    const resolvedSub = topName === "Telegram" ? (tgMerge[subName] || subName) : subName;
+    return { action: "onboard", topSlug: "digital-accounts", subSlug, subName: display, subcategory: resolvedSub };
   }
   return { action: "skip", reason: `未映射一级分类: ${topName}` };
 }
@@ -557,7 +586,7 @@ async function main() {
     stock: 500,
     price: 0.01,
     has_skus: true,
-    image_url: null,
+    image_url: "/assets/service-price-diff.svg",
     short_description: "【补差价专用】单价 ¥0.01，请按客服核定金额选择对应数量拍下。",
     description: "本商品仅用于订单差价补款，请勿无故拍下。下单时请按在线客服确认的补差价金额填写对应数量（1 件 = ¥0.01），付款后请联系客服核销处理。",
     sort_order: 1,

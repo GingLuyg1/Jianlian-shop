@@ -120,6 +120,7 @@ export type CatalogProductResult = {
   pageSize: number;
   totalPages: number;
   deliveryTypes: string[];
+  availableSubcategories?: string[];
 };
 
 type CatalogProductResponse =
@@ -403,6 +404,9 @@ export async function searchPublicCatalogProducts(
     pageSize: payload.data.pageSize ?? 20,
     totalPages: payload.data.totalPages ?? 1,
     deliveryTypes: payload.data.deliveryTypes ?? [],
+    ...(Array.isArray(payload.data.availableSubcategories)
+      ? { availableSubcategories: payload.data.availableSubcategories }
+      : {}),
   };
 }
 

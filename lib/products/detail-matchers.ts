@@ -65,6 +65,22 @@ export function isMuseInviteBoostProduct(
   return text.includes("muse") && (text.includes("邀请码") || text.includes("助力") || text.includes("invite") || text.includes("boost"));
 }
 
+export function isTigeraccOrAutoAccountProduct(
+  product: { slug?: string | null; id?: string | null; metadata?: Record<string, unknown> | null } | null | undefined
+): boolean {
+  if (!product) return false;
+  const slug = String(product.metadata?.slug ?? product.slug ?? "").trim().toLowerCase();
+  const id = String(product.id ?? "").trim().toLowerCase();
+  const supplier = String(product.metadata?.supplier ?? product.metadata?.supplier_code ?? "").trim().toLowerCase();
+  return (
+    slug.startsWith("acct-") ||
+    id.startsWith("acct-") ||
+    slug === "price-diff-makeup" ||
+    id === "price-diff-makeup" ||
+    supplier === "tigeracc"
+  );
+}
+
 export function isAppleIdProduct(product: AppleGiftCardDetailProduct | null | undefined): boolean {
   if (!product) return false;
   if (isAppleGiftCardProduct(product)) return false;
@@ -73,7 +89,17 @@ export function isAppleIdProduct(product: AppleGiftCardDetailProduct | null | un
   const name = String(product.name ?? "");
   const nameLower = name.toLowerCase();
   const catSlug = String(product.metadata?.categorySlug ?? product.metadata?.category_slug ?? "").toLowerCase();
+  const catPath = String(product.metadata?.category_path ?? "").toLowerCase();
   const catLabel = String((product as { categoryLabel?: string | null }).categoryLabel ?? product.category ?? "").toLowerCase();
+
+  // For TigerAcc auto-delivery items, only use the Apple ID detail template when actually placed in apple-id.
+  if (isTigeraccOrAutoAccountProduct(product)) {
+    return (
+      catSlug === "apple-id" ||
+      catPath.includes("apple-id") ||
+      /apple\s*id|苹果\s*id/i.test(catLabel)
+    );
+  }
 
   if (id.startsWith("dig-apple-id-") || slug.startsWith("dig-apple-id-") || slug.includes("apple-id")) return true;
   if (catSlug === "apple-id" || /apple\s*id|苹果\s*id/i.test(catLabel)) return true;
@@ -83,6 +109,19 @@ export function isAppleIdProduct(product: AppleGiftCardDetailProduct | null | un
 
 export function isAppleGiftCardProduct(product: AppleGiftCardDetailProduct | null | undefined): boolean {
   if (!product) return false;
+  if (isTigeraccOrAutoAccountProduct(product)) return false;
+  const catPath = String(product.metadata?.category_path ?? "").trim().toLowerCase();
+  if (
+    product.category === "other-services" ||
+    product.category === "digital-accounts" ||
+    product.category === "ai-membership" ||
+    catPath.startsWith("other-services") ||
+    catPath.startsWith("digital-accounts") ||
+    catPath.startsWith("ai-membership") ||
+    /数字\s*\/?\s*社媒|其他\s*\/?\s*服务|ai\s*会员/i.test(catPath)
+  ) {
+    return false;
+  }
   const id = String(product.id ?? "").toLowerCase();
   const slug = String(product.slug ?? "").toLowerCase();
   const spid = String(product.metadata?.supplier_product_id ?? "").toLowerCase();
@@ -306,6 +345,19 @@ export function resolveGiftCardBrand(
   product: GiftCardDetailProduct | null | undefined,
 ): GiftCardBrandKey | null {
   if (!product) return null;
+  if (isTigeraccOrAutoAccountProduct(product)) return null;
+  const catPathGuard = String(product.metadata?.category_path ?? "").trim().toLowerCase();
+  if (
+    product.category === "other-services" ||
+    product.category === "digital-accounts" ||
+    product.category === "ai-membership" ||
+    catPathGuard.startsWith("other-services") ||
+    catPathGuard.startsWith("digital-accounts") ||
+    catPathGuard.startsWith("ai-membership") ||
+    /数字\s*\/?\s*社媒|其他\s*\/?\s*服务|ai\s*会员/i.test(catPathGuard)
+  ) {
+    return null;
+  }
   const catId = String(product.category_id ?? product.metadata?.categoryId ?? "").trim();
   if (catId && CATEGORY_ID_TO_BRAND[catId]) return CATEGORY_ID_TO_BRAND[catId];
 
@@ -468,6 +520,7 @@ export function isTopupOrPinCardDetailProduct(product: ProductDetailMatchTarget 
 
 export function isPhysicalSimDetailCandidate(product: ProductDetailMatchTarget | null | undefined): boolean {
   if (!product) return false;
+  if (isTigeraccOrAutoAccountProduct(product)) return false;
   if (isTravelEsimDetailProduct(product)) return false;
   if (isTopupOrPinCardDetailProduct(product)) return false;
 
@@ -501,7 +554,9 @@ export function isPhysicalSimDetailCandidate(product: ProductDetailMatchTarget |
     categoryPath &&
     (categoryPath.startsWith("gift-cards") ||
       categoryPath.startsWith("ai-membership") ||
-      categoryPath.startsWith("digital-accounts"))
+      categoryPath.startsWith("digital-accounts") ||
+      categoryPath.startsWith("other-services") ||
+      /数字\s*\/?\s*社媒|其他\s*\/?\s*服务|礼品卡|ai\s*会员/i.test(categoryPath))
   ) {
     return false;
   }
@@ -678,41 +733,59 @@ export function resolveProductPageDetailComponentKey(
   const slugLower = String(product.metadata?.slug ?? product.slug ?? "").trim().toLowerCase();
   const idLower = String(product.id ?? "").trim().toLowerCase();
   const catSlug = String(product.metadata?.categorySlug ?? product.metadata?.category_slug ?? "").trim().toLowerCase();
+  const catPath = String(product.metadata?.category_path ?? "").trim().toLowerCase();
+  const catLabel = String(product.categoryLabel ?? "").trim();
   const detailText = `${(product as { detail?: string | null }).detail ?? ""}\n${(product as { description?: string | null }).description ?? ""}`;
+  const isAutoAccount = isTigeraccOrAutoAccountProduct(product);
+  const isAiCategory =
+    !isAutoAccount &&
+    (product.category === "ai-membership" ||
+      catPath.startsWith("ai-membership") ||
+      /ai\s*会员/i.test(catLabel));
 
-  // 1. Specialized AI & Account templates (kept aligned with CheckoutProductDetailCard.tsx)
-  if (
-    (nameLower.includes("gemini") &&
-      (name.includes("正价渠道") || name.includes("正规卡付") || name.includes("48小时内人工发货"))) ||
-    /^gemini-(plus|pro|ultra-x5|ultra-x20)-ios-official$/.test(slugLower)
-  ) {
-    return "gemini-ios-official";
-  }
-  if ((name.includes("3个月") && nameLower.includes("gemini")) || slugLower.includes("gemini-ai-pro-3m-wesub")) {
-    return "gemini-pro-3m-wesub";
-  }
-  if (isAntigravityVerifyPassProduct(product)) return "antigravity";
-  if (name.includes("无法使用Gemini") || slugLower.includes("gemini-gmail-fix-guide")) {
-    return "gemini-gmail-fix-guide";
+  // 1. Specialized AI templates: strictly scoped to legacy AI membership products,
+  // never hijacking TigerAcc acct-* auto-delivery listings or other categories.
+  if (!isAutoAccount) {
+    if (
+      isAiCategory &&
+      ((nameLower.includes("gemini") &&
+        (name.includes("正价渠道") || name.includes("正规卡付") || name.includes("48小时内人工发货"))) ||
+        /^gemini-(plus|pro|ultra-x5|ultra-x20)-ios-official$/.test(slugLower))
+    ) {
+      return "gemini-ios-official";
+    }
+    if (
+      isAiCategory &&
+      ((name.includes("3个月") && nameLower.includes("gemini")) || slugLower.includes("gemini-ai-pro-3m-wesub"))
+    ) {
+      return "gemini-pro-3m-wesub";
+    }
+    if (slugLower === "antigravity-24h-qr-pass" || (isAiCategory && isAntigravityVerifyPassProduct(product))) {
+      return "antigravity";
+    }
+    if (slugLower === "gemini-gmail-fix-guide" || (isAiCategory && name.includes("无法使用Gemini"))) {
+      return "gemini-gmail-fix-guide";
+    }
+
+    const aiCombined = `${idLower} ${slugLower} ${nameLower} ${catSlug}`;
+    if (
+      isAiCategory &&
+      !nameLower.includes("礼品卡") &&
+      !slugLower.includes("gift-card") &&
+      /(chatgpt|\bgpt\b|openai)/i.test(aiCombined) &&
+      !/(api[-_ ]?otp|接码)/i.test(aiCombined)
+    ) {
+      return name.includes("成品") || idLower === "946a345e-c0a1-4a6b-a172-f994c6af2194"
+        ? "gpt-premade"
+        : "gpt-recharge";
+    }
+    if (isAiCategory && /\bgrok\b|supergrok/i.test(aiCombined)) return "grok-recharge";
+    if (isAiCategory && /\bclaude\b|anthropic/i.test(aiCombined)) return "claude-manual";
+    if (isAiCategory && /\bgemini\b/i.test(aiCombined) && !/gmail.*fix|无法使用/i.test(aiCombined)) return "gemini-recharge";
+    if (isAiCategory && (isMuseInviteBoostProduct(product) || /\bmuse\b/i.test(aiCombined))) return "muse";
   }
 
-  const aiCombined = `${idLower} ${slugLower} ${nameLower} ${catSlug}`;
-  if (
-    !nameLower.includes("礼品卡") &&
-    !slugLower.includes("gift-card") &&
-    /(chatgpt|\bgpt\b|openai)/i.test(aiCombined) &&
-    !/(api[-_ ]?otp|接码)/i.test(aiCombined)
-  ) {
-    return name.includes("成品") || idLower === "946a345e-c0a1-4a6b-a172-f994c6af2194"
-      ? "gpt-premade"
-      : "gpt-recharge";
-  }
-  if (/\bgrok\b|supergrok/i.test(aiCombined)) return "grok-recharge";
-  if (/\bclaude\b|anthropic/i.test(aiCombined)) return "claude-manual";
-  if (/\bgemini\b/i.test(aiCombined) && !/gmail.*fix|无法使用/i.test(aiCombined)) return "gemini-recharge";
-  if (isMuseInviteBoostProduct(product) || /\bmuse\b/i.test(aiCombined)) return "muse";
-
-  if (isTravelEsimDetailProduct(product)) return "travel-esim";
+  if (!isAutoAccount && isTravelEsimDetailProduct(product)) return "travel-esim";
 
   const simTopupTarget: SimTopupDetailProduct = {
     id: String(product.id ?? ""),
@@ -722,7 +795,7 @@ export function resolveProductPageDetailComponentKey(
     categoryLabel: product.categoryLabel,
     metadata: product.metadata,
   };
-  if (isSimTopupServiceProduct(simTopupTarget)) return "sim-topup";
+  if (!isAutoAccount && isSimTopupServiceProduct(simTopupTarget)) return "sim-topup";
 
   const giftTarget: GiftCardDetailProduct = {
     id: product.id ?? undefined,
@@ -740,7 +813,11 @@ export function resolveProductPageDetailComponentKey(
       : "apple-id";
   }
 
-  if (/【[^】]{2,}】/.test(detailText) && /(?:套餐|资费|流量|保号|漫游|激活|sim|esim)/i.test(`${nameLower} ${slugLower} ${detailText}`)) {
+  if (
+    isPhysicalSimDetailCandidate(product) &&
+    /【[^】]{2,}】/.test(detailText) &&
+    /(?:套餐|资费|流量|保号|漫游|激活|sim|esim)/i.test(`${nameLower} ${slugLower} ${detailText}`)
+  ) {
     return "structured-sim";
   }
 
@@ -761,20 +838,20 @@ export function resolveProductPageDetailComponentKey(
   const isCustom = nameLower.includes("定制") || slugLower.includes("custom");
   const isApiOtp = slugLower === "api-otp-gmail-service" || nameLower.includes("接码");
   if (
+    !isAutoAccount &&
     !isCustom &&
     !isApiOtp &&
-    (catSlug === "gmail" ||
-      String(product.categoryLabel ?? "").includes("Gmail 邮箱") ||
-      (/^【google】|gmail/i.test(name) && !nameLower.includes("gemini") && !nameLower.includes("play")))
+    (catSlug === "gmail" || catLabel.includes("Gmail 邮箱"))
   ) {
     return "gmail-account";
   }
 
   const isSteamGiftCardOrKey = /礼品卡|充值卡|gift\s*card|\bkey\b/i.test(`${nameLower} ${slugLower}`);
   if (
+    !isAutoAccount &&
     !isCustom &&
     !isSteamGiftCardOrKey &&
-    (catSlug === "steam" || slugLower.startsWith("steam-") || /steam/i.test(name))
+    (catSlug === "steam" || slugLower.startsWith("steam-"))
   ) {
     return "steam-account";
   }

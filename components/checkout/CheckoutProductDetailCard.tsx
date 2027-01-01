@@ -8,7 +8,9 @@ import { resolveRechargeProductFamily } from "@/lib/products/checkout-navigation
 import {
   isAppleGiftCardProduct,
   isAppleIdProduct,
+  isPhysicalSimDetailCandidate,
   isSimTopupServiceProduct,
+  isTigeraccOrAutoAccountProduct,
   isTravelEsimDetailProduct,
   resolveGiftCardBrand,
 } from "@/lib/products/detail-matchers";
@@ -309,15 +311,17 @@ export function ProductDetailCard({
         <div data-testid="checkout-detail-section" className="mt-5 sm:mt-6">
         {loading && !product.description && !product.detail ? (
           <ProductDetailSkeleton />
-        ) : (product.name.toLowerCase().includes("gemini") &&
+        ) : !isTigeraccOrAutoAccountProduct(product) &&
+          ((product.name.toLowerCase().includes("gemini") &&
             (product.name.includes("正价渠道") || product.name.includes("正规卡付") || product.name.includes("48小时内人工发货"))) ||
-          /^gemini-(plus|pro|ultra-x5|ultra-x20)-ios-official$/.test(String(product.metadata?.slug ?? product.slug ?? "")) ? (
+          /^gemini-(plus|pro|ultra-x5|ultra-x20)-ios-official$/.test(String(product.metadata?.slug ?? product.slug ?? ""))) &&
+          family === "gemini" ? (
           <GeminiIosOfficialDetails product={product} />
-        ) : product.name.includes("3个月") && product.name.toLowerCase().includes("gemini") || String(product.metadata?.slug ?? "").includes("gemini-ai-pro-3m-wesub") ? (
+        ) : !isTigeraccOrAutoAccountProduct(product) && family === "gemini" && (product.name.includes("3个月") && product.name.toLowerCase().includes("gemini") || String(product.metadata?.slug ?? "").includes("gemini-ai-pro-3m-wesub")) ? (
           <GeminiPro3mWesubDetails product={product} />
-        ) : product.name.includes("反重力") || product.name.toLowerCase().includes("antigravity") || String(product.metadata?.slug ?? "").includes("antigravity-24h-qr-pass") ? (
+        ) : !isTigeraccOrAutoAccountProduct(product) && (String(product.metadata?.slug ?? product.slug ?? "").toLowerCase() === "antigravity-24h-qr-pass" || (family === "gemini" && (product.name.includes("反重力") || product.name.toLowerCase().includes("antigravity")))) ? (
           <AntigravityVerifyPassDetails product={product} />
-        ) : product.name.includes("无法使用Gemini") || String(product.metadata?.slug ?? "").includes("gemini-gmail-fix-guide") ? (
+        ) : !isTigeraccOrAutoAccountProduct(product) && (String(product.metadata?.slug ?? product.slug ?? "").toLowerCase() === "gemini-gmail-fix-guide" || (family === "gemini" && product.name.includes("无法使用Gemini"))) ? (
           <GeminiGmailFixGuideDetails product={product} />
         ) : family === "chatgpt" ? (
           product.name.includes("成品") || product.id === "946a345e-c0a1-4a6b-a172-f994c6af2194" ? (
@@ -333,9 +337,9 @@ export function ProductDetailCard({
           <GeminiRechargeDetails product={product} />
         ) : family === "muse" ? (
           <MuseProductDetails product={product} />
-        ) : isTravelEsimDetailProduct(product) ? (
+        ) : !isTigeraccOrAutoAccountProduct(product) && isTravelEsimDetailProduct(product) ? (
           <TravelEsimProductDetails product={product} skuOptions={skuOptions} />
-        ) : product.id === GIFFGAFF_TOPUP_PRODUCT_ID || isSimTopupServiceProduct(product) ? (
+        ) : !isTigeraccOrAutoAccountProduct(product) && (product.id === GIFFGAFF_TOPUP_PRODUCT_ID || isSimTopupServiceProduct(product)) ? (
           <GiffgaffTopupDetails product={product} skuOptions={skuOptions} />
         ) : isAppleGiftCardProduct(product) ? (
           <AppleGiftCardDetails product={product} skuOptions={skuOptions} />
@@ -347,9 +351,9 @@ export function ProductDetailCard({
           ) : (
             <AppleIdDetails product={product} />
           )
-        ) : hasStructuredSimDetail(product.detail || product.description) ? (
+        ) : isPhysicalSimDetailCandidate(product) && hasStructuredSimDetail(product.detail || product.description) ? (
           <StructuredSimProductDetails product={product} skuOptions={skuOptions} />
-        ) : product.id === "sim-nz-001" || product.name.toLowerCase().includes("one nz") ? (
+        ) : product.id === "sim-nz-001" || (isPhysicalSimDetailCandidate(product) && product.name.toLowerCase().includes("one nz")) ? (
           <OneNzProductDetails product={product} />
         ) : isGiffgaffSimProduct(product) ? (
           <GiffgaffSimProductDetails product={product} />
@@ -381,10 +385,9 @@ export function ProductDetailCard({
             const nameLower = String(product.name ?? "").toLowerCase();
             const isCustom = nameLower.includes("定制") || slugLower.includes("custom");
             const isApiOtp = slugLower === "api-otp-gmail-service" || nameLower.includes("接码");
-            return !isCustom && !isApiOtp && (
+            return !isTigeraccOrAutoAccountProduct(product) && !isCustom && !isApiOtp && (
               catSlug === "gmail" ||
-              String(product.categoryLabel ?? "").includes("Gmail 邮箱") ||
-              (/^【google】|gmail/i.test(product.name) && !nameLower.includes("gemini") && !nameLower.includes("play"))
+              String(product.categoryLabel ?? "").includes("Gmail 邮箱")
             );
           })() ? (
           <GmailAccountProductDetails product={product} />
@@ -394,10 +397,9 @@ export function ProductDetailCard({
             const nameLower = String(product.name ?? "").toLowerCase();
             const isCustom = nameLower.includes("定制") || slugLower.includes("custom");
             const isSteamGiftCardOrKey = /礼品卡|充值卡|gift\s*card|\bkey\b/i.test(`${nameLower} ${slugLower}`);
-            return !isCustom && !isSteamGiftCardOrKey && (
+            return !isTigeraccOrAutoAccountProduct(product) && !isCustom && !isSteamGiftCardOrKey && (
               catSlug === "steam" ||
-              slugLower.startsWith("steam-") ||
-              /steam/i.test(product.name)
+              slugLower.startsWith("steam-")
             );
           })() ? (
           <SteamAccountProductDetails product={product} />

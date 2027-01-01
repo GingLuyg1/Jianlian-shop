@@ -63,9 +63,9 @@ test("KuajingZY is fully retired from supplier UI, binding sheet, unified audit 
 
 test("SupabaseMallContent hides empty subcategories and only expands when >= 2 populated subcategories exist", () => {
   const mall = read("components/products/SupabaseMallContent.tsx");
-  assert.match(mall, /const isUnfilteredCategoryView = Boolean\(/);
-  assert.match(mall, /const populatedLower = new Set<string>\(\);/);
-  assert.match(mall, /if \(populatedLower\.has\(normalizeSubcategoryMatch\(item\.name\)\)\)/);
+  assert.match(mall, /const mergeServerSubcategories = useCallback\(/);
+  assert.match(mall, /cached\.availableSubcategories|availableSubcategories/);
+  assert.match(mall, /if \(cached\.length > 0\)/);
   assert.match(mall, /const subItems = isSelected && !isLoadingProducts\s*\?\s*activeCategorySubcategories/);
   assert.match(mall, /const hasSubcategories = subItems\.length >= 2;/);
 });

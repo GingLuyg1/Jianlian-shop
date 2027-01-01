@@ -42,7 +42,14 @@ export default function HoverMarqueeText({
   const [durationMs, setDurationMs] = useState(0);
   const [scrolling, setScrolling] = useState(false);
 
+  const needsInitialMeasure = enabled && (hovered || autoScroll || alwaysFadeEdges);
+
   useEffect(() => {
+    // Performance guard: skip ResizeObserver & synchronous scrollWidth reads on idle list rows.
+    // Measure lazily only when hovered, auto-scrolling, or edge fade is explicitly requested.
+    if (!needsInitialMeasure) {
+      return;
+    }
     const box = containerRef.current;
     const inner = measureRef.current;
     if (!box || !inner) return;
@@ -56,7 +63,7 @@ export default function HoverMarqueeText({
     ro.observe(box);
     ro.observe(inner);
     return () => ro.disconnect();
-  }, [text]);
+  }, [needsInitialMeasure, text]);
 
   const needsViewportGate = enabled && autoScroll && !hovered;
 

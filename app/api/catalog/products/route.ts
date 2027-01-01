@@ -93,8 +93,8 @@ type CatalogSnapshot = {
 };
 
 const publicCatalogSnapshotCache = createSingletonTtlCache<CatalogSnapshot>({
-  ttlMs: 60_000,
-  staleWhileRevalidateMs: 600_000,
+  ttlMs: 300_000,
+  staleWhileRevalidateMs: 900_000,
   namespaces: ["catalog"],
 });
 
@@ -152,18 +152,40 @@ async function loadPublicCatalogSnapshot(): Promise<CatalogSnapshot> {
 }
 
 async function loadAllPublicSkus(supabase: ReturnType<typeof getSupabaseServerClient>) {
-  const allSkus: SkuRow[] = [];
-  for (let offset = 0; offset < 20000; offset += PRODUCT_PAGE_CHUNK) {
-    const { data, error } = await supabase
+  const fetchChunk = (offset: number) =>
+    supabase
       .from("product_skus")
       .select("id,product_id,sku_code,sku_title,price,original_price,stock,status,delivery_type,image_url,sort_order")
       .in("status", SKU_STATUSES)
       .order("id", { ascending: true })
       .range(offset, offset + PRODUCT_PAGE_CHUNK - 1);
-    if (error) break;
-    const batch = (data ?? []) as SkuRow[];
-    allSkus.push(...batch);
-    if (batch.length < PRODUCT_PAGE_CHUNK) break;
+
+  const first = await fetchChunk(0);
+  if (first.error) return [] as SkuRow[];
+  const allSkus = ((first.data ?? []) as SkuRow[]).slice();
+  if (allSkus.length < PRODUCT_PAGE_CHUNK) return allSkus;
+
+  // Fetch remaining chunks in parallel batches of 4 to avoid sequential round-trip latency.
+  for (let offset = PRODUCT_PAGE_CHUNK; offset < 20000; offset += PRODUCT_PAGE_CHUNK * 4) {
+    const offsets: number[] = [];
+    for (let i = 0; i < 4 && offset + i * PRODUCT_PAGE_CHUNK < 20000; i += 1) {
+      offsets.push(offset + i * PRODUCT_PAGE_CHUNK);
+    }
+    const results = await Promise.all(offsets.map((off) => fetchChunk(off)));
+    let reachedEnd = false;
+    for (const res of results) {
+      if (res.error) {
+        reachedEnd = true;
+        break;
+      }
+      const batch = (res.data ?? []) as SkuRow[];
+      allSkus.push(...batch);
+      if (batch.length < PRODUCT_PAGE_CHUNK) {
+        reachedEnd = true;
+        break;
+      }
+    }
+    if (reachedEnd) break;
   }
   return allSkus;
 }
@@ -251,6 +273,10 @@ export async function GET(request: Request) {
     });
 
     const publicMetaByProduct = snapshot.publicMetaByProduct;
+    // Extract all populated subcategories for the selected category BEFORE applying
+    // subcategory/page slicing so the left sub-directory tree stays complete and stable
+    // even when pageSize is 20.
+    const availableSubcategories = extractPopulatedSubcategories(products, publicMetaByProduct);
     const filteredProducts = subcategoryFilter
       ? products.filter((product) =>
           matchSubcategory(product, publicMetaByProduct.get(product.id) ?? null, subcategoryFilter)
@@ -304,7 +330,16 @@ export async function GET(request: Request) {
             sales_count: resolveSalesCount(product.id),
           }));
 
-    return productSuccess(pagedWithSales, total, safePage, pageSize, requestId, totalPages, deliveryTypes);
+    return productSuccess(
+      pagedWithSales,
+      total,
+      safePage,
+      pageSize,
+      requestId,
+      totalPages,
+      deliveryTypes,
+      availableSubcategories
+    );
   } catch (error) {
     console.error("[Catalog Products]", { requestId, message: safeErrorMessage(error) });
     return productError(
@@ -323,26 +358,23 @@ async function loadAllProducts(
 ) {
   const allRows: ProductRow[] = [];
   const publicMetaByProduct = new Map<string, PublicProductMetadata>();
+  const selectCols = includeMetadata
+    ? "id,category_id,name,slug,short_description,price,original_price,stock,has_skus,status,delivery_type,image_url,sort_order,updated_at,metadata"
+    : "id,category_id,name,slug,short_description,price,original_price,stock,has_skus,status,delivery_type,image_url,sort_order,updated_at";
 
-  for (let offset = 0; offset < MAX_INTERNAL_PRODUCTS; offset += PRODUCT_PAGE_CHUNK) {
-    let query = includeMetadata
-      ? supabase
-          .from("products")
-          .select("id,category_id,name,slug,short_description,price,original_price,stock,has_skus,status,delivery_type,image_url,sort_order,updated_at,metadata")
-      : supabase
-          .from("products")
-          .select("id,category_id,name,slug,short_description,price,original_price,stock,has_skus,status,delivery_type,image_url,sort_order,updated_at");
-
-    query = query
+  const fetchChunk = (offset: number) => {
+    let query = supabase
+      .from("products")
+      .select(selectCols)
       .in("status", PRODUCT_STATUSES)
       .order("sort_order", { ascending: true })
       .order("id", { ascending: true })
       .range(offset, offset + PRODUCT_PAGE_CHUNK - 1);
-
     if (categoryIds.length > 0) query = query.in("category_id", categoryIds);
-    const { data, error } = await query;
-    if (error) return { data: null, error, publicMetaByProduct };
-    const batch = (data ?? []) as Array<ProductRow & { metadata?: unknown }>;
+    return query;
+  };
+
+  const ingest = (batch: Array<ProductRow & { metadata?: unknown }>) => {
     for (const rawRow of batch) {
       const { metadata, ...cleanRow } = rawRow;
       allRows.push(cleanRow);
@@ -353,7 +385,33 @@ async function loadAllProducts(
         }
       }
     }
-    if (batch.length < PRODUCT_PAGE_CHUNK) break;
+  };
+
+  const first = await fetchChunk(0);
+  if (first.error) return { data: null, error: first.error, publicMetaByProduct };
+  const firstBatch = (first.data ?? []) as unknown as Array<ProductRow & { metadata?: unknown }>;
+  ingest(firstBatch);
+  if (firstBatch.length < PRODUCT_PAGE_CHUNK) {
+    return { data: allRows, error: null, publicMetaByProduct };
+  }
+
+  for (let offset = PRODUCT_PAGE_CHUNK; offset < MAX_INTERNAL_PRODUCTS; offset += PRODUCT_PAGE_CHUNK * 4) {
+    const offsets: number[] = [];
+    for (let i = 0; i < 4 && offset + i * PRODUCT_PAGE_CHUNK < MAX_INTERNAL_PRODUCTS; i += 1) {
+      offsets.push(offset + i * PRODUCT_PAGE_CHUNK);
+    }
+    const results = await Promise.all(offsets.map((off) => fetchChunk(off)));
+    let reachedEnd = false;
+    for (const res of results) {
+      if (res.error) return { data: null, error: res.error, publicMetaByProduct };
+      const batch = (res.data ?? []) as unknown as Array<ProductRow & { metadata?: unknown }>;
+      ingest(batch);
+      if (batch.length < PRODUCT_PAGE_CHUNK) {
+        reachedEnd = true;
+        break;
+      }
+    }
+    if (reachedEnd) break;
   }
   return { data: allRows, error: null, publicMetaByProduct };
 }
@@ -554,6 +612,24 @@ function compareProducts(
   return a.id.localeCompare(b.id);
 }
 
+function extractPopulatedSubcategories(
+  products: ProductRow[],
+  publicMetaByProduct: Map<string, PublicProductMetadata>
+): string[] {
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const product of products) {
+    const meta = publicMetaByProduct.get(product.id);
+    const label = (meta?.subcategory || extractShortDescriptionSubcategory(product.short_description) || "").trim();
+    if (!label) continue;
+    const norm = normalizeSubcategory(label);
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    list.push(label);
+  }
+  return list;
+}
+
 function productSuccess(
   products: ProductView[],
   total: number,
@@ -561,11 +637,12 @@ function productSuccess(
   pageSize: number,
   requestId: string,
   totalPages = Math.max(1, Math.ceil(total / pageSize)),
-  deliveryTypes: string[] = []
+  deliveryTypes: string[] = [],
+  availableSubcategories: string[] = []
 ) {
   const response = NextResponse.json({
     success: true,
-    data: { products, total, page, pageSize, totalPages, deliveryTypes },
+    data: { products, total, page, pageSize, totalPages, deliveryTypes, availableSubcategories },
     request_id: requestId,
   });
 

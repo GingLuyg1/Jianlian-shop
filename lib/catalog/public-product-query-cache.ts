@@ -194,7 +194,7 @@ function resolveDefaultRouteTarget(href: string, rows: PublicCategory[]) {
     secondaryCategoryId: targetChild?.id ?? "",
     keyword: "",
     page: 1,
-    pageSize: 500,
+    pageSize: 20,
   };
   return { cleanHref, productCategory, selected, query };
 }
@@ -221,7 +221,7 @@ export function prefetchDefaultPublicProductPage(href: string, rows: PublicCateg
     if (entries.get(key) !== requestedEntry) return false;
     // Count hints use the exact same filters and route identity as the page.
     rememberPublicProductCount(
-      buildPublicProductCountKey(productCategory, selected.id, "", "", 1, 500),
+      buildPublicProductCountKey(productCategory, selected.id, "", "", 1, 20),
       cleanHref,
       selected.id,
       result.products.length
