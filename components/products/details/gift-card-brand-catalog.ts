@@ -254,16 +254,27 @@ export function resolveGiftCardBrand(
 export function isKoreaGooglePlayProduct(product: GiftCardDetailProduct): boolean {
   const slug = String(product.slug ?? product.metadata?.slug ?? "").trim().toLowerCase();
   const supplierProductId = String(product.metadata?.supplier_product_id ?? "").trim().toLowerCase();
-  return slug === "bitrefill-google-play-korea" || supplierProductId === "google-play-korea";
+  if (
+    slug === "google-play-korea" ||
+    slug === "bitrefill-google-play-korea" ||
+    supplierProductId === "google-play-korea"
+  ) {
+    return true;
+  }
+  return resolveGiftCardBrand(product) === "google_play" && resolveGiftCardRegion(product).code === "KR";
 }
 
 export function isResidentRestrictedGiftCard(product: GiftCardDetailProduct): boolean {
   const slug = String(product.slug ?? product.metadata?.slug ?? "").trim().toLowerCase();
   const supplierProductId = String(product.metadata?.supplier_product_id ?? "").trim().toLowerCase();
-  return (
+  if (
+    slug === "airbnb-brazil" ||
     slug === "bitrefill-airbnb-brazil" ||
     supplierProductId === "airbnb-brazil"
-  );
+  ) {
+    return true;
+  }
+  return resolveGiftCardBrand(product) === "airbnb" && resolveGiftCardRegion(product).code === "BR";
 }
 
 

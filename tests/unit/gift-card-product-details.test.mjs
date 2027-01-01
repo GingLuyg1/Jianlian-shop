@@ -36,8 +36,10 @@ test("gift-card-brand-catalog exports isKoreaGooglePlayProduct and isResidentRes
     "utf8"
   );
   assert.match(catalogSrc, /export function isKoreaGooglePlayProduct\(/);
+  assert.match(catalogSrc, /slug === "google-play-korea"/);
   assert.match(catalogSrc, /bitrefill-google-play-korea/);
-  assert.match(catalogSrc, /google-play-korea/);
+  assert.match(catalogSrc, /resolveGiftCardRegion\(product\)\.code === "KR"/);
   assert.match(catalogSrc, /export function isResidentRestrictedGiftCard\(/);
-  assert.match(catalogSrc, /airbnb-brazil/);
+  assert.match(catalogSrc, /slug === "airbnb-brazil"/);
+  assert.match(catalogSrc, /resolveGiftCardRegion\(product\)\.code === "BR"/);
 });
