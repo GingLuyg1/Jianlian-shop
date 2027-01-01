@@ -32,6 +32,13 @@ function isMissingAgentTableError(error: { code?: string; message?: string } | n
   return /agent_applications|agent_ip_whitelists|schema cache/i.test(String(error.message ?? ""));
 }
 
+function isMissingAdminRemarkColumnError(error: { code?: string; message?: string } | null | undefined) {
+  if (!error) return false;
+  const code = String(error.code ?? "").toUpperCase();
+  const msg = String(error.message ?? "");
+  return (code === "42703" || /column .* does not exist|schema cache/i.test(msg)) && /admin_remark/i.test(msg);
+}
+
 function generateMerchantAppId() {
   return `MCH_${randomBytes(5).toString("hex").toUpperCase()}`;
 }
@@ -95,10 +102,13 @@ export async function GET(request: Request) {
   const service = getSupabaseServiceRoleClient() ?? superAdmin.supabase;
 
   try {
-    const [appsRes, whitelistsRes] = await Promise.all([
+    let adminRemarkSupported = true;
+    const baseAppSelect =
+      "id,user_id,email,merchant_name,business_scenario,server_ips,contact,status,app_id,app_secret_prefix,reviewed_at,created_at,updated_at";
+    const [appsInitialRes, whitelistsRes] = await Promise.all([
       service
         .from("agent_applications")
-        .select("id,user_id,email,merchant_name,business_scenario,server_ips,contact,status,app_id,app_secret_prefix,reviewed_at,created_at,updated_at")
+        .select(`${baseAppSelect},admin_remark`)
         .order("created_at", { ascending: false })
         .limit(500),
       service
@@ -107,6 +117,17 @@ export async function GET(request: Request) {
         .order("created_at", { ascending: false })
         .limit(1000),
     ]);
+
+    let appsRes = appsInitialRes as { data: unknown[] | null; error: { code?: string; message?: string } | null };
+    if (appsInitialRes.error && isMissingAdminRemarkColumnError(appsInitialRes.error)) {
+      adminRemarkSupported = false;
+      const fallbackRes = await service
+        .from("agent_applications")
+        .select(baseAppSelect)
+        .order("created_at", { ascending: false })
+        .limit(500);
+      appsRes = fallbackRes as { data: unknown[] | null; error: { code?: string; message?: string } | null };
+    }
 
     const schemaReady =
       !isMissingAgentTableError(appsRes.error) && !isMissingAgentTableError(whitelistsRes.error);
@@ -123,6 +144,7 @@ export async function GET(request: Request) {
       email: String(row.email ?? ""),
       merchantName: String(row.merchant_name ?? ""),
       businessScenario: String(row.business_scenario ?? ""),
+      adminRemark: adminRemarkSupported ? String(row.admin_remark ?? "") : "",
       serverIps: Array.isArray(row.server_ips) ? row.server_ips.map((ip) => String(ip)).filter(Boolean) : [],
       contact: String(row.contact ?? ""),
       status: String(row.status ?? "pending"),
@@ -346,7 +368,7 @@ export async function GET(request: Request) {
     });
 
     return NextResponse.json(
-      { schemaReady, applications, whitelists, orders },
+      { schemaReady, adminRemarkSupported, applications, whitelists, orders },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch {
@@ -852,6 +874,172 @@ export async function POST(request: Request) {
         afterSummary: { email: String(verifiedMatchedApp.email ?? email), merchantName, appId, ip, remark },
       });
       return NextResponse.json({ ok: true, entry: inserted }, { status: 201 });
+    }
+
+    if (action === "update_application") {
+      const id = String(body?.id ?? "").trim();
+      if (!id) return NextResponse.json({ error: "缺少申请/商户记录 ID" }, { status: 400 });
+
+      const merchantName = String(body?.merchantName ?? "").trim().slice(0, 100);
+      if (!merchantName) {
+        return NextResponse.json({ error: "承接网站 / 商户名称不能为空" }, { status: 400 });
+      }
+      const businessScenario = String(body?.businessScenario ?? "").trim().slice(0, 500);
+      const contact = String(body?.contact ?? "").trim().slice(0, 120);
+      const adminRemarkRaw = String(body?.adminRemark ?? "").trim().slice(0, 500);
+      const adminRemarkValue = adminRemarkRaw || null;
+
+      let hasAdminRemarkColumn = true;
+      let existingRow: Record<string, unknown> | null = null;
+      const initialRead = await service
+        .from("agent_applications")
+        .select("id,email,merchant_name,business_scenario,contact,admin_remark,status,app_id")
+        .eq("id", id)
+        .maybeSingle();
+
+      if (initialRead.error && isMissingAdminRemarkColumnError(initialRead.error)) {
+        hasAdminRemarkColumn = false;
+        const fallbackRead = await service
+          .from("agent_applications")
+          .select("id,email,merchant_name,business_scenario,contact,status,app_id")
+          .eq("id", id)
+          .maybeSingle();
+        if (fallbackRead.error) {
+          if (isMissingAgentTableError(fallbackRead.error)) {
+            return NextResponse.json({ error: "代理数据表尚未初始化，请先执行数据库迁移" }, { status: 503 });
+          }
+          return NextResponse.json({ error: "读取商户记录失败" }, { status: 500 });
+        }
+        existingRow = (fallbackRead.data as Record<string, unknown> | null) ?? null;
+      } else if (initialRead.error) {
+        if (isMissingAgentTableError(initialRead.error)) {
+          return NextResponse.json({ error: "代理数据表尚未初始化，请先执行数据库迁移" }, { status: 503 });
+        }
+        return NextResponse.json({ error: "读取商户记录失败" }, { status: 500 });
+      } else {
+        existingRow = (initialRead.data as Record<string, unknown> | null) ?? null;
+      }
+
+      if (!existingRow) {
+        return NextResponse.json({ error: "代理申请或商户记录不存在" }, { status: 404 });
+      }
+
+      if (!hasAdminRemarkColumn && adminRemarkValue !== null) {
+        return NextResponse.json(
+          {
+            error:
+              "数据库尚未添加管理员备注列（admin_remark），请先在 Supabase SQL Editor 执行最新迁移脚本后再保存备注",
+            code: "ADMIN_REMARK_COLUMN_MISSING",
+          },
+          { status: 409 }
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const updatePayload: Record<string, unknown> = {
+        merchant_name: merchantName,
+        business_scenario: businessScenario,
+        contact,
+        updated_at: nowIso,
+      };
+      if (hasAdminRemarkColumn) {
+        updatePayload.admin_remark = adminRemarkValue;
+      }
+
+      const { error: updErr } = await service
+        .from("agent_applications")
+        .update(updatePayload)
+        .eq("id", id);
+      if (updErr) {
+        return NextResponse.json({ error: "保存代理商户信息失败，请稍后重试" }, { status: 500 });
+      }
+
+      const previousMerchantName = String(existingRow.merchant_name ?? "").trim();
+      if (previousMerchantName !== merchantName) {
+        await service
+          .from("agent_ip_whitelists")
+          .update({ merchant_name: merchantName, updated_at: nowIso })
+          .eq("application_id", id)
+          .then(() => undefined, () => undefined);
+      }
+
+      await writeAdminAuditLog({
+        request,
+        admin: auditActor,
+        action: "update_agent_application",
+        module: "users",
+        targetType: "agent_application",
+        targetId: id,
+        targetLabel: merchantName || String(existingRow.email ?? id),
+        result: "success",
+        beforeSummary: {
+          merchant_name: previousMerchantName,
+          business_scenario: String(existingRow.business_scenario ?? ""),
+          contact: String(existingRow.contact ?? ""),
+          ...(hasAdminRemarkColumn ? { admin_remark: String(existingRow.admin_remark ?? "") } : {}),
+        },
+        afterSummary: {
+          merchant_name: merchantName,
+          business_scenario: businessScenario,
+          contact,
+          ...(hasAdminRemarkColumn ? { admin_remark: adminRemarkRaw } : {}),
+        },
+      });
+
+      return NextResponse.json({
+        ok: true,
+        application: {
+          id,
+          merchantName,
+          businessScenario,
+          contact,
+          adminRemark: hasAdminRemarkColumn ? adminRemarkRaw : "",
+        },
+      });
+    }
+
+    if (action === "update_whitelist") {
+      const id = String(body?.id ?? "").trim();
+      if (!id) return NextResponse.json({ error: "缺少白名单记录 ID" }, { status: 400 });
+      const remark = String(body?.remark ?? "").trim().slice(0, 200);
+
+      const { data: existingWl, error: readWlErr } = await service
+        .from("agent_ip_whitelists")
+        .select("id,ip,remark")
+        .eq("id", id)
+        .maybeSingle();
+      if (readWlErr) {
+        if (isMissingAgentTableError(readWlErr)) {
+          return NextResponse.json({ error: "代理白名单数据表尚未初始化，请先执行数据库迁移" }, { status: 503 });
+        }
+        return NextResponse.json({ error: "读取白名单记录失败" }, { status: 500 });
+      }
+      if (!existingWl) {
+        return NextResponse.json({ error: "IP 白名单记录不存在" }, { status: 404 });
+      }
+
+      const { error: updWlErr } = await service
+        .from("agent_ip_whitelists")
+        .update({ remark, updated_at: new Date().toISOString() })
+        .eq("id", id);
+      if (updWlErr) {
+        return NextResponse.json({ error: "保存白名单备注失败，请稍后重试" }, { status: 500 });
+      }
+
+      await writeAdminAuditLog({
+        request,
+        admin: auditActor,
+        action: "update_agent_ip_whitelist",
+        module: "users",
+        targetType: "agent_ip_whitelist",
+        targetId: id,
+        targetLabel: String(existingWl.ip ?? id),
+        result: "success",
+        beforeSummary: { remark: String(existingWl.remark ?? "") },
+        afterSummary: { remark },
+      });
+
+      return NextResponse.json({ ok: true, id, remark });
     }
 
     if (action === "delete_whitelist") {

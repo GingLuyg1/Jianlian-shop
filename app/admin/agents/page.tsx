@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Code2,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -48,6 +49,7 @@ export interface ApiApplication {
   email: string;
   merchantName: string;
   businessScenario: string;
+  adminRemark?: string;
   serverIps: string[];
   contact: string;
   status: "pending" | "approved" | "rejected" | "revoked";
@@ -145,6 +147,7 @@ export default function AdminAgentsPage() {
   const [applications, setApplications] = useState<ApiApplication[]>([]);
   const [whitelists, setWhitelists] = useState<WhitelistEntry[]>([]);
   const [orders, setOrders] = useState<AgentOrder[]>([]);
+  const [adminRemarkSupported, setAdminRemarkSupported] = useState(true);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [search, setSearch] = useState("");
   const [applicationStatusFilter, setApplicationStatusFilter] = useState<ApplicationStatusFilter>("all");
@@ -164,6 +167,20 @@ export default function AdminAgentsPage() {
   const [addMchName, setAddMchName] = useState("");
   const [addIp, setAddIp] = useState("");
   const [addRemark, setAddRemark] = useState("");
+
+  // 编辑申请/商户与内部备注对话框
+  const [editingApp, setEditingApp] = useState<ApiApplication | null>(null);
+  const [editMerchantName, setEditMerchantName] = useState("");
+  const [editBusinessScenario, setEditBusinessScenario] = useState("");
+  const [editContact, setEditContact] = useState("");
+  const [editAdminRemark, setEditAdminRemark] = useState("");
+  const [savingAppEdit, setSavingAppEdit] = useState(false);
+
+  // 编辑白名单 IP 备注对话框
+  const [editingWl, setEditingWl] = useState<WhitelistEntry | null>(null);
+  const [editWlRemark, setEditWlRemark] = useState("");
+  const [savingWlEdit, setSavingWlEdit] = useState(false);
+
   const [issuedCredential, setIssuedCredential] = useState<{
     merchantName: string;
     appId: string;
@@ -187,6 +204,7 @@ export default function AdminAgentsPage() {
       setApplications(Array.isArray(payload?.applications) ? payload.applications : []);
       setWhitelists(Array.isArray(payload?.whitelists) ? payload.whitelists : []);
       setOrders(Array.isArray(payload?.orders) ? payload.orders : []);
+      setAdminRemarkSupported(payload?.adminRemarkSupported !== false);
       notifySidebarBadgesUpdated();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "代理数据加载失败");
@@ -329,6 +347,79 @@ export default function AdminAgentsPage() {
     }
   };
 
+  const openEditApplication = (app: ApiApplication) => {
+    setEditingApp(app);
+    setEditMerchantName(app.merchantName);
+    setEditBusinessScenario(app.businessScenario);
+    setEditContact(app.contact);
+    setEditAdminRemark(app.adminRemark ?? "");
+  };
+
+  const handleSaveApplicationEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingApp || savingAppEdit) return;
+    const cleanMerchantName = editMerchantName.trim();
+    if (!cleanMerchantName) {
+      toast.error("承接网站 / 商户名称不能为空");
+      return;
+    }
+    setSavingAppEdit(true);
+    try {
+      const res = await fetch("/api/admin/agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_application",
+          id: editingApp.id,
+          merchantName: cleanMerchantName,
+          businessScenario: editBusinessScenario.trim(),
+          contact: editContact.trim(),
+          adminRemark: editAdminRemark.trim(),
+        }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(payload?.error || "保存商户信息与备注失败");
+      toast.success(`已保存【${cleanMerchantName}】的信息与备注`);
+      setEditingApp(null);
+      await loadRealAgentData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "保存商户信息与备注失败");
+    } finally {
+      setSavingAppEdit(false);
+    }
+  };
+
+  const openEditWhitelist = (wl: WhitelistEntry) => {
+    setEditingWl(wl);
+    setEditWlRemark(wl.remark ?? "");
+  };
+
+  const handleSaveWhitelistEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingWl || savingWlEdit) return;
+    setSavingWlEdit(true);
+    try {
+      const res = await fetch("/api/admin/agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_whitelist",
+          id: editingWl.id,
+          remark: editWlRemark.trim(),
+        }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(payload?.error || "保存白名单备注失败");
+      toast.success(`已更新白名单 IP【${editingWl.ip}】的备注`);
+      setEditingWl(null);
+      await loadRealAgentData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "保存白名单备注失败");
+    } finally {
+      setSavingWlEdit(false);
+    }
+  };
+
   // 搜索过滤与分页计算
   const applicationStatusCounts = useMemo(() => {
     const counts = { all: applications.length, pending: 0, approved: 0, rejected: 0, revoked: 0 };
@@ -357,6 +448,7 @@ export default function AdminAgentsPage() {
             a.email.toLowerCase().includes(q) ||
             a.businessScenario.toLowerCase().includes(q) ||
             a.contact.toLowerCase().includes(q) ||
+            (a.adminRemark && a.adminRemark.toLowerCase().includes(q)) ||
             a.serverIps.some((ip) => ip.toLowerCase().includes(q)) ||
             (a.appId && a.appId.toLowerCase().includes(q))
         );
@@ -377,6 +469,7 @@ export default function AdminAgentsPage() {
         a.merchantName.toLowerCase().includes(q) ||
         a.email.toLowerCase().includes(q) ||
         a.businessScenario.toLowerCase().includes(q) ||
+        (a.adminRemark && a.adminRemark.toLowerCase().includes(q)) ||
         (a.appId && a.appId.toLowerCase().includes(q))
     );
   }, [applications, search]);
@@ -710,7 +803,7 @@ export default function AdminAgentsPage() {
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={
                   activeTab === "applications" || activeTab === "management"
-                    ? "搜索商户名称、邮箱或场景..."
+                    ? "搜索商户名称、邮箱、场景或备注..."
                     : activeTab === "whitelist"
                     ? "搜索白名单 IP、商户或备注..."
                     : "搜索订单号、邮箱或商品..."
@@ -809,6 +902,14 @@ export default function AdminAgentsPage() {
                               {app.appId}
                             </div>
                           ) : null}
+                          {app.adminRemark ? (
+                            <div
+                              title={app.adminRemark}
+                              className="mt-1 max-w-[240px] truncate rounded border border-amber-200/80 bg-amber-50 px-1.5 py-0.5 text-[10.5px] text-amber-800"
+                            >
+                              备注：{app.adminRemark}
+                            </div>
+                          ) : null}
                         </td>
                         <td
                           className="px-4 py-3.5 max-w-[220px] truncate"
@@ -861,49 +962,61 @@ export default function AdminAgentsPage() {
                           )}
                         </td>
                         <td className="px-4 py-3.5 text-center">
-                          {app.status === "pending" ? (
-                            <div className="inline-flex items-center gap-2">
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => handleApprove(app)}
-                                className="h-7 px-3 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
-                              >
-                                通过
-                              </Button>
+                          <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
+                            {app.status === "pending" ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() => handleApprove(app)}
+                                  className="h-7 px-3 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+                                >
+                                  通过
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleReject(app)}
+                                  className="h-7 px-3 rounded-lg text-xs font-semibold text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                                >
+                                  拒绝
+                                </Button>
+                              </>
+                            ) : app.status === "approved" ? (
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() => handleReject(app)}
-                                className="h-7 px-3 rounded-lg text-xs font-semibold text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                                onClick={() => switchTab("management")}
+                                className="h-7 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
                               >
-                                拒绝
+                                前往管理
                               </Button>
-                            </div>
-                          ) : app.status === "approved" ? (
+                            ) : app.status === "rejected" ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleApprove(app, { confirmReapprove: true })}
+                                className="h-7 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
+                              >
+                                重新通过
+                              </Button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">凭证已失效</span>
+                            )}
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
-                              onClick={() => switchTab("management")}
-                              className="h-7 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                              onClick={() => openEditApplication(app)}
+                              className="h-7 px-2.5 rounded-lg text-xs font-semibold text-slate-700 border-slate-200 hover:bg-slate-100"
                             >
-                              前往管理
+                              <Pencil className="mr-1 h-3 w-3" />
+                              编辑
                             </Button>
-                          ) : app.status === "rejected" ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleApprove(app, { confirmReapprove: true })}
-                              className="h-7 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
-                            >
-                              重新通过
-                            </Button>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">凭证已失效</span>
-                          )}
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -970,6 +1083,14 @@ export default function AdminAgentsPage() {
                           <td className="px-4 py-3.5">
                             <div className="font-bold text-slate-900">{app.merchantName}</div>
                             <div className="text-[11px] font-mono text-slate-500">{app.email}</div>
+                            {app.adminRemark ? (
+                              <div
+                                title={app.adminRemark}
+                                className="mt-1 max-w-[240px] truncate rounded border border-amber-200/80 bg-amber-50 px-1.5 py-0.5 text-[10.5px] text-amber-800"
+                              >
+                                备注：{app.adminRemark}
+                              </div>
+                            ) : null}
                           </td>
                           <td className="px-4 py-3.5">
                             <span className="inline-block rounded bg-orange-50 px-2 py-0.5 text-xs font-mono font-bold text-primary border border-orange-200">
@@ -1011,16 +1132,28 @@ export default function AdminAgentsPage() {
                             </span>
                           </td>
                           <td className="px-4 py-3.5 text-center">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleRevoke(app)}
-                              className="h-7 px-2.5 rounded-lg text-xs font-semibold text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700"
-                            >
-                              <Trash2 className="mr-1 h-3.5 w-3.5" />
-                              移除 API
-                            </Button>
+                            <div className="inline-flex items-center justify-center gap-1.5">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openEditApplication(app)}
+                                className="h-7 px-2.5 rounded-lg text-xs font-semibold text-slate-700 border-slate-200 hover:bg-slate-100"
+                              >
+                                <Pencil className="mr-1 h-3 w-3" />
+                                编辑
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleRevoke(app)}
+                                className="h-7 px-2.5 rounded-lg text-xs font-semibold text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                              >
+                                <Trash2 className="mr-1 h-3.5 w-3.5" />
+                                移除 API
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1095,16 +1228,28 @@ export default function AdminAgentsPage() {
                             )}
                           </td>
                           <td className="px-4 py-3.5 text-center">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleDeleteWhitelist(wl)}
-                              className="h-7 px-2 text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700"
-                            >
-                              <Trash2 className="h-3.5 w-3.5 mr-1" />
-                              移除加白
-                            </Button>
+                            <div className="inline-flex items-center justify-center gap-1">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openEditWhitelist(wl)}
+                                className="h-7 px-2 rounded-lg text-xs font-semibold text-slate-700 border-slate-200 hover:bg-slate-100"
+                              >
+                                <Pencil className="h-3 w-3 mr-1" />
+                                编辑备注
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleDeleteWhitelist(wl)}
+                                className="h-7 px-2 text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700"
+                              >
+                                <Trash2 className="h-3.5 w-3.5 mr-1" />
+                                移除加白
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -1309,6 +1454,180 @@ export default function AdminAgentsPage() {
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
               >
                 确认加白
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* 编辑代理申请 / 商户与内部备注对话框 */}
+      <Dialog
+        open={Boolean(editingApp)}
+        onOpenChange={(open) => {
+          if (!open && !savingAppEdit) setEditingApp(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <Pencil className="h-4 w-4 text-primary" />
+              编辑代理商户与内部备注
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSaveApplicationEdit} className="space-y-3.5 pt-1">
+            {editingApp ? (
+              <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+                <div>
+                  登录邮箱：<span className="font-mono text-slate-800">{editingApp.email}</span>
+                </div>
+                {editingApp.appId ? (
+                  <div className="mt-0.5">
+                    商户 AppID：<span className="font-mono font-semibold text-primary">{editingApp.appId}</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">
+                承接网站 / 商户名称 <span className="text-red-500">*</span>
+              </label>
+              <Input
+                value={editMerchantName}
+                onChange={(e) => setEditMerchantName(e.target.value)}
+                maxLength={100}
+                placeholder="例如：www.example.com"
+                className="h-9 text-xs"
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">业务场景说明</label>
+              <textarea
+                value={editBusinessScenario}
+                onChange={(e) => setEditBusinessScenario(e.target.value)}
+                maxLength={500}
+                rows={2}
+                placeholder="例如：商品库存同步、订单履约状态查询"
+                className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-primary focus:ring-1 focus:ring-primary/30"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">联系方式</label>
+              <Input
+                value={editContact}
+                onChange={(e) => setEditContact(e.target.value)}
+                maxLength={120}
+                placeholder="例如：@telegram 或联系邮箱"
+                className="h-9 text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-700">
+                  管理员内部备注（仅后台可见）
+                </label>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {editAdminRemark.length}/500
+                </span>
+              </div>
+              <textarea
+                value={editAdminRemark}
+                onChange={(e) => setEditAdminRemark(e.target.value)}
+                maxLength={500}
+                rows={3}
+                placeholder="例如：TG 群老客户、推荐来源、临时测试对接说明..."
+                className="w-full rounded-md border border-amber-200 bg-amber-50/40 px-3 py-2 text-xs text-slate-800 outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-300/40"
+              />
+              {!adminRemarkSupported ? (
+                <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-800">
+                  当前数据库尚未添加 admin_remark 列，如需保存内部备注请先在 Supabase SQL Editor 执行最新迁移脚本。
+                </p>
+              ) : (
+                <p className="text-[11px] text-slate-400">
+                  仅后台超级管理员内部可见，不会返回给客户或商户 API；每次修改均记入操作审计日志。
+                </p>
+              )}
+            </div>
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={savingAppEdit}
+                onClick={() => setEditingApp(null)}
+              >
+                取消
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={savingAppEdit}
+                className="bg-slate-900 hover:bg-slate-800 text-white font-bold"
+              >
+                {savingAppEdit ? "保存中..." : "保存修改"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* 编辑白名单 IP 备注对话框 */}
+      <Dialog
+        open={Boolean(editingWl)}
+        onOpenChange={(open) => {
+          if (!open && !savingWlEdit) setEditingWl(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <Pencil className="h-4 w-4 text-emerald-600" />
+              编辑白名单 IP 备注
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSaveWhitelistEdit} className="space-y-3.5 pt-1">
+            {editingWl ? (
+              <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 space-y-0.5">
+                <div>
+                  白名单 IP：<span className="font-mono font-bold text-slate-900">{editingWl.ip}</span>
+                </div>
+                <div>
+                  归属商户：{editingWl.merchantName}（<span className="font-mono">{editingWl.appId}</span>）
+                </div>
+              </div>
+            ) : null}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-700">服务器说明 / 备注</label>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {editWlRemark.length}/200
+                </span>
+              </div>
+              <Input
+                value={editWlRemark}
+                onChange={(e) => setEditWlRemark(e.target.value)}
+                maxLength={200}
+                placeholder="例如：香港机房主出口、重写对接临时节点"
+                className="h-9 text-xs"
+              />
+            </div>
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={savingWlEdit}
+                onClick={() => setEditingWl(null)}
+              >
+                取消
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={savingWlEdit}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              >
+                {savingWlEdit ? "保存中..." : "保存备注"}
               </Button>
             </DialogFooter>
           </form>
