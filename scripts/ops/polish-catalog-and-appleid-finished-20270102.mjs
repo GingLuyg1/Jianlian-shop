@@ -25,8 +25,13 @@ import {
   TIGERACC_MARGIN_PCT,
 } from "./sync-tigeracc-full-catalog.mjs";
 
-const APPROVED_APPLE_FINISHED_IDS = [6088, 9504, 9505, 9516, 6089, 9513];
+const APPROVED_APPLE_FINISHED_IDS = [6088, 9504, 9505, 6089, 9513];
 const SKIPPED_DD_APPLE_IDS = new Set([5107]);
+const SKIPPED_FORM_APPLE_IDS = new Set([9516]);
+const SKIPPED_APPLE_FINISHED_REPORT = [
+  { id: 5107, reason: "DD-351滴滴加价上游(保留滴滴直连)" },
+  { id: 9516, reason: "上游要求必填联系电话表单(contact/phone)，防自动提卡卡单跳过" },
+];
 
 export const TG_SUBCATEGORY_MERGE_MAP = Object.freeze({
   "成品号「30天+」": "月/半年老号「30–180天+」",
@@ -271,7 +276,7 @@ async function run() {
   const nowIso = new Date().toISOString();
 
   for (const pid of APPROVED_APPLE_FINISHED_IDS) {
-    if (SKIPPED_DD_APPLE_IDS.has(pid)) continue;
+    if (SKIPPED_DD_APPLE_IDS.has(pid) || SKIPPED_FORM_APPLE_IDS.has(pid)) continue;
     const detail = await tigerGet(tigerBase, tigerKey, tigerSecret, `/products/${pid}`);
     const item = detail.data?.product || detail.product || detail.data || detail;
     if (!item || !item.id) throw new Error(`TigerAcc product #${pid} not found`);
@@ -407,6 +412,7 @@ async function run() {
     otherServicesIcon: "Layers",
     appleFinishedProducts: appleAudit,
     appleFinishedSkus: appleNewSkus.length,
+    skippedAppleFinished: SKIPPED_APPLE_FINISHED_REPORT,
   };
 
   if (!apply) {
