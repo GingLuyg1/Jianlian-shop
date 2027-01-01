@@ -178,7 +178,7 @@ function getCreateOrderRpcFailure(error: unknown) {
   return {
     status: 400,
     code: "ORDER_CREATE_FAILED",
-    error: getOrderErrorMessage(error, "Order creation failed. Please try again later."),
+    error: getOrderErrorMessage(error, "下单失败，请刷新页面后重试"),
   };
 }
 
@@ -1541,7 +1541,7 @@ export async function POST(request: Request) {
     }
     console.error("[Orders] create failed", getOrderErrorMessage(error, "Order creation failed"));
     return NextResponse.json(
-      { error: getOrderErrorMessage(error, "Order creation failed. Please try again later.") },
+      { error: getOrderErrorMessage(error, "下单失败，请刷新页面后重试") },
       { status: 500 }
     );
   }

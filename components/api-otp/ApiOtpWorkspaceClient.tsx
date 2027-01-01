@@ -210,6 +210,7 @@ export default function ApiOtpWorkspaceClient() {
   const { isMobile } = useMobileStorefront();
   const guestDraftRestoredRef = useRef(false);
   const guestDraftPendingQtyRef = useRef<number | null>(null);
+  const catalogSyncRef = useRef<((force: boolean) => Promise<void>) | null>(null);
   const [mobileCheckoutOpen, setMobileCheckoutOpen] = useState(false);
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [mobileOrderDetailOpen, setMobileOrderDetailOpen] = useState(false);
@@ -416,6 +417,7 @@ export default function ApiOtpWorkspaceClient() {
       }
     };
 
+    catalogSyncRef.current = syncCatalog;
     void syncCatalog(true);
 
     const intervalId = window.setInterval(() => {
@@ -434,6 +436,7 @@ export default function ApiOtpWorkspaceClient() {
 
     return () => {
       active = false;
+      catalogSyncRef.current = null;
       window.clearInterval(intervalId);
       window.removeEventListener("focus", onRevalidate);
       document.removeEventListener("visibilitychange", onRevalidate);
@@ -1081,7 +1084,11 @@ export default function ApiOtpWorkspaceClient() {
         router.push(`/payment?order=${encodeURIComponent(orderNo)}`);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "下单失败，请稍后重试");
+      const message = err instanceof Error ? err.message : "下单失败，请稍后重试";
+      toast.error(message);
+      if (/售罄|库存不足|不可售|规格/.test(message)) {
+        void catalogSyncRef.current?.(true);
+      }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
