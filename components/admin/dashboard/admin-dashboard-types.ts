@@ -1,6 +1,17 @@
 import type { AdminProduct } from "@/lib/supabase/admin-catalog";
 import type { FinanceCostDataPayload } from "@/lib/admin/finance-cost";
+import type {
+  AdminTrafficTrendPayload,
+  CrawlerTrafficBreakdown,
+  DistributionTrafficBreakdown,
+} from "@/lib/admin/nginx-traffic-metrics";
 import type { RawOrderItemForDetail } from "@/components/admin/dashboard/AdminProductDetailDialog";
+
+export type {
+  AdminTrafficTrendPayload,
+  CrawlerTrafficBreakdown,
+  DistributionTrafficBreakdown,
+};
 import { normalizeDashboardPaymentChannel } from "@/lib/admin/dashboard-payment-schema.mjs";
 import {
   getEffectiveOrderNetAmount,
@@ -276,6 +287,7 @@ export type DashboardData = {
   rawSeries: {
     agg?: DashboardSeriesAgg | null;
     distribution?: DashboardDistributionSummary | null;
+    traffic?: AdminTrafficTrendPayload | null;
     totalUsersCount?: number | null;
     adminUsersCount?: number | null;
     totalReferralsCount?: number | null;

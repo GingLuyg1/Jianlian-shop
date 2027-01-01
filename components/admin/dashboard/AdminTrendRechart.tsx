@@ -6,6 +6,10 @@ import { LineChart } from "echarts/charts";
 import { GridComponent, TooltipComponent, AriaComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
+import type {
+  CrawlerTrafficBreakdown,
+  DistributionTrafficBreakdown,
+} from "@/lib/admin/nginx-traffic-metrics";
 import { cn } from "@/lib/utils";
 
 // Apache ECharts (Apache-2.0): https://github.com/apache/echarts
@@ -24,6 +28,16 @@ export type DashboardTrendPoint = {
   conversionRate?: number | null;
   distributionOrders?: number | null;
   distributionAmount?: number | null;
+  distributionRequests?: number | null;
+  crawlerRequests?: number | null;
+  distributionDetail?: DistributionTrafficBreakdown | null;
+  crawlerDetail?: CrawlerTrafficBreakdown | null;
+};
+
+export type TrafficTrendMeta = {
+  available: boolean;
+  unavailableReason: string | null;
+  retentionDays: number;
 };
 
 export type TrendMetricKey =
@@ -36,7 +50,9 @@ export type TrendMetricKey =
   | "newUsers"
   | "conversionRate"
   | "distributionOrders"
-  | "distributionAmount";
+  | "distributionAmount"
+  | "distributionRequests"
+  | "crawlerRequests";
 
 const SERIES: ReadonlyArray<{
   key: TrendMetricKey;
@@ -56,6 +72,8 @@ const SERIES: ReadonlyArray<{
   { key: "conversionRate", label: "访客转化率", color: "#eab308", unit: "percent", yAxisId: "percent" },
   { key: "distributionOrders", label: "分销订单", color: "#84cc16", unit: "count", yAxisId: "count" },
   { key: "distributionAmount", label: "分销金额", color: "#b45309", unit: "money", yAxisId: "money" },
+  { key: "distributionRequests", label: "分销请求", color: "#0f766e", unit: "count", yAxisId: "count" },
+  { key: "crawlerRequests", label: "爬虫流量", color: "#6366f1", unit: "count", yAxisId: "count" },
 ];
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -88,6 +106,48 @@ function formatMetricValue(value: unknown, unit: "money" | "count" | "percent"):
   return Math.round(n).toLocaleString("zh-CN");
 }
 
+function formatDistributionTooltipSection(detail: DistributionTrafficBreakdown): string {
+  const summaryRows = [
+    `<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:11px;line-height:1.65;"><span style="color:#526075;">下游发卡 (/shared)</span><span style="font-weight:600;font-variant-numeric:tabular-nums;color:#0f766e;">${detail.shared.toLocaleString("zh-CN")}</span></div>`,
+    `<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:11px;line-height:1.65;"><span style="color:#526075;">授权 API (/api/v1)</span><span style="font-weight:600;font-variant-numeric:tabular-nums;color:#0f766e;">${detail.apiV1.toLocaleString("zh-CN")}</span></div>`,
+  ].join("");
+
+  const sourceRows =
+    detail.topSources.length > 0
+      ? `<table style="width:100%;border-collapse:collapse;margin-top:4px;font-size:10.5px;"><thead><tr style="color:#94a3b8;text-align:left;border-bottom:1px solid #e2e8f0;"><th style="padding:2px 6px 2px 0;font-weight:500;">来源</th><th style="padding:2px 6px 2px 0;font-weight:500;">渠道</th><th style="padding:2px 0;text-align:right;font-weight:500;">次数</th></tr></thead><tbody>${detail.topSources
+          .map(
+            (src) =>
+              `<tr style="color:#334155;"><td style="padding:2px 6px 2px 0;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(src.label)}</td><td style="padding:2px 6px 2px 0;color:#64748b;white-space:nowrap;">${escapeHtml(src.channel === "shared" ? "下游发卡" : "API")}</td><td style="padding:2px 0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;">${src.count.toLocaleString("zh-CN")}</td></tr>`,
+          )
+          .join("")}</tbody></table>`
+      : `<div style="margin-top:2px;font-size:10.5px;color:#94a3b8;">该时段暂无分销请求记录</div>`;
+
+  return `<div style="margin-top:8px;padding-top:6px;border-top:1px dashed #cbd5e1;"><div style="margin-bottom:3px;font-size:11px;font-weight:600;color:#0f766e;">分销请求明细</div>${summaryRows}${sourceRows}</div>`;
+}
+
+function formatCrawlerGroupRows(items: Array<{ name: string; count: number }>, emptyLabel: string): string {
+  if (items.length === 0) {
+    return `<div style="font-size:10.5px;color:#94a3b8;line-height:1.5;">${escapeHtml(emptyLabel)}</div>`;
+  }
+  const visible = items.slice(0, 6);
+  const overflow = items.slice(6);
+  const rows = visible
+    .map(
+      (item) =>
+        `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:10.5px;line-height:1.55;"><span style="color:#475569;white-space:nowrap;">${escapeHtml(item.name)}</span><span style="font-weight:600;font-variant-numeric:tabular-nums;color:#1e293b;">${item.count.toLocaleString("zh-CN")}</span></div>`,
+    )
+    .join("");
+  const overflowRow =
+    overflow.length > 0
+      ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:10.5px;line-height:1.55;color:#64748b;"><span>其他 ${overflow.length} 类爬虫</span><span style="font-weight:600;font-variant-numeric:tabular-nums;">${overflow.reduce((s, x) => s + x.count, 0).toLocaleString("zh-CN")}</span></div>`
+      : "";
+  return `${rows}${overflowRow}`;
+}
+
+function formatCrawlerTooltipSection(detail: CrawlerTrafficBreakdown): string {
+  return `<div style="margin-top:8px;padding-top:6px;border-top:1px dashed #cbd5e1;"><div style="margin-bottom:4px;font-size:11px;font-weight:600;color:#4f46e5;">爬虫流量明细</div><div style="margin-bottom:4px;"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:10.5px;font-weight:600;color:#16a34a;margin-bottom:1px;"><span>官方爬虫</span><span style="font-variant-numeric:tabular-nums;">${detail.officialTotal.toLocaleString("zh-CN")}</span></div>${formatCrawlerGroupRows(detail.officialItems, "无官方爬虫记录")}</div><div><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:10.5px;font-weight:600;color:#ea580c;margin-bottom:1px;"><span>非官方 / 其他爬虫</span><span style="font-variant-numeric:tabular-nums;">${detail.unofficialTotal.toLocaleString("zh-CN")}</span></div>${formatCrawlerGroupRows(detail.unofficialItems, "无非官方爬虫记录")}</div></div>`;
+}
+
 export function buildAdminTrendChartOption(
   points: DashboardTrendPoint[],
   selected: TrendMetricKey[],
@@ -116,7 +176,7 @@ export function buildAdminTrendChartOption(
       padding: [10, 12],
       textStyle: { color: "#202631", fontSize: 12 },
       extraCssText:
-        "backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 12px; box-shadow: 0 12px 30px rgba(32, 38, 49, 0.10);",
+        "max-width: 340px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 12px; box-shadow: 0 12px 30px rgba(32, 38, 49, 0.10);",
       axisPointer: {
         type: "line" as const,
         lineStyle: {
@@ -128,7 +188,7 @@ export function buildAdminTrendChartOption(
       formatter: (rawParams: unknown) => {
         const list = Array.isArray(rawParams) ? rawParams : rawParams ? [rawParams] : [];
         if (list.length === 0) return "";
-        const first = list[0] as { axisValueLabel?: unknown; axisValue?: unknown };
+        const first = list[0] as { axisValueLabel?: unknown; axisValue?: unknown; dataIndex?: unknown };
         const header = escapeHtml(String(first.axisValueLabel ?? first.axisValue ?? ""));
         const rows = list
           .map((entry) => {
@@ -140,7 +200,15 @@ export function buildAdminTrendChartOption(
             return `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;line-height:1.75;"><span style="display:inline-flex;align-items:center;gap:6px;color:#526075;"><span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:${escapeHtml(color)};box-shadow:0 0 0 2px ${escapeHtml(hexToRgba(color, 0.18))};"></span>${escapeHtml(name)}</span><span style="font-weight:600;font-variant-numeric:tabular-nums;color:#202631;">${escapeHtml(formatted)}</span></div>`;
           })
           .join("");
-        return `<div style="min-width:168px;"><div style="margin-bottom:6px;font-size:11px;font-weight:600;color:#64748b;letter-spacing:0.01em;">${header}</div>${rows}</div>`;
+        const dataIndex = typeof first.dataIndex === "number" ? first.dataIndex : -1;
+        const point = dataIndex >= 0 && dataIndex < points.length ? points[dataIndex] : null;
+        const showDistDetail = selected.includes("distributionRequests") && point?.distributionDetail;
+        const showCrawlerDetail = selected.includes("crawlerRequests") && point?.crawlerDetail;
+        const extraSections = [
+          showDistDetail && point?.distributionDetail ? formatDistributionTooltipSection(point.distributionDetail) : "",
+          showCrawlerDetail && point?.crawlerDetail ? formatCrawlerTooltipSection(point.crawlerDetail) : "",
+        ].join("");
+        return `<div style="min-width:190px;"><div style="margin-bottom:6px;font-size:11px;font-weight:600;color:#64748b;letter-spacing:0.01em;">${header}</div>${rows}${extraSections}</div>`;
       },
     },
     grid: { left: 16, right: 16, top: 40, bottom: 16, containLabel: true },
@@ -257,7 +325,15 @@ export function buildAdminTrendChartOption(
   };
 }
 
-export function AdminTrendRechart({ points, loading }: { points: DashboardTrendPoint[]; loading: boolean }) {
+export function AdminTrendRechart({
+  points,
+  loading,
+  trafficMeta,
+}: {
+  points: DashboardTrendPoint[];
+  loading: boolean;
+  trafficMeta?: TrafficTrendMeta | null;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ReturnType<typeof init> | null>(null);
   const [selected, setSelected] = useState<TrendMetricKey[]>([
@@ -268,6 +344,13 @@ export function AdminTrendRechart({ points, loading }: { points: DashboardTrendP
     "views",
   ]);
   const hasChart = !loading && points.length > 0;
+  const trafficSelected =
+    selected.includes("distributionRequests") || selected.includes("crawlerRequests");
+  const trafficNotice = trafficSelected
+    ? trafficMeta && !trafficMeta.available && trafficMeta.unavailableReason
+      ? trafficMeta.unavailableReason
+      : `分销请求与爬虫流量来自服务器近 ${trafficMeta?.retentionDays ?? 14} 天访问日志，超出窗口显示为 —；悬停趋势点可查看分类明细`
+    : null;
 
   useEffect(() => {
     if (!hasChart || !host.current) return;
@@ -341,6 +424,18 @@ export function AdminTrendRechart({ points, loading }: { points: DashboardTrendP
           );
         })}
       </div>
+      {trafficNotice ? (
+        <div
+          className={cn(
+            "mb-2 rounded-lg border px-2.5 py-1 text-[11px] leading-snug",
+            trafficMeta && !trafficMeta.available
+              ? "border-amber-200/80 bg-amber-50/70 text-amber-800"
+              : "border-slate-200/80 bg-slate-50/80 text-slate-600",
+          )}
+        >
+          {trafficNotice}
+        </div>
+      ) : null}
       <div
         ref={host}
         data-testid="dashboard-echarts"

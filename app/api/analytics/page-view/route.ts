@@ -1,4 +1,5 @@
 import { identity } from "@/lib/analytics/identity";
+import { isDistributionApiPath, isNonHumanVisitorUserAgent } from "@/lib/analytics/bot-filter";
 import { cleanPath, kinds, source, uuid } from "@/lib/analytics/privacy";
 import { NextResponse } from "next/server";
 
@@ -17,8 +18,6 @@ const BEHAVIOR_DUPLICATE_WINDOW_MS = 5000;
 const FLUSH_INTERVAL_MS = 12_000;
 const FLUSH_BATCH_SIZE = 50;
 const MAX_DEDUP_ENTRIES = 10_000;
-const BOT_USER_AGENT_PATTERN =
-  /bot|crawler|spider|crawling|slurp|bingpreview|headless|phantom|curl|wget|python-requests|httpclient|healthcheck/i;
 
 const pageViewBuffer = createPageViewBuffer({
   duplicateWindowMs: DUPLICATE_WINDOW_MS,
@@ -161,7 +160,7 @@ export async function POST(request: Request) {
     return json({ ok: false, error: "统计请求过大" }, 413);
 
   const userAgent = request.headers.get("user-agent") ?? "";
-  if (!userAgent || BOT_USER_AGENT_PATTERN.test(userAgent)) {
+  if (isNonHumanVisitorUserAgent(userAgent)) {
     return json({ ok: true, skipped: true, reason: "bot" });
   }
 
@@ -175,6 +174,9 @@ export async function POST(request: Request) {
   const keys = identity(body?.visitorKey, body?.sessionKey);
   const pagePath = cleanPath(body?.path);
   if (!keys || !pagePath) return json({ ok: false }, 400);
+  if (isDistributionApiPath(pagePath)) {
+    return json({ ok: true, skipped: true, reason: "distribution_api" });
+  }
   const service = getSupabaseServiceRoleClient();
   if (!service) return telemetryUnavailable("service_role_unavailable");
   const { kind, product, sku } = body;

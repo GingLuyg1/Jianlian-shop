@@ -63,6 +63,7 @@ export default function AdminDashboardPage() {
     financeLoading,
     refreshFinance,
     rechartPoints,
+    trafficMeta,
   } = dashboard;
 
   return (
@@ -102,7 +103,7 @@ export default function AdminDashboardPage() {
                 </div>
               </CardHeader>
               <CardContent className="min-h-0 flex-1 px-4 pb-4 pt-0">
-                <AdminTrendRechart points={rechartPoints} loading={loading} />
+                <AdminTrendRechart points={rechartPoints} loading={loading} trafficMeta={trafficMeta} />
               </CardContent>
             </Card>
 

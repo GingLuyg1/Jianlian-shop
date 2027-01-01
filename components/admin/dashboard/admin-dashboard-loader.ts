@@ -45,6 +45,7 @@ import {
   safeNumber,
   startOfToday,
   sumRows,
+  type AdminTrafficTrendPayload,
   type ChannelStat,
   type DashboardData,
   type DashboardDistributionSummary,
@@ -102,6 +103,7 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
     lowStockResult,
     financeCostResult,
     recentOrdersResult,
+    trafficResult,
   ] = await Promise.allSettled([
     fetch(`/api/admin/dashboard/series?since=${encodeURIComponent(queryStart.toISOString())}${force ? "&refresh=1" : ""}`, { cache: "no-store", signal: AbortSignal.timeout(45_000) }).then(
       async (response) => {
@@ -148,6 +150,13 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
         return (await response.json()) as { orders?: Array<DashboardOrder & { items?: Array<{ product_name?: string }> }> };
       }
     ),
+    fetch(`/api/admin/dashboard/traffic${force ? "?refresh=1" : ""}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    }).then(async (response) => {
+      if (!response.ok) throw new Error(`TRAFFIC_HTTP_${response.status}`);
+      return (await response.json()) as AdminTrafficTrendPayload;
+    }),
   ]);
 
   const series = seriesResult.status === "fulfilled" ? seriesResult.value : null;
@@ -156,6 +165,20 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
   const productsTotalCount = productsResult.status === "fulfilled" ? productsResult.value.count : null;
   const lowStockCount = lowStockResult.status === "fulfilled" ? lowStockResult.value.count : null;
   const financeCostData = financeCostResult.status === "fulfilled" ? financeCostResult.value : null;
+  const trafficPayload: AdminTrafficTrendPayload =
+    trafficResult.status === "fulfilled"
+      ? trafficResult.value
+      : {
+          available: false,
+          unavailableReason: "分销与爬虫流量接口暂时不可用，请稍后点击刷新重试",
+          checkedAt: new Date().toISOString(),
+          retentionDays: 14,
+          todayKey: formatBusinessDateKey(today),
+          yesterdayKey: formatBusinessDateKey(yesterday),
+          hourlyToday: [],
+          hourlyYesterday: [],
+          daily: [],
+        };
 
   if (agg && series) {
     const todayKey = formatBusinessDateKey(today);
@@ -418,6 +441,7 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
       rawSeries: {
         agg,
         distribution: series?.distribution ?? null,
+        traffic: trafficPayload,
         totalUsersCount: totalUsers,
         adminUsersCount: adminUsers,
         totalReferralsCount: safeNumber(agg.total_referrals),
@@ -762,6 +786,7 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
     rawSeries: {
       agg: null,
       distribution: series?.distribution ?? null,
+      traffic: trafficPayload,
       totalUsersCount: typeof series?.totalUsersCount === "number" ? series.totalUsersCount : null,
       adminUsersCount: typeof series?.adminUsersCount === "number" ? series.adminUsersCount : null,
       totalReferralsCount: typeof series?.totalReferralsCount === "number" ? series.totalReferralsCount : null,

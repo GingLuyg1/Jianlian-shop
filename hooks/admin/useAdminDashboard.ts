@@ -1091,9 +1091,90 @@ export function useAdminDashboard() {
     };
   }, [data?.rawSeries?.distribution, data?.trend7, dateFilter.from, dateFilter.to, dateKeyOf, fromKey, toKey, trend]);
 
+  const trafficMeta = useMemo(() => {
+    const traffic = data?.rawSeries.traffic;
+    if (!traffic) {
+      return {
+        available: false,
+        unavailableReason: null as string | null,
+        retentionDays: 14,
+      };
+    }
+    return {
+      available: traffic.available,
+      unavailableReason: traffic.unavailableReason,
+      retentionDays: traffic.retentionDays || 14,
+    };
+  }, [data?.rawSeries.traffic]);
+
   const rechartPoints = useMemo(() => {
     if (!data) return [];
     const sameDay = fromKey === toKey;
+    const traffic = data.rawSeries.traffic;
+    const trafficDailyByDay = new Map(
+      traffic?.available ? traffic.daily.map((row) => [row.day, row]) : [],
+    );
+    const trafficHourlyToday = new Map(
+      traffic?.available ? traffic.hourlyToday.map((row) => [Number(row.hour), row]) : [],
+    );
+    const trafficHourlyYesterday = new Map(
+      traffic?.available ? traffic.hourlyYesterday.map((row) => [Number(row.hour), row]) : [],
+    );
+    const trafficForHour = (dayKey: string, hour: number) => {
+      if (!traffic?.available) {
+        return {
+          distributionRequests: null,
+          crawlerRequests: null,
+          distributionDetail: null,
+          crawlerDetail: null,
+        };
+      }
+      const bucket =
+        dayKey === traffic.todayKey
+          ? trafficHourlyToday.get(hour)
+          : dayKey === traffic.yesterdayKey
+            ? trafficHourlyYesterday.get(hour)
+            : undefined;
+      if (!bucket) {
+        return {
+          distributionRequests: null,
+          crawlerRequests: null,
+          distributionDetail: null,
+          crawlerDetail: null,
+        };
+      }
+      return {
+        distributionRequests: bucket.distribution.total,
+        crawlerRequests: bucket.crawler.total,
+        distributionDetail: bucket.distribution,
+        crawlerDetail: bucket.crawler,
+      };
+    };
+    const trafficForDay = (dayKey: string) => {
+      if (!traffic?.available) {
+        return {
+          distributionRequests: null,
+          crawlerRequests: null,
+          distributionDetail: null,
+          crawlerDetail: null,
+        };
+      }
+      const bucket = trafficDailyByDay.get(dayKey);
+      if (!bucket) {
+        return {
+          distributionRequests: null,
+          crawlerRequests: null,
+          distributionDetail: null,
+          crawlerDetail: null,
+        };
+      }
+      return {
+        distributionRequests: bucket.distribution.total,
+        crawlerRequests: bucket.crawler.total,
+        distributionDetail: bucket.distribution,
+        crawlerDetail: bucket.crawler,
+      };
+    };
 
     const distOrders = Array.isArray(data.rawSeries.distribution?.orders)
       ? data.rawSeries.distribution!.orders
@@ -1163,6 +1244,7 @@ export function useAdminDashboard() {
               conversionRate: uv > 0 ? Number(((buyers / uv) * 100).toFixed(1)) : 0,
               distributionOrders: distByHour[hour].orders,
               distributionAmount: Number(distByHour[hour].amount.toFixed(2)),
+              ...trafficForHour(fromKey, hour),
             };
           });
         }
@@ -1184,6 +1266,10 @@ export function useAdminDashboard() {
         conversionRate: number;
         distributionOrders: number;
         distributionAmount: number;
+        distributionRequests: number | null;
+        crawlerRequests: number | null;
+        distributionDetail: ReturnType<typeof trafficForDay>["distributionDetail"];
+        crawlerDetail: ReturnType<typeof trafficForDay>["crawlerDetail"];
       }> = [];
       for (let d = new Date(dateFilter.from); d <= dateFilter.to; d = addDays(d, 1)) {
         const key = formatBusinessDateKey(d);
@@ -1207,6 +1293,7 @@ export function useAdminDashboard() {
           conversionRate: uv > 0 ? Number(((buyers / uv) * 100).toFixed(1)) : 0,
           distributionOrders: dStat?.orders ?? 0,
           distributionAmount: Number((dStat?.amount ?? 0).toFixed(2)),
+          ...trafficForDay(key),
         });
       }
       return points;
@@ -1226,6 +1313,7 @@ export function useAdminDashboard() {
         conversionRate: 0,
         distributionOrders: distByHour[hour].orders,
         distributionAmount: distByHour[hour].amount,
+        ...trafficForHour(fromKey, hour),
         _uvSet: new Set<string>(),
         _buyerSet: new Set<string>(),
       }));
@@ -1296,6 +1384,10 @@ export function useAdminDashboard() {
       conversionRate: number;
       distributionOrders: number;
       distributionAmount: number;
+      distributionRequests: number | null;
+      crawlerRequests: number | null;
+      distributionDetail: ReturnType<typeof trafficForDay>["distributionDetail"];
+      crawlerDetail: ReturnType<typeof trafficForDay>["crawlerDetail"];
       _uvSet: Set<string>;
       _buyerSet: Set<string>;
     }>();
@@ -1315,6 +1407,7 @@ export function useAdminDashboard() {
         conversionRate: 0,
         distributionOrders: dStat?.orders ?? 0,
         distributionAmount: dStat?.amount ?? 0,
+        ...trafficForDay(key),
         _uvSet: new Set<string>(),
         _buyerSet: new Set<string>(),
       });
@@ -1426,6 +1519,7 @@ export function useAdminDashboard() {
     refreshFinance,
     distributionStats,
     rechartPoints,
+    trafficMeta,
   };
 }
 
