@@ -4,6 +4,7 @@ import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { adminAuthErrorResponse, checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
 import { deliverDigitalOrder, getDeliveryErrorMessage } from "@/lib/delivery/delivery-service";
+import { inspectUncertainSupplierRequests } from "@/lib/providers/core/uncertain-fulfillment-check";
 import { queueAndDispatchPreRenderedEmail } from "@/lib/email/jobs";
 import { sendEmail } from "@/lib/email/provider";
 import { expireUnpaidOrder } from "@/lib/orders/order-expiration";
@@ -400,7 +401,17 @@ export async function POST(request: Request, context: RouteContext) {
 
     const body = (await request.json().catch(() => null)) as
       | {
-          action?: "retry_auto_delivery" | "reconcile_daju_order" | "manual_inventory" | "manual_content" | "mark_failed" | "expire_unpaid_order" | "ship_logistics";
+          action?:
+            | "retry_auto_delivery"
+            | "check_uncertain_delivery"
+            | "force_retry_uncertain_delivery"
+            | "reconcile_daju_order"
+            | "manual_inventory"
+            | "manual_content"
+            | "mark_failed"
+            | "expire_unpaid_order"
+            | "ship_logistics";
+          confirm_upstream_unpaid?: boolean;
           provider_order_code?: string;
           delivery_type?: string;
           delivery_content?: string;
@@ -661,6 +672,211 @@ export async function POST(request: Request, context: RouteContext) {
       invalidateDashboardSummaryCache();
       return NextResponse.json({ result });
     }
+    if (body?.action === "check_uncertain_delivery") {
+      const targetOrderId = (await context.params).orderId;
+      const serviceClient = getSupabaseServiceRoleClient();
+      if (!serviceClient) {
+        return NextResponse.json({ error: "服务端交付权限未配置" }, { status: 503 });
+      }
+      const { data: orderRow } = await serviceClient
+        .from("orders")
+        .select("id,status,payment_status,refund_status")
+        .eq("id", targetOrderId)
+        .maybeSingle();
+      if (!orderRow) {
+        return NextResponse.json({ error: "订单不存在" }, { status: 404 });
+      }
+      if (
+        orderRow.payment_status !== "paid" ||
+        ["cancelled", "expired", "refunded", "failed"].includes(String(orderRow.status ?? "")) ||
+        ["full", "partial", "processing"].includes(String(orderRow.refund_status ?? ""))
+      ) {
+        return NextResponse.json(
+          { error: "当前订单状态不允许强制重发（需已支付且未取消/未过期/未退款）" },
+          { status: 409 }
+        );
+      }
+      try {
+        const inspection = await inspectUncertainSupplierRequests(serviceClient, targetOrderId);
+        return NextResponse.json({ ok: true, inspection });
+      } catch (err) {
+        console.error("[Admin Orders] check_uncertain_delivery failed", err);
+        return NextResponse.json({ error: "上游核对查询失败，请稍后重试" }, { status: 500 });
+      }
+    }
+
+    if (body?.action === "force_retry_uncertain_delivery") {
+      const targetOrderId = (await context.params).orderId;
+      const note = String(body.note ?? "").trim().slice(0, 300);
+      if (body.confirm_upstream_unpaid !== true || note.length < 4) {
+        await writeAdminAuditLog({
+          request,
+          admin: auditAdmin,
+          action: "force_retry_uncertain_delivery",
+          module: "delivery",
+          targetType: "order",
+          targetId: targetOrderId,
+          result: "denied",
+          errorCode: "FORCE_RETRY_CONFIRMATION_REQUIRED",
+          errorMessage: "强制重发前必须勾选确认上游未扣款并填写至少 4 字核对备注",
+        });
+        return NextResponse.json(
+          { error: "请先勾选确认上游未扣款，并填写至少 4 个字的核对备注" },
+          { status: 400 }
+        );
+      }
+
+      const serviceClient = getSupabaseServiceRoleClient();
+      if (!serviceClient) {
+        return NextResponse.json({ error: "服务端交付权限未配置" }, { status: 503 });
+      }
+      const { data: orderRow } = await serviceClient
+        .from("orders")
+        .select("id,order_no,user_id,status,payment_status,refund_status")
+        .eq("id", targetOrderId)
+        .maybeSingle();
+      if (!orderRow) {
+        return NextResponse.json({ error: "订单不存在" }, { status: 404 });
+      }
+      if (
+        orderRow.payment_status !== "paid" ||
+        ["cancelled", "expired", "refunded", "failed"].includes(String(orderRow.status ?? "")) ||
+        ["full", "partial", "processing"].includes(String(orderRow.refund_status ?? ""))
+      ) {
+        await writeAdminAuditLog({
+          request,
+          admin: auditAdmin,
+          action: "force_retry_uncertain_delivery",
+          module: "delivery",
+          targetType: "order",
+          targetId: targetOrderId,
+          result: "denied",
+          errorCode: "ORDER_STATE_BLOCKED",
+          errorMessage: "订单当前状态禁止强制重发",
+        });
+        return NextResponse.json(
+          { error: "当前订单状态不允许强制重发（需已支付且未取消/未过期/未退款）" },
+          { status: 409 }
+        );
+      }
+
+      const inspection = await inspectUncertainSupplierRequests(serviceClient, targetOrderId);
+      if (inspection.anyUpstreamOrderFound) {
+        await writeAdminAuditLog({
+          request,
+          admin: auditAdmin,
+          action: "force_retry_uncertain_delivery",
+          module: "delivery",
+          targetType: "order",
+          targetId: targetOrderId,
+          result: "denied",
+          errorCode: "UPSTREAM_ORDER_ALREADY_EXISTS",
+          errorMessage: "检测到上游已存在订单号，硬拦截强制重购",
+        });
+        return NextResponse.json(
+          { error: "检测到上游已生成订单号，禁止重复采购，请直接点击「重试自动发货」走查单流程", code: "UPSTREAM_ORDER_ALREADY_EXISTS" },
+          { status: 409 }
+        );
+      }
+      if (!inspection.anyCanForceRetry) {
+        return NextResponse.json(
+          { error: "当前订单没有可解锁的 UNCERTAIN（无上游订单号）记录，请直接使用「重试自动发货」" },
+          { status: 409 }
+        );
+      }
+
+      // Conditional atomic unlock: only rows still UNCERTAIN with provider_order_code IS NULL
+      const nowIso = new Date().toISOString();
+      const { data: unlockedRows, error: unlockErr } = await serviceClient
+        .from("supplier_fulfillment_requests")
+        .update({
+          status: "FAILED",
+          retryable: true,
+          last_error_code: "ADMIN_FORCE_RETRY_UNLOCKED",
+          updated_at: nowIso,
+        })
+        .eq("order_id", targetOrderId)
+        .eq("status", "UNCERTAIN")
+        .is("provider_order_code", null)
+        .select("id,request_id,supplier");
+
+      if (unlockErr || !Array.isArray(unlockedRows) || unlockedRows.length === 0) {
+        return NextResponse.json(
+          { error: "解锁失败或状态已变更，请刷新订单后重试" },
+          { status: 409 }
+        );
+      }
+
+      try {
+        const result = await deliverDigitalOrder(serviceClient, targetOrderId, "admin_force_retry");
+        await serviceClient
+          .from("payment_sessions")
+          .update({ last_error: null })
+          .eq("business_type", "order")
+          .eq("business_id", targetOrderId)
+          .eq("status", "paid");
+
+        await writeAdminAuditLog({
+          request,
+          admin: auditAdmin,
+          action: "force_retry_uncertain_delivery",
+          module: "delivery",
+          targetType: "order",
+          targetId: targetOrderId,
+          targetLabel: String(orderRow.order_no ?? targetOrderId),
+          result: "success",
+          beforeSummary: {
+            unlocked_count: unlockedRows.length,
+            suppliers: inspection.items.map((i) => ({
+              supplier: i.supplier,
+              prev_error: i.last_error_code,
+              live_balance: i.live_balance,
+            })),
+          },
+          afterSummary: {
+            delivered_count: result.delivered_count ?? 0,
+            verification_note: note,
+          },
+        });
+        invalidateDashboardSummaryCache();
+
+        if (typeof orderRow.user_id === "string" && orderRow.user_id && (result.delivered_count ?? 0) > 0) {
+          try {
+            const { dispatchAgentWebhookForOrder } = await import("@/lib/v1/agent-webhook-service");
+            void dispatchAgentWebhookForOrder(serviceClient, {
+              userId: orderRow.user_id,
+              orderId: targetOrderId,
+              orderNo: String(orderRow.order_no ?? ""),
+              eventType: "order.delivered",
+            }).catch(() => undefined);
+          } catch {
+            // Non-blocking merchant webhook notification
+          }
+        }
+
+        return NextResponse.json({
+          deliveredCount: result.delivered_count ?? 0,
+          unlockedCount: unlockedRows.length,
+          result,
+        });
+      } catch (deliveryError) {
+        const message = getDeliveryErrorMessage(deliveryError, "强制重发失败");
+        await writeAdminAuditLog({
+          request,
+          admin: auditAdmin,
+          action: "force_retry_uncertain_delivery",
+          module: "delivery",
+          targetType: "order",
+          targetId: targetOrderId,
+          targetLabel: String(orderRow.order_no ?? targetOrderId),
+          result: "failed",
+          errorMessage: message,
+          afterSummary: { verification_note: note, unlocked_count: unlockedRows.length },
+        });
+        return NextResponse.json({ error: message }, { status: 400 });
+      }
+    }
+
     if (body?.action === "reconcile_daju_order") {
       return NextResponse.json(
         { error: "大橘供应商已停用，历史订单请人工核对处理", code: "DAJU_SUPPLIER_RETIRED" },
