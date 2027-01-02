@@ -411,6 +411,7 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
   } catch (error) {
     const failureCode = errorCode(error);
     const message = getSafeErrorMessage(error, "支付渠道创建支付失败");
+    const snpayDiagnostics = channel.provider === "snpay" ? getSnpayBusinessErrorDiagnostics(error) : null;
     await service
       .from("payment_sessions")
       .update({
@@ -422,12 +423,40 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
               && !Array.isArray(reserved.session.metadata) ? reserved.session.metadata : {}),
             initializing: false,
             errorCode: failureCode,
-            ...getSnpayBusinessErrorDiagnostics(error),
+            ...(snpayDiagnostics ?? {}),
           }
           : { initializing: false, errorCode: failureCode },
       })
       .eq("session_no", sessionNo)
       .neq("status", "paid");
+    if (
+      channel.provider === "snpay" &&
+      [
+        "SNPAY_API_REJECTED",
+        "SNPAY_RESPONSE_SIGNATURE_INVALID",
+        "SNPAY_RESPONSE_INVALID",
+        "SNPAY_TIMEOUT",
+        "SNPAY_NETWORK_ERROR",
+        "SNPAY_HTTP_ERROR",
+      ].includes(failureCode)
+    ) {
+      const providerMessageSafe =
+        snpayDiagnostics && typeof snpayDiagnostics.providerBusinessMessageSafe === "string"
+          ? snpayDiagnostics.providerBusinessMessageSafe
+          : null;
+      void import("@/lib/security/payment-security-alert")
+        .then((mod) =>
+          mod.recordUpstreamPaymentFailureAndAlert({
+            provider: channel.provider,
+            channelCode: channel.code,
+            errorCode: failureCode,
+            businessType,
+            businessNo: business.businessNo,
+            providerMessageSafe,
+          })
+        )
+        .catch(() => undefined);
+    }
     if (businessType === "order" && channel.provider === "snpay" && failureCode === SNPAY_UNVERIFIED_RESPONSE) {
       throw new PaymentSessionError("SESSION_FAILED_REQUIRES_REVIEW", ORDER_SESSION_REVIEW_MESSAGE);
     }

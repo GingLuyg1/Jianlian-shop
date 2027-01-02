@@ -112,7 +112,9 @@ export async function POST(request: Request, context: Context) {
     fulfillment_source: "supplier",
     supplier: "xingxuan",
     supplier_product_id: supplierProductId,
-    ...(supplierSkuId ? { supplier_sku: supplierSkuId, supplier_sku_id: supplierSkuId } : { supplier_sku: null }),
+    ...(supplierSkuId
+      ? { supplier_sku: supplierSkuId, supplier_sku_id: supplierSkuId }
+      : { supplier_sku: null, supplier_sku_id: null }),
     supplier_currency: "CNY",
     ...(effectiveCost ? { supplier_cost: effectiveCost, supplier_cost_currency: "CNY" } : {}),
     supplier_max_unit_cost: maxUnitCost,

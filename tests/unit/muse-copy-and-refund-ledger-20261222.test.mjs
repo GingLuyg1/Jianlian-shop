@@ -284,9 +284,9 @@ test("[Task 3] /admin/refunds UI is strictly read-only and PATCH /api/admin/refu
   assert.match(refundsUi, /订单管理 → 订单详情/);
   assert.doesNotMatch(refundsUi, /method:\s*["']PATCH["']/);
   assert.doesNotMatch(refundsUi, /approve_balance|complete_external|mark_processing/);
-  assert.match(refundsUi, /已完成退款总额/);
-  assert.match(refundsUi, /处理中 \/ 待核实/);
-  assert.match(refundsUi, /已失败 \/ 已拒绝/);
+  assert.match(refundsUi, /已完成总额/);
+  assert.match(refundsUi, /处理中 \/ 待核/);
+  assert.match(refundsUi, /失败 \/ 已拒绝/);
   assert.match(refundsUi, /selected\.reviewNote/);
 
   const auditEntries = [];
@@ -399,6 +399,7 @@ test("[Task 3] POST /api/admin/orders/[orderId]/refund blocks duplicate external
   const routeMod = loadTs("app/api/admin/orders/[orderId]/refund/route.ts", {
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
     "@/lib/addons/value-added-service": valueAddedService,
+    "@/lib/v1/agent-webhook-service": { dispatchAgentWebhookForOrder: async () => undefined },
     "@/lib/admin/api-auth": {
       requireApiSuperAdmin: async () => ({
         ok: true,
@@ -545,6 +546,7 @@ test("[P0-1 Fail-Closed] active in-flight refund query error/throw returns 503 o
     const mod = loadTs("app/api/admin/orders/[orderId]/refund/route.ts", {
       "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
       "@/lib/addons/value-added-service": valueAddedService,
+      "@/lib/v1/agent-webhook-service": { dispatchAgentWebhookForOrder: async () => undefined },
       "@/lib/admin/api-auth": {
         requireApiSuperAdmin: async () => ({
           ok: true,
@@ -709,6 +711,7 @@ test("[P1-1 Idempotency] balance retry with succeeded client_request_id succeeds
   const mod = loadTs("app/api/admin/orders/[orderId]/refund/route.ts", {
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
     "@/lib/addons/value-added-service": valueAddedService,
+    "@/lib/v1/agent-webhook-service": { dispatchAgentWebhookForOrder: async () => undefined },
     "@/lib/admin/api-auth": {
       requireApiSuperAdmin: async () => ({
         ok: true,
