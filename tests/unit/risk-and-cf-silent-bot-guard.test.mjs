@@ -136,6 +136,7 @@ test("fiat AML risk tuning: small unpaid retries & small paid purchases never tr
       neq: (col, val) => { filters.push((r) => r[col] !== val); return q; },
       in: (col, vals) => { filters.push((r) => vals.includes(r[col])); return q; },
       gte: () => q,
+      order: () => q,
       limit: () => q,
       maybeSingle: async () => {
         const rows = (mockTables[table] ?? []).filter((r) => filters.every((fn) => fn(r)));
@@ -253,6 +254,7 @@ test("fiat AML structuring bug fixes: unpaid pending never inflates paid structu
         }
         return q;
       },
+      order: () => q,
       limit: () => q,
       maybeSingle: async () => {
         const rows = (mockTables[table] ?? []).filter((r) => filters.every((fn) => fn(r)));

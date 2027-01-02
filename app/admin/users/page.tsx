@@ -12,6 +12,7 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import AdminDateRangePicker from "@/components/admin/v2/AdminDateRangePicker";
 import {
   AdminFilterBar,
   AdminListPagination,
@@ -33,6 +34,20 @@ const PAGE_SIZE = 20;
 const ACCOUNT_LABELS: Record<string, string> = { active: "正常", restricted: "受限", suspended: "暂停", disabled: "禁用" };
 const RISK_LABELS: Record<string, string> = { normal: "正常", watch: "关注", high_risk: "高风险", blocked: "拦截" };
 const ROLE_LABELS: Record<string, string> = { user: "注册用户", admin: "管理员" };
+const SPEND_RANGE_LABELS: Record<string, string> = {
+  positive: "有消费 (>¥0)",
+  gte_50: "消费 ≥ ¥50",
+  gte_200: "消费 ≥ ¥200",
+  gte_500: "消费 ≥ ¥500",
+  zero: "无消费 (¥0)",
+};
+const BALANCE_RANGE_LABELS: Record<string, string> = {
+  positive: "有余额 (>¥0)",
+  gte_50: "余额 ≥ ¥50",
+  gte_200: "余额 ≥ ¥200",
+  gte_500: "余额 ≥ ¥500",
+  zero: "零余额 (¥0)",
+};
 const SORT_VALUES = new Set(["newest", "oldest", "spend_desc", "spend_asc", "balance_desc", "balance_asc"]);
 
 type AdminUserRow = {
@@ -49,7 +64,7 @@ type AdminUserRow = {
     customSingleLimitCny?: number | null;
   } | null;
 };
-type UserListResponse = { users?: AdminUserRow[]; count?: number; schemaReady?: boolean; errors?: Record<string, string>; error?: string };
+type UserListResponse = { users?: AdminUserRow[]; count?: number; warnings?: string[]; schemaReady?: boolean; errors?: Record<string, string>; error?: string };
 
 function useDebouncedValue(value: string, delay = 300) {
   const [debounced, setDebounced] = useState(value);
@@ -67,10 +82,13 @@ export default function AdminUsersPage() {
   const [error, setError] = useState("");
   const [schemaReady, setSchemaReady] = useState(true);
   const [partialErrors, setPartialErrors] = useState<Record<string, string>>({});
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [search, setSearch] = useState(initial.get("search") ?? "");
   const [status, setStatus] = useState(normalizeFilter(initial.get("status"), ACCOUNT_LABELS));
   const [role, setRole] = useState(normalizeFilter(initial.get("role"), ROLE_LABELS));
   const [risk, setRisk] = useState(normalizeFilter(initial.get("risk"), RISK_LABELS));
+  const [spendRange, setSpendRange] = useState(normalizeFilter(initial.get("spendRange"), SPEND_RANGE_LABELS));
+  const [balanceRange, setBalanceRange] = useState(normalizeFilter(initial.get("balanceRange"), BALANCE_RANGE_LABELS));
   const [registeredFrom, setRegisteredFrom] = useState(initial.get("registeredFrom") ?? "");
   const [registeredTo, setRegisteredTo] = useState(initial.get("registeredTo") ?? "");
   const [sort, setSort] = useState(SORT_VALUES.has(initial.get("sort") ?? "") ? initial.get("sort")! : "newest");
@@ -89,10 +107,12 @@ export default function AdminUsersPage() {
     if (status !== "all") params.set("status", status);
     if (role !== "all") params.set("role", role);
     if (risk !== "all") params.set("risk", risk);
+    if (spendRange !== "all") params.set("spendRange", spendRange);
+    if (balanceRange !== "all") params.set("balanceRange", balanceRange);
     if (registeredFrom) params.set("registeredFrom", registeredFrom);
     if (registeredTo) params.set("registeredTo", registeredTo);
     return params.toString();
-  }, [debouncedSearch, page, registeredFrom, registeredTo, risk, role, sort, status]);
+  }, [balanceRange, debouncedSearch, page, registeredFrom, registeredTo, risk, role, sort, spendRange, status]);
 
   const usersAbortRef = useRef<AbortController | null>(null);
   const usersReqSeqRef = useRef(0);
@@ -109,6 +129,7 @@ export default function AdminUsersPage() {
       if (seq !== usersReqSeqRef.current || controller.signal.aborted) return;
       if (!response.ok) throw new Error(payload.error || "用户列表加载失败。");
       setUsers(payload.users ?? []); setCount(payload.count ?? 0);
+      setWarnings(Array.isArray(payload.warnings) ? payload.warnings : []);
       setSchemaReady(payload.schemaReady !== false); setPartialErrors(payload.errors ?? {});
     } catch (loadError) {
       if (controller.signal.aborted || seq !== usersReqSeqRef.current) return;
@@ -136,15 +157,17 @@ export default function AdminUsersPage() {
     setStatus(normalizeFilter(initial.get("status"), ACCOUNT_LABELS));
     setRole(normalizeFilter(initial.get("role"), ROLE_LABELS));
     setRisk(normalizeFilter(initial.get("risk"), RISK_LABELS));
+    setSpendRange(normalizeFilter(initial.get("spendRange"), SPEND_RANGE_LABELS));
+    setBalanceRange(normalizeFilter(initial.get("balanceRange"), BALANCE_RANGE_LABELS));
     setRegisteredFrom(initial.get("registeredFrom") ?? "");
     setRegisteredTo(initial.get("registeredTo") ?? "");
     setSort(SORT_VALUES.has(initial.get("sort") ?? "") ? initial.get("sort")! : "newest");
     setPage(Math.max(Number(initial.get("page") ?? 1) || 1, 1));
   }, [initial]);
-  useEffect(() => { setPage(1); }, [debouncedSearch, registeredFrom, registeredTo, risk, role, sort, status]);
+  useEffect(() => { setPage(1); }, [balanceRange, debouncedSearch, registeredFrom, registeredTo, risk, role, sort, spendRange, status]);
 
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-  const hasFilters = Boolean(debouncedSearch || status !== "all" || role !== "all" || risk !== "all" || registeredFrom || registeredTo || sort !== "newest");
+  const hasFilters = Boolean(debouncedSearch || status !== "all" || role !== "all" || risk !== "all" || spendRange !== "all" || balanceRange !== "all" || registeredFrom || registeredTo || sort !== "newest");
   const pageSummary = useMemo(
     () => ({
       active: users.filter((user) => user.accountStatus === "active").length,
@@ -154,7 +177,7 @@ export default function AdminUsersPage() {
     }),
     [users]
   );
-  const resetFilters = () => { setSearch(""); setStatus("all"); setRole("all"); setRisk("all"); setRegisteredFrom(""); setRegisteredTo(""); setSort("newest"); setPage(1); };
+  const resetFilters = () => { setSearch(""); setStatus("all"); setRole("all"); setRisk("all"); setSpendRange("all"); setBalanceRange("all"); setRegisteredFrom(""); setRegisteredTo(""); setSort("newest"); setPage(1); };
 
   return (
     <AdminPageShell
@@ -184,12 +207,13 @@ export default function AdminUsersPage() {
       </AdminListStats>
       {!schemaReady ? <Notice>用户管理关键字段或 数据库事务处理 兼容合同尚未就绪；当前仅显示可以安全读取的资料。</Notice> : null}
       {Object.keys(partialErrors).length ? <Notice>部分用户管理能力检查失败：{Object.values(partialErrors).join("、")}</Notice> : null}
+      {warnings.length ? <Notice>{warnings.join(" ")}</Notice> : null}
 
       <AdminListSurface className={cn(glass.liquidTableShell, "rounded-2xl")}>
         <AdminFilterBar
-          className="sm:grid-cols-2 lg:grid-cols-4 xl:flex xl:flex-nowrap xl:items-center"
+          className="sm:grid-cols-2 lg:grid-cols-4 xl:flex xl:flex-wrap xl:items-center"
           primary={<>
-            <label className="relative sm:col-span-2 lg:col-span-2 xl:min-w-[170px] xl:flex-1">
+            <label className="relative sm:col-span-2 lg:col-span-2 xl:min-w-[220px] xl:flex-1">
               <span className="sr-only">搜索用户</span>
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索用户邮箱或 ID" className={cn(adminListControlClass, "w-full pl-9 pr-8")} />
@@ -209,15 +233,19 @@ export default function AdminUsersPage() {
           </>}
           advanced={<>
             <Select label="风险状态" value={risk} onChange={setRisk} className="xl:w-[118px] xl:shrink-0"><option value="all">全部风险状态</option>{Object.entries(RISK_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
-            <label className="flex items-center gap-1 rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-white px-2 text-xs text-slate-500 xl:w-[138px] xl:shrink-0">
-              <span className="shrink-0">起</span>
-              <input aria-label="注册开始日期" title="注册开始日期" type="date" value={registeredFrom} onChange={(event) => setRegisteredFrom(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-xs text-slate-800 focus:outline-none sm:h-8" />
-            </label>
-            <label className="flex items-center gap-1 rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-white px-2 text-xs text-slate-500 xl:w-[138px] xl:shrink-0">
-              <span className="shrink-0">止</span>
-              <input aria-label="注册结束日期" title="注册结束日期" type="date" value={registeredTo} onChange={(event) => setRegisteredTo(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-xs text-slate-800 focus:outline-none sm:h-8" />
-            </label>
-            <Select label="排序" value={sort} onChange={setSort} className="xl:w-[112px] xl:shrink-0"><option value="newest">最新注册</option><option value="oldest">最早注册</option><option value="spend_desc">累计消费从高到低</option><option value="spend_asc">累计消费从低到高</option><option value="balance_desc">余额从高到低</option><option value="balance_asc">余额从低到高</option></Select>
+            <Select label="累计消费" value={spendRange} onChange={setSpendRange} className="xl:w-[122px] xl:shrink-0"><option value="all">全部消费</option>{Object.entries(SPEND_RANGE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
+            <Select label="当前余额" value={balanceRange} onChange={setBalanceRange} className="xl:w-[122px] xl:shrink-0"><option value="all">全部余额</option>{Object.entries(BALANCE_RANGE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
+            <AdminDateRangePicker
+              startDate={registeredFrom}
+              endDate={registeredTo}
+              onChange={({ startDate, endDate }) => {
+                setRegisteredFrom(startDate);
+                setRegisteredTo(endDate);
+              }}
+              placeholder="全部注册时间"
+              className="h-11 sm:h-9 xl:shrink-0"
+            />
+            <Select label="排序" value={sort} onChange={setSort} className="xl:w-[128px] xl:shrink-0"><option value="newest">最新注册</option><option value="oldest">最早注册</option><option value="spend_desc">累计消费从高到低</option><option value="spend_asc">累计消费从低到高</option><option value="balance_desc">余额从高到低</option><option value="balance_asc">余额从低到高</option></Select>
             <Button variant="outline" className="h-11 whitespace-nowrap px-3 sm:h-9 xl:shrink-0" onClick={resetFilters}>重置</Button>
           </>}
         />

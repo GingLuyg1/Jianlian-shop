@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
+import { resolveAdminDateRangeBounds } from "@/lib/admin/date-range";
 import { mergeSameEmailUsers, type DedupableAdminUser } from "@/lib/admin/user-dedup";
 import {
   ADMIN_USER_PROFILE_CORE_SELECT,
@@ -20,7 +21,7 @@ const USER_COMPAT_CACHE_TTL_MS = 300_000;
 let userCompatCache: { expiresAt: number; value: ReturnType<typeof parseAdminUserManagementCompatibility> } | null = null;
 
 const PAGE_SIZE_DEFAULT = 20;
-const MAX_SPEND_SORT_PROFILES = 500;
+const MAX_SPEND_SORT_PROFILES = 1000;
 const GUEST_LOOKUP_BATCH_SIZE = 12;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GUEST_ACCOUNT_EMAIL = /^guest_[0-9a-f_]+@guest\.jianlian\.shop$|@guest\.jianlian\.shop$/i;
@@ -28,6 +29,7 @@ const CONTACT_EMAIL = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
 const ACCOUNT_STATUSES = new Set(["active", "restricted", "suspended", "disabled"]);
 const RISK_STATUSES = new Set(["normal", "watch", "high_risk", "blocked"]);
 const ROLES = new Set(["user", "admin"]);
+const AMOUNT_RANGES = new Set(["all", "positive", "gte_50", "gte_200", "gte_500", "zero"]);
 const SORTS = new Set([
   "newest",
   "oldest",
@@ -67,18 +69,27 @@ export async function GET(request: Request) {
   const accountStatus = ACCOUNT_STATUSES.has(requestedStatus) ? requestedStatus : "all";
   const riskStatus = RISK_STATUSES.has(requestedRisk) ? requestedRisk : "all";
   const role = ROLES.has(requestedRole) ? requestedRole : "all";
-  const registeredFrom = validDate(url.searchParams.get("registeredFrom"), false);
-  const registeredTo = validDate(url.searchParams.get("registeredTo"), true);
+  const { startIso: registeredFromIso, endIso: registeredToIso } = resolveAdminDateRangeBounds(
+    url.searchParams.get("registeredFrom"),
+    url.searchParams.get("registeredTo")
+  );
+  const registeredFrom = registeredFromIso ?? null;
+  const registeredTo = registeredToIso ?? null;
+  const requestedBalanceRange = url.searchParams.get("balanceRange") ?? "all";
+  const requestedSpendRange = url.searchParams.get("spendRange") ?? "all";
+  const balanceRange = AMOUNT_RANGES.has(requestedBalanceRange) ? requestedBalanceRange : "all";
+  const spendRange = AMOUNT_RANGES.has(requestedSpendRange) ? requestedSpendRange : "all";
   const requestedSort = url.searchParams.get("sort") ?? "newest";
   const sort = SORTS.has(requestedSort) ? requestedSort : "newest";
 
   const isSpendSort = sort === "spend_desc" || sort === "spend_asc";
+  const needsSpendWindow = isSpendSort || spendRange !== "all";
   const from = (page - 1) * pageSize;
 
   try {
     // DB-level filtering & pagination (.range + count:"exact") instead of pulling 20k profiles + 50k orders.
-    const rangeFrom = isSpendSort ? 0 : from;
-    const rangeTo = isSpendSort ? MAX_SPEND_SORT_PROFILES - 1 : from + pageSize - 1;
+    const rangeFrom = needsSpendWindow ? 0 : from;
+    const rangeTo = needsSpendWindow ? MAX_SPEND_SORT_PROFILES - 1 : from + pageSize - 1;
 
     const [profileResult, compatibility, paymentRiskOverrides] = await Promise.all([
       loadPagedProfiles(supabase, {
@@ -86,6 +97,7 @@ export async function GET(request: Request) {
         accountStatus,
         riskStatus,
         role,
+        balanceRange,
         registeredFrom,
         registeredTo,
         sort,
@@ -110,49 +122,70 @@ export async function GET(request: Request) {
       )
     );
 
-    // Fetch paid order metrics ONLY for the users on this page (<= 20 users, or bounded spend-sort window).
+    // Fetch paid order metrics ONLY for the users on this page (<= 20 users, or bounded spend window).
     const paidOrdersResult = await loadPaidOrdersForUsers(supabase, pageUserIds, pageEmails);
 
-
-    const resolved = await resolveGuestContacts(normalizedPage, serviceClient, paidOrdersResult.rows);
-    const grouped = await groupPageContacts(supabase, resolved, paidOrdersResult.rows, {
-      allowCrossPage: !isSpendSort && !search && accountStatus === "all" && riskStatus === "all" && !registeredFrom && !registeredTo,
-      includeLinked: !UUID_PATTERN.test(search) && accountStatus === "all" && riskStatus === "all" && !registeredFrom && !registeredTo,
-    });
-    let usersWithSpend = attachUserSpendMetrics(grouped, paidOrdersResult.rows);
     let truncated = false;
+    let totalCount = profileResult.totalCount;
+    let pageUsersBase: NormalizedUser[];
 
-    if (isSpendSort) {
+    if (needsSpendWindow) {
+      // Compute spend filtering & sorting BEFORE expensive Auth Admin getUserById lookups
+      // so we only ever call resolveGuestContacts for the final <= pageSize users.
+      let windowed = attachUserSpendMetrics(normalizedPage, paidOrdersResult.rows);
       truncated = profileResult.totalCount > MAX_SPEND_SORT_PROFILES;
-      const ts = (iso: string | null | undefined) => {
-        if (!iso) return 0;
-        const ms = Date.parse(iso);
-        return Number.isFinite(ms) ? ms : 0;
-      };
-      usersWithSpend.sort((a, b) => {
-        const diff =
-          sort === "spend_desc"
-            ? (Number(b.totalSpend) || 0) - (Number(a.totalSpend) || 0)
-            : (Number(a.totalSpend) || 0) - (Number(b.totalSpend) || 0);
-        return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
+      if (spendRange !== "all") {
+        windowed = windowed.filter((user) =>
+          matchesAmountRange(Number(user.totalSpend) || 0, spendRange)
+        );
+        totalCount = windowed.length;
+      } else if (truncated) {
+        totalCount = windowed.length;
+      }
+      if (isSpendSort) {
+        const ts = (iso: string | null | undefined) => {
+          if (!iso) return 0;
+          const ms = Date.parse(iso);
+          return Number.isFinite(ms) ? ms : 0;
+        };
+        windowed.sort((a, b) => {
+          const diff =
+            sort === "spend_desc"
+              ? (Number(b.totalSpend) || 0) - (Number(a.totalSpend) || 0)
+              : (Number(a.totalSpend) || 0) - (Number(b.totalSpend) || 0);
+          return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
+        });
+      }
+      const sliced = windowed.slice(from, from + pageSize);
+      const resolved = await resolveGuestContacts(sliced, serviceClient, paidOrdersResult.rows);
+      const grouped = await groupPageContacts(supabase, resolved, paidOrdersResult.rows, {
+        allowCrossPage: false,
+        includeLinked: !UUID_PATTERN.test(search) && balanceRange === "all" && accountStatus === "all" && riskStatus === "all" && !registeredFrom && !registeredTo,
       });
-      usersWithSpend = usersWithSpend.slice(from, from + pageSize);
+      pageUsersBase = attachUserSpendMetrics(grouped, paidOrdersResult.rows);
+    } else {
+      const resolved = await resolveGuestContacts(normalizedPage, serviceClient, paidOrdersResult.rows);
+      const grouped = await groupPageContacts(supabase, resolved, paidOrdersResult.rows, {
+        allowCrossPage: balanceRange === "all" && !search && accountStatus === "all" && riskStatus === "all" && !registeredFrom && !registeredTo,
+        includeLinked: !UUID_PATTERN.test(search) && balanceRange === "all" && accountStatus === "all" && riskStatus === "all" && !registeredFrom && !registeredTo,
+      });
+      pageUsersBase = attachUserSpendMetrics(grouped, paidOrdersResult.rows);
     }
 
-    const pageUsers = usersWithSpend.map((user) => ({
+    const pageUsers = pageUsersBase.map((user) => ({
       ...user,
       paymentRiskOverride: paymentRiskOverrides[user.id] ?? null,
     }));
 
     return json({
       users: pageUsers,
-      count: profileResult.totalCount,
+      count: totalCount,
       page,
       pageSize,
-      filters: { accountStatus, riskStatus, role, sort },
+      filters: { accountStatus, riskStatus, role, balanceRange, spendRange, sort },
       truncated,
       warnings: truncated
-        ? [`按消费排序仅在最新 ${MAX_SPEND_SORT_PROFILES} 条匹配用户中计算。`]
+        ? [`按消费筛选或排序仅在最新 ${MAX_SPEND_SORT_PROFILES} 条匹配用户中计算。`]
         : [],
       schemaReady: profileResult.schemaReady && compatibility.schemaReady,
       errors: compactErrors({
@@ -180,35 +213,44 @@ async function loadPaidOrdersForUsers(
   emails: string[]
 ): Promise<{ rows: PaidOrderSpendRow[] }> {
   if (userIds.length === 0 && emails.length === 0) return { rows: [] };
+  const PAGE = 1000;
+  const MAX_PAGES_PER_CHUNK = 10;
+
+  async function fetchChunk(column: "user_id" | "customer_email", values: string[]) {
+    const collected: Record<string, unknown>[] = [];
+    for (let pageIndex = 0; pageIndex < MAX_PAGES_PER_CHUNK; pageIndex++) {
+      const from = pageIndex * PAGE;
+      const to = from + PAGE - 1;
+      const res = await supabase
+        .from("orders")
+        .select("id,user_id,customer_email,total_amount,status,payment_status")
+        .in(column, values)
+        .eq("payment_status", "paid")
+        .in("status", PAID_SPEND_ORDER_STATUSES)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to);
+      if (res.error || !Array.isArray(res.data) || res.data.length === 0) break;
+      collected.push(...res.data);
+      if (res.data.length < PAGE) break;
+    }
+    return collected;
+  }
+
   try {
-    const queries: Array<PromiseLike<{ data: Record<string, unknown>[] | null; error: unknown }>> = [];
+    const chunkTasks: Array<Promise<Record<string, unknown>[]>> = [];
     for (const ids of chunkArray(userIds, 100)) {
-      queries.push(
-        supabase
-          .from("orders")
-          .select("id,user_id,customer_email,total_amount,status,payment_status")
-          .in("user_id", ids)
-          .eq("payment_status", "paid")
-          .in("status", PAID_SPEND_ORDER_STATUSES).order("created_at", { ascending: false })
-      );
+      chunkTasks.push(fetchChunk("user_id", ids));
     }
     for (const mailChunk of chunkArray(emails, 100)) {
-      queries.push(
-        supabase
-          .from("orders")
-          .select("id,user_id,customer_email,total_amount,status,payment_status")
-          .in("customer_email", mailChunk)
-          .eq("payment_status", "paid")
-          .in("status", PAID_SPEND_ORDER_STATUSES).order("created_at", { ascending: false })
-      );
+      chunkTasks.push(fetchChunk("customer_email", mailChunk));
     }
 
-    const results = await Promise.all(queries);
+    const results = await Promise.all(chunkTasks);
     const seen = new Set<string>();
     const rows: PaidOrderSpendRow[] = [];
-    for (const res of results) {
-      if (res.error || !Array.isArray(res.data)) continue;
-      for (const r of res.data) {
+    for (const data of results) {
+      for (const r of data) {
         const id = String(r.id ?? "");
         if (!id || seen.has(id)) continue;
         seen.add(id);
@@ -370,6 +412,7 @@ type ProfilePageLoadInput = {
   accountStatus: string;
   riskStatus: string;
   role: string;
+  balanceRange: string;
   registeredFrom: string | null;
   registeredTo: string | null;
   sort: string;
@@ -457,6 +500,17 @@ async function runPagedProfileQuery(
 
   if (input.role !== "all") {
     query = query.eq("role", input.role);
+  }
+  if (input.balanceRange === "positive") {
+    query = query.gt("balance", 0);
+  } else if (input.balanceRange === "gte_50") {
+    query = query.gte("balance", 50);
+  } else if (input.balanceRange === "gte_200") {
+    query = query.gte("balance", 200);
+  } else if (input.balanceRange === "gte_500") {
+    query = query.gte("balance", 500);
+  } else if (input.balanceRange === "zero") {
+    query = query.lte("balance", 0);
   }
   if (tier !== "legacy") {
     if (input.accountStatus !== "all") {
@@ -557,6 +611,24 @@ function validDate(value: string | null, endOfDay: boolean) {
   if (!value) return null;
   const date = new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}`);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function matchesAmountRange(value: number, range: string): boolean {
+  const amount = Number.isFinite(value) ? value : 0;
+  switch (range) {
+    case "positive":
+      return amount > 0;
+    case "gte_50":
+      return amount >= 50;
+    case "gte_200":
+      return amount >= 200;
+    case "gte_500":
+      return amount >= 500;
+    case "zero":
+      return amount <= 0;
+    default:
+      return true;
+  }
 }
 
 function textOrNull(value: unknown) {

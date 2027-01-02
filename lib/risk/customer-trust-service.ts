@@ -248,6 +248,7 @@ export async function resolveUserPaymentTrustProfile(
       .eq("user_id", userId)
       .in("risk_level", HIGH_RISK_LEVELS)
       .in("recommended_action", ["deny", "temporarily_block"])
+      .or("status.is.null,status.not.in.(resolved,approved,expired,cancelled)")
       .gte("created_at", since7dIso),
   ]);
 

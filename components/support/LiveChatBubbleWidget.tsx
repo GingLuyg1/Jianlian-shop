@@ -966,6 +966,14 @@ export default function LiveChatBubbleWidget({
     }
   };
 
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const nextHeight = Math.min(128, Math.max(66, el.scrollHeight));
+    el.style.height = `${nextHeight}px`;
+  }, [draft, activeTicket?.id, creatingNew, view, open, panelRendered]);
+
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Escape" && replyTarget) {
       event.preventDefault();
@@ -1531,7 +1539,7 @@ export default function LiveChatBubbleWidget({
                     </div>
                   ) : null}
 
-                  <div className="flex items-end gap-1.5 rounded-2xl border border-orange-200/80 bg-[#fffcf8] px-2 py-1.5 focus-within:border-primary/80 focus-within:ring-2 focus-within:ring-primary/15">
+                  <div className="rounded-2xl border border-orange-200/80 bg-[#fffcf8] px-3 pt-2.5 pb-2 focus-within:border-primary/80 focus-within:ring-2 focus-within:ring-primary/15">
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -1540,56 +1548,70 @@ export default function LiveChatBubbleWidget({
                       onChange={handleFileChange}
                       className="hidden"
                     />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      title="发送截图（也支持 Ctrl+V 直接粘贴）"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-orange-100/70 hover:text-primary"
-                    >
-                      <ImagePlus className="h-4 w-4" />
-                    </button>
-                    <ChatEmojiPickerPopover
-                      allowCustomStickers={false}
-                      buttonTitle="插入表情或颜文字"
-                      onSelectText={(emoji) => {
-                        setDraft((prev) => `${prev}${emoji}`);
-                        window.requestAnimationFrame(() => composerRef.current?.focus());
-                      }}
-                    />
-                    {!activeTicket || creatingNew ? (
-                      <button
-                        type="button"
-                        onClick={() => setShowOrderInput((prev) => !prev)}
-                        title="关联订单号"
-                        className={cn(
-                          "flex h-8 shrink-0 items-center rounded-xl px-1.5 text-[11px] font-semibold transition",
-                          showOrderInput || orderNo
-                            ? "bg-orange-100 text-primary"
-                            : "text-slate-500 hover:bg-orange-100/70 hover:text-primary"
-                        )}
-                      >
-                        #订单
-                      </button>
-                    ) : null}
                     <textarea
                       ref={composerRef}
-                      rows={1}
+                      rows={3}
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
                       onKeyDown={handleKeyDown}
                       onPaste={handlePaste}
-                      placeholder="输入消息，Enter 发送 / 粘贴截图"
-                      className="max-h-24 min-h-[32px] flex-1 resize-none bg-transparent py-1.5 text-[13px] leading-5 text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                      placeholder="输入消息，Enter 发送 / 粘贴截图（Shift+Enter 换行）"
+                      className="block max-h-32 min-h-[66px] w-full resize-none overflow-y-auto bg-transparent text-[13px] leading-[22px] text-slate-800 placeholder:text-slate-400 focus:outline-none"
                     />
-                    <button
-                      type="button"
-                      disabled={sending || (!draft.trim() && pendingImages.length === 0)}
-                      onClick={() => void handleSend()}
-                      aria-label="发送消息"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-[#eb6f24] to-[#d85814] text-white shadow-xs transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
-                    >
-                      {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                    </button>
+                    <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-orange-100/80 pt-1.5">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          title="发送截图（也支持 Ctrl+V 直接粘贴）"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-orange-100/70 hover:text-primary"
+                        >
+                          <ImagePlus className="h-4 w-4" />
+                        </button>
+                        <ChatEmojiPickerPopover
+                          allowCustomStickers={false}
+                          buttonTitle="插入表情或颜文字"
+                          onSelectText={(emoji) => {
+                            setDraft((prev) => `${prev}${emoji}`);
+                            window.requestAnimationFrame(() => composerRef.current?.focus());
+                          }}
+                        />
+                        {!activeTicket || creatingNew ? (
+                          <button
+                            type="button"
+                            onClick={() => setShowOrderInput((prev) => !prev)}
+                            title="关联订单号"
+                            className={cn(
+                              "flex h-8 shrink-0 items-center rounded-xl px-2 text-[11px] font-semibold transition",
+                              showOrderInput || orderNo
+                                ? "bg-orange-100 text-primary"
+                                : "text-slate-500 hover:bg-orange-100/70 hover:text-primary"
+                            )}
+                          >
+                            #订单
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="hidden text-[10.5px] text-slate-400 sm:inline">Enter 发送</span>
+                        <button
+                          type="button"
+                          disabled={sending || (!draft.trim() && pendingImages.length === 0)}
+                          onClick={() => void handleSend()}
+                          aria-label="发送消息"
+                          className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-[#eb6f24] to-[#d85814] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          {sending ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <>
+                              <span>发送</span>
+                              <Send className="h-3.5 w-3.5" />
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </>

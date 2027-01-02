@@ -496,7 +496,9 @@ export default function AccountRechargeContent() {
           // Upstream payment gateway timed out/failed before returning a checkout link;
           // reset the idempotency token so clicking retry creates a fresh session cleanly.
           clientRequestIdRef.current = null;
-          throw new Error("支付通道暂时响应超时，请直接点击「创建充值单」重试。");
+          throw new Error(
+            result?.error || "支付通道暂时响应超时，请直接点击「创建充值单」重试或切换支付宝 / USDT 渠道。"
+          );
         }
         throw new Error(result?.error ?? "充值下单失败，请稍后重试");
       }

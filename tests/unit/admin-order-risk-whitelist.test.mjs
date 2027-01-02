@@ -69,6 +69,9 @@ function createMockSupabase({
         state.filters[`gte:${col}`] = val;
         return builder;
       },
+      order() {
+        return builder;
+      },
       limit() {
         return builder;
       },

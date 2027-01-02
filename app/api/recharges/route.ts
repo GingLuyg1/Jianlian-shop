@@ -583,9 +583,37 @@ export async function POST(request: Request) {
     } catch (providerError) {
       const providerRequestId = randomUUID();
       logRechargeFailure("create", providerRequestId, 503, providerError);
+      const safeErrorCode =
+        providerError && typeof providerError === "object" && "code" in providerError
+          ? String((providerError as { code?: unknown }).code ?? "").trim().toUpperCase()
+          : "";
+      const isWechatUpstreamReject =
+        channel.code === "wechat" &&
+        /SNPAY_API_REJECTED|SNPAY_RESPONSE_INVALID|SNPAY_TIMEOUT/.test(safeErrorCode);
+      const isSignatureInvalid = safeErrorCode === "SNPAY_RESPONSE_SIGNATURE_INVALID";
+      const publicMessage = isSignatureInvalid
+        ? "支付通道返回校验异常，请先刷新充值记录确认状态；如未生成付款码可联系客服核对或切换支付宝 / USDT 渠道。"
+        : isWechatUpstreamReject
+          ? "微信支付通道上游暂时波动（商户异常），本次未扣款，请点击「创建充值单」重试，或切换支付宝 / USDT 渠道充值。"
+          : "支付通道暂时响应异常，本次未扣款，请点击「创建充值单」重试，或切换其他支付方式。";
+      const errorSummary =
+        channel.code === "wechat"
+          ? "上游微信支付通道暂不可用，创建收银台失败"
+          : "上游支付通道暂不可用，创建收银台失败";
+      await serviceClient
+        .from("account_recharges")
+        .update({
+          status: "failed",
+          error_summary: errorSummary,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("recharge_no", rechargeNo)
+        .eq("user_id", context.user.id)
+        .in("status", ["pending", "waiting_payment"])
+        .then(() => undefined, () => undefined);
       return NextResponse.json(
         {
-          error: "充值支付服务暂时不可用；申请可能已保留，请先刷新充值记录，勿重复提交。",
+          error: publicMessage,
           code: "RECHARGE_SERVICE_UNAVAILABLE",
           requestId: providerRequestId,
         },

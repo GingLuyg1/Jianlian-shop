@@ -470,13 +470,26 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
     const unpaidSince = new Date(Date.now() - RISK_RULES.PAYMENT_SESSION_BURST.window_seconds * 1000).toISOString();
     let sessionQuery = reader
       .from("payment_sessions")
-      .select("id", { count: "exact", head: true })
+      .select("id,status,provider_order_no,payment_url,qr_code_url,wallet_address")
       .neq("status", "paid")
-      .gte("created_at", unpaidSince);
+      .gte("created_at", unpaidSince)
+      .order("created_at", { ascending: false });
     if (input.userId) sessionQuery = sessionQuery.eq("user_id", input.userId);
-    const { count: unpaidSessionCount } = await sessionQuery.limit(500);
-    if (Number(unpaidSessionCount ?? 0) >= RISK_RULES.PAYMENT_SESSION_BURST.threshold) {
-      addHit(hits, "PAYMENT_SESSION_BURST", "短时间频繁拉起未支付会话");
+    const { data: unpaidSessionRows, error: unpaidSessionError } = await sessionQuery.limit(200);
+    if (!unpaidSessionError && Array.isArray(unpaidSessionRows)) {
+      const effectiveUnpaidCount = unpaidSessionRows.filter((row) => {
+        const st = String((row as { status?: unknown }).status ?? "").toLowerCase();
+        const hasCheckoutArtifact = Boolean(
+          (row as { provider_order_no?: unknown }).provider_order_no ||
+            (row as { payment_url?: unknown }).payment_url ||
+            (row as { qr_code_url?: unknown }).qr_code_url ||
+            (row as { wallet_address?: unknown }).wallet_address
+        );
+        return !(st === "failed" && !hasCheckoutArtifact);
+      }).length;
+      if (effectiveUnpaidCount >= RISK_RULES.PAYMENT_SESSION_BURST.threshold) {
+        addHit(hits, "PAYMENT_SESSION_BURST", "短时间频繁拉起未支付会话");
+      }
     }
   }
 
@@ -510,13 +523,54 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
   }
 
   if (input.businessType === "recharge") {
-    const recharges = await boundedCount(reader, {
-      table: "account_recharges",
-      userId: input.userId,
-      statuses: ["pending", "processing"],
-      windowSeconds: RISK_RULES.RECHARGE_REQUEST_BURST.window_seconds,
-    });
-    if (recharges >= RISK_RULES.RECHARGE_REQUEST_BURST.threshold) addHit(hits, "RECHARGE_REQUEST_BURST", "短时间大量充值申请");
+    const rechargeSince = new Date(
+      Date.now() - RISK_RULES.RECHARGE_REQUEST_BURST.window_seconds * 1000
+    ).toISOString();
+    let rechargeQuery = reader
+      .from("account_recharges")
+      .select("id")
+      .in("status", ["pending", "processing", "waiting_payment"])
+      .gte("created_at", rechargeSince)
+      .order("created_at", { ascending: false });
+    if (input.userId) rechargeQuery = rechargeQuery.eq("user_id", input.userId);
+    const { data: pendingRecharges, error: pendingRechargesErr } = await rechargeQuery.limit(100);
+    if (!pendingRechargesErr && Array.isArray(pendingRecharges) && pendingRecharges.length > 0) {
+      const rechargeIds = pendingRecharges
+        .map((row) => String((row as { id?: unknown }).id ?? "").trim())
+        .filter(Boolean);
+      const gatewayFailedIds = new Set<string>();
+      const checkoutCreatedIds = new Set<string>();
+      if (rechargeIds.length > 0) {
+        const { data: rechargeSessions, error: rsErr } = await reader
+          .from("payment_sessions")
+          .select("business_id,status,provider_order_no,payment_url,qr_code_url,wallet_address")
+          .eq("business_type", "recharge")
+          .in("business_id", rechargeIds)
+          .order("created_at", { ascending: false })
+          .limit(300);
+        if (!rsErr && Array.isArray(rechargeSessions)) {
+          for (const row of rechargeSessions) {
+            const bid = String((row as { business_id?: unknown }).business_id ?? "").trim();
+            if (!bid) continue;
+            const st = String((row as { status?: unknown }).status ?? "").toLowerCase();
+            const hasCheckoutArtifact = Boolean(
+              (row as { provider_order_no?: unknown }).provider_order_no ||
+                (row as { payment_url?: unknown }).payment_url ||
+                (row as { qr_code_url?: unknown }).qr_code_url ||
+                (row as { wallet_address?: unknown }).wallet_address
+            );
+            if (hasCheckoutArtifact) checkoutCreatedIds.add(bid);
+            else if (st === "failed") gatewayFailedIds.add(bid);
+          }
+        }
+      }
+      const effectiveRecharges = rechargeIds.filter(
+        (id) => !(gatewayFailedIds.has(id) && !checkoutCreatedIds.has(id))
+      ).length;
+      if (effectiveRecharges >= RISK_RULES.RECHARGE_REQUEST_BURST.threshold) {
+        addHit(hits, "RECHARGE_REQUEST_BURST", "短时间大量充值申请");
+      }
+    }
   }
 
   if (input.businessType === "refund") {
