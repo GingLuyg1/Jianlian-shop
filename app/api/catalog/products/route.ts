@@ -190,30 +190,40 @@ async function loadAllPublicSkus(supabase: ReturnType<typeof getSupabaseServerCl
   return allSkus;
 }
 
+let hasWarmOrderSalesSnapshot = false;
+
 async function loadAllVerifiedOrderSales(): Promise<Map<string, number>> {
-  return verifiedOrderSalesCache.getOrLoad(async () => {
-    const output = new Map<string, number>();
-    const service = getSupabaseServiceRoleClient();
-    if (!service) return output;
-    try {
-      const { data, error } = await service
-        .from("order_items")
-        .select("product_id,quantity,orders!inner(payment_status,refund_status)")
-        .eq("orders.payment_status", "paid")
-        .eq("orders.refund_status", "none")
-        .limit(10000);
-      if (error) return output;
-      for (const row of data ?? []) {
-        const productId = typeof row.product_id === "string" ? row.product_id : "";
-        const quantity = Number(row.quantity ?? 0);
-        if (!productId || !Number.isSafeInteger(quantity) || quantity <= 0) continue;
-        output.set(productId, (output.get(productId) ?? 0) + quantity);
+  const warmLoader = () =>
+    verifiedOrderSalesCache.getOrLoad(async () => {
+      const output = new Map<string, number>();
+      const service = getSupabaseServiceRoleClient();
+      if (!service) return output;
+      try {
+        const { data, error } = await service
+          .from("order_items")
+          .select("product_id,quantity,orders!inner(payment_status,refund_status)")
+          .eq("orders.payment_status", "paid")
+          .eq("orders.refund_status", "none")
+          .limit(10000);
+        if (error) return output;
+        for (const row of data ?? []) {
+          const productId = typeof row.product_id === "string" ? row.product_id : "";
+          const quantity = Number(row.quantity ?? 0);
+          if (!productId || !Number.isSafeInteger(quantity) || quantity <= 0) continue;
+          output.set(productId, (output.get(productId) ?? 0) + quantity);
+        }
+        hasWarmOrderSalesSnapshot = true;
+      } catch {
+        return output;
       }
-    } catch {
       return output;
-    }
-    return output;
-  });
+    });
+
+  if (!hasWarmOrderSalesSnapshot) {
+    void warmLoader().catch(() => undefined);
+    return new Map();
+  }
+  return warmLoader();
 }
 
 export async function GET(request: Request) {

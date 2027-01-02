@@ -439,11 +439,14 @@ function SupabaseMallContentInner({
   const productListTopRef = useRef<HTMLDivElement | null>(null);
   const productRequestIdRef = useRef(0);
   const pendingSelectTokenRef = useRef(0);
+  const activeFetchAbortRef = useRef<AbortController | null>(null);
   const isMountedRef = useRef(true);
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      activeFetchAbortRef.current?.abort();
+      activeFetchAbortRef.current = null;
     };
   }, []);
   const lastCommittedQueryRef = useRef<{ key: string; result: unknown } | null>(
@@ -738,6 +741,9 @@ function SupabaseMallContentInner({
     const currentQueryKey = productQueryKey;
     const currentBrowseKey = browseCacheKey;
     let mounted = true;
+    activeFetchAbortRef.current?.abort();
+    const fetchController = new AbortController();
+    activeFetchAbortRef.current = fetchController;
     const requestId = productRequestIdRef.current + 1;
     productRequestIdRef.current = requestId;
 
@@ -841,8 +847,10 @@ function SupabaseMallContentInner({
           setTotalPages(1);
         }
 
-        const result = await getPublicProductPage(query);
-        if (!mounted || requestId !== productRequestIdRef.current) return;
+        const result = await getPublicProductPage(query, retryNonce > 0, {
+          signal: fetchController.signal,
+        });
+        if (!mounted || requestId !== productRequestIdRef.current || fetchController.signal.aborted) return;
         const mapped = result.products.map((row) =>
           mapPublicProductToProduct(row, productCategory, row.category_path || resolvedCategoryName)
         );
@@ -884,6 +892,12 @@ function SupabaseMallContentInner({
         lastCommittedQueryRef.current = { key: currentQueryKey, result };
       } catch (loadError) {
         if (!mounted || requestId !== productRequestIdRef.current) return;
+        if (
+          fetchController.signal.aborted ||
+          (loadError as { name?: string })?.name === "AbortError"
+        ) {
+          return;
+        }
         if (loadedProductKey === currentQueryKey && products.length > 0) {
           return;
         }
@@ -895,6 +909,9 @@ function SupabaseMallContentInner({
         setTotalPages(1);
         setProductError(getErrorText(loadError, "商品读取失败，请稍后重试。"));
       } finally {
+        if (activeFetchAbortRef.current === fetchController) {
+          activeFetchAbortRef.current = null;
+        }
         if (mounted && requestId === productRequestIdRef.current) {
           setIsLoadingProducts(false);
         }
@@ -905,6 +922,7 @@ function SupabaseMallContentInner({
 
     return () => {
       mounted = false;
+      fetchController.abort();
     };
   }, [resolvedCategoryId, resolvedCategoryLevel, resolvedCategoryParentId, resolvedCategoryName, effectiveSubcategory, filters.search, inStockOnly, sortMode, productCategory, productQueryKey, browseCacheKey, retryNonce, mergeServerSubcategories]);
 
@@ -1145,32 +1163,30 @@ function SupabaseMallContentInner({
       return;
     }
 
-    // Wait-before-jump: keep current L2 & L3 completely intact while showing inline
-    // spinner on the clicked L2 option, then transition L2 + L3 atomically once ready.
-    const selectToken = ++pendingSelectTokenRef.current;
-    setLoadingCategoryId(category.id);
-    void getPublicProductPage(query)
-      .then((result) => {
-        if (!isMountedRef.current || pendingSelectTokenRef.current !== selectToken) return;
-        commitLoadedCategory(result);
-      })
-      .catch((loadError) => {
-        if (!isMountedRef.current || pendingSelectTokenRef.current !== selectToken) return;
-        productRequestIdRef.current += 1;
-        lastCommittedQueryRef.current = null;
-        forgetPublicProductCount(nextProductKey);
-        setLoadingCategoryId("");
-        setSelectedCategoryId(category.id);
-        setSelectedSubcategory(resolvedInitialSub);
-        setActiveCategory(category);
-        setProducts([]);
-        setTotal(0);
-        setIsLoadingProducts(false);
-        setLoadedCategoryId(category.id);
-        setLoadedProductKey("");
-        setProductError(getErrorText(loadError, "商品读取失败，请稍后重试。"));
-        updateUrl({ categorySlug: category.slug, search: "", page: 1 });
-      });
+    // Immediate transition: abort any previous in-flight request and switch L2/URL right away
+    // so the UI never freezes waiting on a slow API response. The unified loadProducts effect
+    // handles fetching with AbortController + 10s timeout protection and displays the list skeleton.
+    activeFetchAbortRef.current?.abort();
+    activeFetchAbortRef.current = null;
+    pendingSelectTokenRef.current += 1;
+    productRequestIdRef.current += 1;
+    lastCommittedQueryRef.current = null;
+    setLoadingCategoryId("");
+    setSelectedCategoryId(category.id);
+    setSelectedSubcategory(resolvedInitialSub);
+    setActiveCategory(category);
+    setProductError("");
+    setLoadedCategoryId("");
+    setLoadedProductKey("");
+    setCountReadyKey("");
+    setProducts([]);
+    setTotal(0);
+    setLoadedPage(1);
+    setTotalPages(1);
+    setIsLoadingMore(false);
+    setLoadMoreError(false);
+    setIsLoadingProducts(true);
+    updateUrl({ categorySlug: category.slug, search: "", page: 1 });
   }
 
   function submitSearch() {

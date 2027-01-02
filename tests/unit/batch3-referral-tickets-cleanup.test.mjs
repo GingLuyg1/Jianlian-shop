@@ -90,7 +90,8 @@ test("A4 ticket hardening: email queue on reply, no auto-complete on normal repl
   assert.match(ticketServer, /STORAGE_OFFLOAD_MIN_CHARS = 0/);
   assert.match(ticketServer, /removeTicketStoragePathsBestEffort/);
   assert.match(ticketServer, /!storagePath\.includes\("\.\."\)/);
-  assert.match(ticketServer, /Pre-verify ticket existence & ownership BEFORE uploading anything to Storage/);
+  assert.match(ticketServer, /precheckTicketExistsForUpload\(ticketId,\s*user\)/);
+  assert.match(ticketServer, /if \(!target \|\| !isTicketOwnedByUser\(target, user\)\)/);
   assert.match(ticketServer, /enqueueTicketReplyEmailNotification/);
   assert.match(ticketServer, /email_delivery_jobs/);
   assert.match(ticketServer, /cleanupOrphanTicketStoragePaths/);

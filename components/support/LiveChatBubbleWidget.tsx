@@ -20,6 +20,8 @@ import {
   Send,
   Ticket,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -34,6 +36,17 @@ import {
 } from "@/components/support/ChatReplyQuote";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { OPEN_LIVE_CHAT_EVENT } from "@/lib/support/open-public-support";
+import {
+  clearTabTitleSupportFlash,
+  detectNewSupportReplies,
+  flashTabTitleForSupportReply,
+  installSupportAudioUnlock,
+  isSupportSoundMuted,
+  playSupportReplyChime,
+  seedKnownSupportMessageIds,
+  setSupportSoundMuted,
+  subscribeSupportSoundPref,
+} from "@/lib/support/chat-notification-sound";
 import { compressTicketImageFile } from "@/lib/tickets/client-image-compress";
 import { cn } from "@/lib/utils";
 
@@ -53,7 +66,10 @@ const QUICK_TOPICS = [
 const MAX_CHAT_IMAGES = 3;
 const MAX_IMAGE_EDGE = 1280;
 const POLL_OPEN_MS = 6000;
-// Egress guard: closed-panel polling only refreshes the unread badge; opening the panel fetches immediately.
+const POLL_ACTIVE_CLOSED_MS = 15000;
+const POLL_HIDDEN_ACTIVE_MS = 30000;
+// Egress guard: closed-panel polling only refreshes the unread badge when idle;
+// active processing tickets poll faster so reply chimes arrive promptly.
 const POLL_CLOSED_MS = 120000;
 const PANEL_EXIT_MS = 290;
 const LIGHTBOX_EXIT_MS = 160;
@@ -148,6 +164,8 @@ export default function LiveChatBubbleWidget({
   const [isBubbleHovered, setIsBubbleHovered] = useState(false);
   const [isBubbleFocused, setIsBubbleFocused] = useState(false);
   const [recentDropReveal, setRecentDropReveal] = useState(false);
+  const [recentReplyPulse, setRecentReplyPulse] = useState(false);
+  const [soundMuted, setSoundMuted] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
 
@@ -166,6 +184,11 @@ export default function LiveChatBubbleWidget({
   const lightboxExitTimerRef = useRef<number | null>(null);
   const proximityHideTimerRef = useRef<number | null>(null);
   const dropRevealTimerRef = useRef<number | null>(null);
+  const replyPulseTimerRef = useRef<number | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const panelClosingRef = useRef(panelClosing);
+  panelClosingRef.current = panelClosing;
   const suppressClickRef = useRef(false);
   const dragSessionRef = useRef<{
     pointerId: number;
@@ -305,9 +328,34 @@ export default function LiveChatBubbleWidget({
       if (lightboxExitTimerRef.current !== null) window.clearTimeout(lightboxExitTimerRef.current);
       if (proximityHideTimerRef.current !== null) window.clearTimeout(proximityHideTimerRef.current);
       if (dropRevealTimerRef.current !== null) window.clearTimeout(dropRevealTimerRef.current);
+      if (replyPulseTimerRef.current !== null) window.clearTimeout(replyPulseTimerRef.current);
       if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
     };
   }, [cancelMorphFrames]);
+
+  useEffect(() => {
+    setSoundMuted(isSupportSoundMuted());
+    const unsubscribe = subscribeSupportSoundPref(() => {
+      setSoundMuted(isSupportSoundMuted());
+    });
+    const cleanupUnlock = installSupportAudioUnlock();
+    return () => {
+      unsubscribe();
+      cleanupUnlock();
+    };
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    const nextMuted = !soundMuted;
+    setSupportSoundMuted(nextMuted);
+    setSoundMuted(nextMuted);
+    if (!nextMuted) {
+      playSupportReplyChime({ bypassThrottle: true });
+      toast.success("已开启客服回复提示音");
+    } else {
+      toast.info("已静音客服回复提示音");
+    }
+  }, [soundMuted]);
 
   // Restore saved bubble dock side & vertical position and track viewport resizes
   useEffect(() => {
@@ -708,6 +756,39 @@ export default function LiveChatBubbleWidget({
           return;
         }
         const nextTickets = Array.isArray(data.tickets) ? data.tickets : [];
+        if (!hasLoadedOnceRef.current) {
+          seedKnownSupportMessageIds(nextTickets);
+        } else {
+          const freshReplies = detectNewSupportReplies(nextTickets);
+          if (freshReplies.length > 0) {
+            playSupportReplyChime();
+            if (typeof document !== "undefined" && document.hidden) {
+              flashTabTitleForSupportReply();
+            }
+            if (!openRef.current || panelClosingRef.current) {
+              setRecentReplyPulse(true);
+              if (replyPulseTimerRef.current !== null) {
+                window.clearTimeout(replyPulseTimerRef.current);
+              }
+              replyPulseTimerRef.current = window.setTimeout(() => {
+                setRecentReplyPulse(false);
+                replyPulseTimerRef.current = null;
+              }, 3500);
+              const first = freshReplies[0];
+              toast.info(`客服有新回复：${first.excerpt}`, {
+                action: {
+                  label: "立即查看",
+                  onClick: () => {
+                    setSelectedTicketId(first.ticketId);
+                    setCreatingNew(false);
+                    setView("chat");
+                    openPanel();
+                  },
+                },
+              });
+            }
+          }
+        }
         setTickets(nextTickets);
         if (data.counts) setCounts(data.counts);
         hasLoadedOnceRef.current = true;
@@ -730,6 +811,17 @@ export default function LiveChatBubbleWidget({
       mutationEpochRef.current += 1;
       if (typeof detail.revision === "number") {
         lastRevisionRef.current = detail.revision;
+      }
+      if (!hasLoadedOnceRef.current) {
+        seedKnownSupportMessageIds(detail.tickets);
+      } else {
+        const freshReplies = detectNewSupportReplies(detail.tickets);
+        if (freshReplies.length > 0) {
+          playSupportReplyChime();
+          if (typeof document !== "undefined" && document.hidden) {
+            flashTabTitleForSupportReply();
+          }
+        }
       }
       setTickets(detail.tickets);
       if (detail.counts) setCounts(detail.counts);
@@ -764,20 +856,43 @@ export default function LiveChatBubbleWidget({
     void fetchTickets(hasLoadedOnceRef.current);
   }, [user, fetchTickets]);
 
-  // Visibility-aware polling for merchant replies (faster while open, light while closed)
+  const hasProcessingTicket = useMemo(
+    () => counts.processing > 0 || tickets.some((t) => t.status === "processing"),
+    [counts.processing, tickets]
+  );
+
+  // Smart tiered polling for merchant replies:
+  // - open & visible: 6s
+  // - closed & visible with processing ticket: 15s (prompt chime)
+  // - closed & visible without processing ticket: 120s (egress guard)
+  // - hidden tab with processing ticket: 30s (chime + tab title flash)
   useEffect(() => {
     if (!user) return;
     if (open) {
+      clearTabTitleSupportFlash();
       void fetchTickets(hasLoadedOnceRef.current);
     }
-    const intervalMs = open ? POLL_OPEN_MS : POLL_CLOSED_MS;
+    const intervalMs = open
+      ? POLL_OPEN_MS
+      : hasProcessingTicket
+        ? POLL_ACTIVE_CLOSED_MS
+        : POLL_CLOSED_MS;
+    let lastHiddenCheckAt = 0;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void fetchTickets(true);
+        return;
+      }
+      if (hasProcessingTicket) {
+        const nowMs = Date.now();
+        if (nowMs - lastHiddenCheckAt >= POLL_HIDDEN_ACTIVE_MS) {
+          lastHiddenCheckAt = nowMs;
+          void fetchTickets(true);
+        }
       }
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [user, open, fetchTickets]);
+  }, [user, open, hasProcessingTicket, fetchTickets]);
 
   const action: "mark_read" = "mark_read";
   useTicketReceipts("chat", open && view === "chat" && user ? activeTicket?.id : undefined, tickets, setTickets, action);
@@ -1060,6 +1175,21 @@ export default function LiveChatBubbleWidget({
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handleToggleSound}
+                  title={soundMuted ? "开启客服回复提示音" : "静音客服回复提示音"}
+                  aria-label={soundMuted ? "开启客服回复提示音" : "静音客服回复提示音"}
+                  aria-pressed={!soundMuted}
+                  className={cn(
+                    "flex h-8 w-8 items-center justify-center rounded-xl transition-colors",
+                    soundMuted
+                      ? "bg-white/10 text-orange-100/75 hover:bg-white/20 hover:text-white"
+                      : "bg-white/15 text-white hover:bg-white/25"
+                  )}
+                >
+                  {soundMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                </button>
                 {user ? (
                   <>
                     <button
@@ -1663,7 +1793,8 @@ export default function LiveChatBubbleWidget({
                 ? "cursor-grabbing scale-[1.08] brightness-105 shadow-[0_20px_38px_-6px_rgba(216,88,20,0.62),inset_0_1px_0_rgba(255,255,255,0.45)] transition-none"
                 : cn(
                     "cursor-grab transition-[left,right,top,transform,box-shadow,filter,opacity] duration-300 ease-apple hover:scale-[1.04] hover:brightness-105 hover:shadow-[0_16px_34px_-6px_rgba(216,88,20,0.58),inset_0_1px_0_rgba(255,255,255,0.45)] active:scale-95",
-                    !bubbleExpanded && "opacity-95 shadow-[0_10px_22px_-6px_rgba(216,88,20,0.42),inset_0_1px_0_rgba(255,255,255,0.35)]"
+                    !bubbleExpanded && "opacity-95 shadow-[0_10px_22px_-6px_rgba(216,88,20,0.42),inset_0_1px_0_rgba(255,255,255,0.35)]",
+                    recentReplyPulse && "ring-4 ring-orange-300/80 animate-bounce"
                   )
           )}
         >

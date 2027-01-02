@@ -11,6 +11,8 @@ import {
   adminReplyServerTicket,
   adminUpdateServerTicket,
   getAdminTicketCountsFast,
+  getTicketsStoreRevision,
+  hasWarmTicketsCache,
   listAdminServerTickets,
 } from "@/lib/tickets/server";
 
@@ -36,8 +38,25 @@ export async function GET(request: Request) {
       const counts = await getAdminTicketCountsFast();
       return NextResponse.json({ counts }, { headers: { "Cache-Control": "no-store" } });
     }
+    const sinceRevRaw = url.searchParams.get("sinceRev");
+    const sinceRev = sinceRevRaw ? Number(sinceRevRaw) : NaN;
+    const currentRev = getTicketsStoreRevision();
+    if (
+      Number.isFinite(sinceRev) &&
+      sinceRev > 0 &&
+      sinceRev === currentRev &&
+      hasWarmTicketsCache()
+    ) {
+      return NextResponse.json(
+        { unchanged: true, revision: currentRev },
+        { headers: { "Cache-Control": "no-store" } }
+      );
+    }
     const result = await listAdminServerTickets();
-    return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(
+      { ...result, revision: getTicketsStoreRevision() },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return NextResponse.json({ error: toSafeTicketError(err, "读取工单列表失败") }, { status: 500 });
   }
@@ -63,6 +82,7 @@ export async function POST(request: Request) {
       content: body.content,
       images: body.images,
       attachments: body.attachments,
+      stickerFileName: body.stickerFileName,
       replyToMessageId: body.replyToMessageId,
     });
     void writeAdminAuditLog({
@@ -77,7 +97,7 @@ export async function POST(request: Request) {
     }).catch(() => undefined);
     invalidateDashboardSummaryCache();
     invalidateServerCache("admin_badges");
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, revision: getTicketsStoreRevision() });
   } catch (err) {
     const raw = err instanceof Error ? err.message : "";
     const status = raw.startsWith("READ_") || raw.startsWith("WRITE_") || raw.startsWith("TICKET_SERVICE_")
@@ -135,7 +155,7 @@ export async function PATCH(request: Request) {
         afterSummary: { messageId: String(body.messageId ?? ""), mode },
       }).catch(() => undefined);
       invalidateDashboardSummaryCache();
-      return NextResponse.json(result);
+      return NextResponse.json({ ...result, revision: getTicketsStoreRevision() });
     }
 
     const result = await adminUpdateServerTicket(admin.user.id, {
@@ -158,7 +178,7 @@ export async function PATCH(request: Request) {
     }).catch(() => undefined);
     invalidateDashboardSummaryCache();
     invalidateServerCache("admin_badges");
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, revision: getTicketsStoreRevision() });
   } catch (err) {
     const raw = err instanceof Error ? err.message : "";
     const status = raw.startsWith("READ_") || raw.startsWith("WRITE_") || raw.startsWith("TICKET_SERVICE_")

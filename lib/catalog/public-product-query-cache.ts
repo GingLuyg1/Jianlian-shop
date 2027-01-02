@@ -32,8 +32,8 @@ function preloadProductImages(
 }
 
 // Public listing data only. Neither prices nor stock in this cache authorize a purchase.
-// Paint cached rows for up to 30 minutes and revalidate on access after 15 seconds.
-const PRODUCT_FRESH_TTL_MS = 15_000;
+// Paint cached rows for up to 30 minutes and revalidate on access after 60 seconds.
+const PRODUCT_FRESH_TTL_MS = 60_000;
 const STALE_MAX_AGE_MS = 1_800_000;
 const MAX_ENTRIES = 120;
 type PageEntry = { result?: CatalogProductResult; promise?: Promise<CatalogProductResult>; savedAt: number };
@@ -104,8 +104,7 @@ function refreshPublicProductPage(
   }).catch((error: unknown) => {
     if (entries.get(key) === entry) {
       entry.promise = undefined;
-      const state = cacheState(entry);
-      if (state === "expired" || state === "missing") entries.delete(key);
+      entries.delete(key);
     }
     throw error;
   });

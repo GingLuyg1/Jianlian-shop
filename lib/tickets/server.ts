@@ -34,6 +34,8 @@ import {
 const TICKETS_SETTING_KEY = "support_tickets_store_v1";
 const TICKETS_COUNTS_SETTING_KEY = "support_tickets_counts_v1";
 export const TICKET_MEDIA_BUCKET = "payment-proofs";
+const ADMIN_STICKERS_PREFIX = "admin-stickers";
+export const SAFE_ADMIN_STICKER_FILE_RE = /^[a-zA-Z0-9_-]{8,64}\.(png|jpg|jpeg|webp)$/;
 const MAX_IMAGES_PER_ENTRY = 6;
 const MAX_ATTACHMENTS_PER_ENTRY = 6;
 const STORAGE_OFFLOAD_MIN_CHARS = 0;
@@ -57,6 +59,10 @@ let mutationVersion: string | null = null;
 class TicketWriteConflict extends Error {}
 let ticketsMutationQueue: Promise<unknown> = Promise.resolve();
 let legacyCompactionScheduled = false;
+
+export function hasWarmTicketsCache(): boolean {
+  return ticketsCache !== null && Date.now() < ticketsCacheExpiresAt;
+}
 
 export function getTicketsStoreRevision(): number {
   return ticketsStoreRevision;
@@ -1018,6 +1024,70 @@ export async function createUserServerTicket(
   }
 }
 
+async function copyAdminStickerToTicketStorage(
+  ticketId: string,
+  stickerFileName: string
+): Promise<string> {
+  const trimmed = stickerFileName.trim();
+  if (!trimmed || trimmed.includes("..") || !SAFE_ADMIN_STICKER_FILE_RE.test(trimmed)) {
+    throw new Error("无效的收藏表情文件名");
+  }
+  const service = getSupabaseServiceRoleClient();
+  if (!service) {
+    throw new Error("附件存储服务暂不可用，请稍后重试");
+  }
+  const ext = trimmed.split(".").pop()?.toLowerCase() ?? "png";
+  const safeExt = ext === "jpeg" ? "jpg" : ext;
+  const safeTicketId = /^GD-[A-Z0-9-]+$/.test(ticketId) ? ticketId : "GD-MISC";
+  const sourcePath = `${ADMIN_STICKERS_PREFIX}/${trimmed}`;
+  const targetPath = `ticket-media/${safeTicketId}/${Date.now()}-${randomUUID()}.${safeExt}`;
+
+  const { error: copyError } = await service.storage
+    .from(TICKET_MEDIA_BUCKET)
+    .copy(sourcePath, targetPath);
+  if (!copyError) {
+    return `/api/tickets/media?path=${encodeURIComponent(targetPath)}`;
+  }
+
+  // Fallback: download once server-side, validate magic bytes, then upload copy
+  const { data: blob, error: dlError } = await service.storage
+    .from(TICKET_MEDIA_BUCKET)
+    .download(sourcePath);
+  if (dlError || !blob) {
+    throw new Error("收藏表情不存在或已被删除，请刷新表情列表后重试");
+  }
+  const buffer = Buffer.from(await blob.arrayBuffer());
+  const contentType =
+    safeExt === "jpg" ? "image/jpeg" : safeExt === "webp" ? "image/webp" : "image/png";
+  const dataUrl = `data:${contentType};base64,${buffer.toString("base64")}`;
+  const verified = validateTicketImageDataUrl(dataUrl);
+  if (!verified.ok) {
+    throw new Error("收藏表情图片内容校验失败，请重新上传");
+  }
+  const { error: upError } = await service.storage
+    .from(TICKET_MEDIA_BUCKET)
+    .upload(targetPath, buffer, { contentType, upsert: false });
+  if (upError) {
+    throw new Error(`发送收藏表情失败：${upError.message}`);
+  }
+  return `/api/tickets/media?path=${encodeURIComponent(targetPath)}`;
+}
+
+async function precheckTicketExistsForUpload(
+  ticketId: string,
+  user?: { id: string; email?: string | null }
+): Promise<boolean> {
+  const cachedAll = await readAllServerTickets();
+  const cachedHit = cachedAll.find((t) => t.id === ticketId);
+  if (cachedHit) {
+    return user ? isTicketOwnedByUser(cachedHit, user) : true;
+  }
+  const freshAll = await readAllServerTickets({ forceFresh: true });
+  const freshHit = freshAll.find((t) => t.id === ticketId);
+  if (!freshHit) return false;
+  return user ? isTicketOwnedByUser(freshHit, user) : true;
+}
+
 export async function appendUserServerTicketReply(
   user: { id: string; email?: string | null },
   input: {
@@ -1036,11 +1106,12 @@ export async function appendUserServerTicketReply(
   if (!ticketId) throw new Error("缺少工单编号");
   if (!content && !rawImages?.length && !rawAttachments?.length) throw new Error("请输入回复内容或添加图片/文件附件");
 
-  // Pre-verify ticket existence & ownership BEFORE uploading anything to Storage
-  const precheckAll = await readAllServerTickets({ forceFresh: true });
-  const precheckTarget = precheckAll.find((t) => t.id === ticketId);
-  if (!precheckTarget || !isTicketOwnedByUser(precheckTarget, user)) {
-    throw new Error("未找到对应工单或无权操作");
+  // Only pre-check before uploading media; pure-text replies avoid an extra DB round-trip.
+  if (rawImages?.length || rawAttachments?.length) {
+    const canReply = await precheckTicketExistsForUpload(ticketId, user);
+    if (!canReply) {
+      throw new Error("未找到对应工单或无权操作");
+    }
   }
 
   const images = rawImages
@@ -1140,6 +1211,7 @@ export async function adminReplyServerTicket(
     content?: unknown;
     images?: unknown;
     attachments?: unknown;
+    stickerFileName?: unknown;
     replyToMessageId?: unknown;
     markCompleted?: boolean;
   }
@@ -1148,21 +1220,36 @@ export async function adminReplyServerTicket(
   const content = typeof input.content === "string" ? input.content.trim().slice(0, 8000) : "";
   const rawImages = sanitizeSubmittedImages(input.images);
   const rawAttachments = sanitizeSubmittedAttachments(input.attachments);
+  const stickerFileName =
+    typeof input.stickerFileName === "string" ? input.stickerFileName.trim() : "";
 
   if (!ticketId) throw new Error("缺少工单编号");
-  if (!content && !rawImages?.length && !rawAttachments?.length) {
+  if (stickerFileName && (stickerFileName.includes("..") || !SAFE_ADMIN_STICKER_FILE_RE.test(stickerFileName))) {
+    throw new Error("无效的收藏表情文件名");
+  }
+  if (!content && !rawImages?.length && !rawAttachments?.length && !stickerFileName) {
     throw new Error("请输入官方答复内容或添加图片/文件附件");
   }
 
-  // Pre-verify ticket exists BEFORE uploading attachments to Storage
-  const precheckAll = await readAllServerTickets({ forceFresh: true });
-  if (!precheckAll.some((t) => t.id === ticketId)) {
-    throw new Error("未找到对应工单");
+  // Only pre-check before uploading media or copying a sticker; pure-text replies avoid an extra DB round-trip.
+  if (rawImages?.length || rawAttachments?.length || stickerFileName) {
+    const exists = await precheckTicketExistsForUpload(ticketId);
+    if (!exists) {
+      throw new Error("未找到对应工单");
+    }
   }
 
-  const images = rawImages
+  const uploadedImages = rawImages
     ? await Promise.all(rawImages.map((u) => offloadDataUrlToPrivateStorage(ticketId, u, { failClosed: true })))
-    : undefined;
+    : [];
+  const copiedStickerUrl = stickerFileName
+    ? await copyAdminStickerToTicketStorage(ticketId, stickerFileName)
+    : null;
+  const mergedImages = [
+    ...uploadedImages,
+    ...(copiedStickerUrl ? [copiedStickerUrl] : []),
+  ].slice(0, MAX_IMAGES_PER_ENTRY);
+  const images = mergedImages.length > 0 ? mergedImages : undefined;
   const attachments = rawAttachments
     ? await Promise.all(
         rawAttachments.map(async (a) => ({

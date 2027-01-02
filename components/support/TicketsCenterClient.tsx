@@ -43,6 +43,8 @@ import {
   Trash2,
   Upload,
   User,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -68,6 +70,16 @@ import { cn } from "@/lib/utils";
 import glass from "@/components/account/AccountGlass.module.css";
 import styles from "@/components/account/AccountCenter.module.css";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import {
+  detectNewSupportReplies,
+  flashTabTitleForSupportReply,
+  installSupportAudioUnlock,
+  isSupportSoundMuted,
+  playSupportReplyChime,
+  seedKnownSupportMessageIds,
+  setSupportSoundMuted,
+  subscribeSupportSoundPref,
+} from "@/lib/support/chat-notification-sound";
 import { getSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import {
   compressTicketImageFile,
@@ -299,7 +311,34 @@ export default function TicketsCenterClient() {
   const [ticketsReadyKey, setTicketsReadyKey] = useState<number>(0);
   const [isDraggingNewTicketFiles, setIsDraggingNewTicketFiles] = useState<boolean>(false);
   const [isDraggingReplyFiles, setIsDraggingReplyFiles] = useState<boolean>(false);
+  const [soundMuted, setSoundMuted] = useState<boolean>(false);
+  const hasSeededSoundRef = useRef<boolean>(false);
+  const lastRevisionRef = useRef<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setSoundMuted(isSupportSoundMuted());
+    const unsubscribe = subscribeSupportSoundPref(() => {
+      setSoundMuted(isSupportSoundMuted());
+    });
+    const cleanupUnlock = installSupportAudioUnlock();
+    return () => {
+      unsubscribe();
+      cleanupUnlock();
+    };
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    const nextMuted = !soundMuted;
+    setSupportSoundMuted(nextMuted);
+    setSoundMuted(nextMuted);
+    if (!nextMuted) {
+      playSupportReplyChime({ bypassThrottle: true });
+      toast.success("已开启客服回复提示音");
+    } else {
+      toast.info("已静音客服回复提示音");
+    }
+  }, [soundMuted]);
 
   const loadUserTickets = useCallback(async (options?: { silent?: boolean }) => {
     clearLegacyLocalTickets();
@@ -309,7 +348,8 @@ export default function TicketsCenterClient() {
     }
     try {
       const before = ticketsRef.current;
-      const response = await fetch("/api/tickets", { cache: "no-store" });
+      const revQuery = options?.silent && lastRevisionRef.current ? `?sinceRev=${lastRevisionRef.current}` : "";
+      const response = await fetch(`/api/tickets${revQuery}`, { cache: "no-store" });
       if (response.status === 401 || response.status === 403) {
         setIsAuthenticated(false);
         setTickets([]);
@@ -323,9 +363,32 @@ export default function TicketsCenterClient() {
         }
         return;
       }
-      const payload = (await response.json().catch(() => ({}))) as { tickets?: TicketItem[] };
+      const payload = (await response.json().catch(() => ({}))) as {
+        unchanged?: boolean;
+        revision?: number;
+        tickets?: TicketItem[];
+      };
+      if (typeof payload.revision === "number" && Number.isFinite(payload.revision)) {
+        lastRevisionRef.current = payload.revision;
+      }
+      if (payload.unchanged) {
+        setIsAuthenticated(true);
+        return;
+      }
       const list = Array.isArray(payload.tickets) ? payload.tickets : [];
       if (options?.silent && before !== ticketsRef.current) return;
+      if (!hasSeededSoundRef.current) {
+        seedKnownSupportMessageIds(list);
+        hasSeededSoundRef.current = true;
+      } else {
+        const freshReplies = detectNewSupportReplies(list);
+        if (freshReplies.length > 0) {
+          playSupportReplyChime();
+          if (typeof document !== "undefined" && document.hidden) {
+            flashTabTitleForSupportReply();
+          }
+        }
+      }
       setIsAuthenticated(true);
       setTickets(list);
       setListLoadError("");
@@ -379,8 +442,23 @@ export default function TicketsCenterClient() {
   // 与右下角在线客服气泡实时联动同步
   useEffect(() => {
     const onExternalTicketsSync = (event: Event) => {
-      const detail = (event as CustomEvent<{ tickets?: TicketItem[] }>).detail;
+      const detail = (event as CustomEvent<{ tickets?: TicketItem[]; revision?: number }>).detail;
       if (!detail || !Array.isArray(detail.tickets)) return;
+      if (typeof detail.revision === "number" && Number.isFinite(detail.revision)) {
+        lastRevisionRef.current = detail.revision;
+      }
+      if (!hasSeededSoundRef.current) {
+        seedKnownSupportMessageIds(detail.tickets);
+        hasSeededSoundRef.current = true;
+      } else {
+        const freshReplies = detectNewSupportReplies(detail.tickets);
+        if (freshReplies.length > 0) {
+          playSupportReplyChime();
+          if (typeof document !== "undefined" && document.hidden) {
+            flashTabTitleForSupportReply();
+          }
+        }
+      }
       setTickets(detail.tickets);
     };
     window.addEventListener("jianlian-tickets-synced", onExternalTicketsSync);
@@ -914,6 +992,23 @@ export default function TicketsCenterClient() {
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span>已完成 ({stats.completed})</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleSound}
+                title={soundMuted ? "点击开启客服回复提示音" : "点击静音客服回复提示音"}
+                aria-label={soundMuted ? "开启客服回复提示音" : "静音客服回复提示音"}
+                aria-pressed={!soundMuted}
+                className={cn(
+                  glass.inset,
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all active:scale-95",
+                  soundMuted
+                    ? "text-slate-500 hover:bg-slate-50"
+                    : "text-orange-700 hover:bg-orange-50/90 hover:border-orange-200"
+                )}
+              >
+                {soundMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                <span>{soundMuted ? "提示音已关" : "提示音开"}</span>
               </button>
             </div>
           </div>

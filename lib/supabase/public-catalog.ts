@@ -380,12 +380,44 @@ export async function searchPublicCatalogProducts(
   if (query.pageSize) params.set("pageSize", String(query.pageSize));
   if (query.excludeId) params.set("excludeId", query.excludeId);
 
+  const CATALOG_REQUEST_TIMEOUT_MS = 10_000;
+  const controller = new AbortController();
+  let timedOut = false;
+  const onExternalAbort = () => {
+    controller.abort(options.signal?.reason);
+  };
+  if (options.signal) {
+    if (options.signal.aborted) {
+      controller.abort(options.signal.reason);
+    } else {
+      options.signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error("CATALOG_TIMEOUT"));
+  }, CATALOG_REQUEST_TIMEOUT_MS);
+
   // The page cache already deduplicates requests and enforces its freshness window.
-  const response = await fetch(`/api/catalog/products?${params.toString()}`, {
-    cache: "no-store",
-    signal: options.signal,
-  });
-  const payload = (await response.json().catch(() => null)) as CatalogProductResponse | null;
+  let response: Response;
+  let payload: CatalogProductResponse | null;
+  try {
+    response = await fetch(`/api/catalog/products?${params.toString()}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    payload = (await response.json().catch(() => null)) as CatalogProductResponse | null;
+  } catch (err) {
+    if (timedOut) {
+      throw new Error("商品加载超时，请点击重试");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+    if (options.signal) {
+      options.signal.removeEventListener("abort", onExternalAbort);
+    }
+  }
 
   if (!response.ok || !payload?.success) {
     const errorPayload = payload && !payload.success ? payload.error : null;

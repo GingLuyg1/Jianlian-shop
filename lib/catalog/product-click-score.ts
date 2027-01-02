@@ -131,7 +131,9 @@ export async function getProductCtrScoreMap(): Promise<Map<string, number>> {
       });
   }
 
-  return ctrInFlight;
+  // Non-blocking cold start: return empty map immediately while warming cache in background
+  // so first catalog click never waits on scanning 20,000+ visit rows.
+  return new Map();
 }
 
 export function resolveProductCtrScore(

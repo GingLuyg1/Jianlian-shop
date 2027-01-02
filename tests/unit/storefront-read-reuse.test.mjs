@@ -57,10 +57,12 @@ test("listing refresh bypasses the browser HTTP cache and reads the current rows
   });
   assert.equal((await api.searchPublicCatalogProducts({ primaryCategoryId: "p" })).products[0].stock, 1);
   assert.equal((await api.searchPublicCatalogProducts({ primaryCategoryId: "p" })).products[0].stock, 0);
-  assert.deepEqual(requests, Array.from({ length: 2 }, () => ({
-    url: "/api/catalog/products?primaryCategoryId=p",
-    options: { cache: "no-store", signal: undefined },
-  })));
+  assert.equal(requests.length, 2);
+  for (const req of requests) {
+    assert.equal(req.url, "/api/catalog/products?primaryCategoryId=p");
+    assert.equal(req.options.cache, "no-store");
+    assert.ok(req.options.signal instanceof AbortSignal);
+  }
 });
 
 test("simultaneous product details share one read, while every settled revisit revalidates stock", async () => {

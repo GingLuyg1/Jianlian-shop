@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
-import { ImagePlus, Loader2, Smile, Sparkles, Star, Trash2, Upload, X } from "lucide-react";
+import { ImagePlus, Loader2, RefreshCw, Smile, Sparkles, Star, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { CHAT_EMOJI_CATEGORIES, CHAT_KAOMOJI_PRESETS } from "@/lib/tickets/emoji-presets";
 import { compressTicketImageFile } from "@/lib/tickets/client-image-compress";
 import { cn } from "@/lib/utils";
 
-type StickerItem = {
+export type StickerItem = {
   id: string;
   fileName: string;
   mimeType: string;
@@ -18,10 +18,20 @@ type StickerItem = {
 
 type PickerTab = "emoji" | "kaomoji" | "stickers";
 
+const CLIENT_STICKERS_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedAdminStickers: StickerItem[] | null = null;
+let cachedAdminStickersAt = 0;
+
+function writeClientStickersCache(items: StickerItem[]) {
+  cachedAdminStickers = items;
+  cachedAdminStickersAt = Date.now();
+}
+
 export function ChatEmojiPickerPopover({
   onSelectText,
   allowCustomStickers = false,
   onSendSticker,
+  onSendStickerFile,
   align = "left",
   triggerClassName,
   triggerLabel,
@@ -30,6 +40,7 @@ export function ChatEmojiPickerPopover({
   onSelectText: (text: string) => void;
   allowCustomStickers?: boolean;
   onSendSticker?: (dataUrl: string) => Promise<void> | void;
+  onSendStickerFile?: (sticker: StickerItem) => Promise<void> | void;
   align?: "left" | "right";
   triggerClassName?: string;
   triggerLabel?: string;
@@ -37,7 +48,9 @@ export function ChatEmojiPickerPopover({
 }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<PickerTab>("emoji");
-  const [stickers, setStickers] = useState<StickerItem[]>([]);
+  const [stickers, setStickers] = useState<StickerItem[]>(() =>
+    allowCustomStickers && cachedAdminStickers ? cachedAdminStickers : []
+  );
   const [loadingStickers, setLoadingStickers] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [sendingStickerId, setSendingStickerId] = useState<string | null>(null);
@@ -47,17 +60,28 @@ export function ChatEmojiPickerPopover({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadStickers = useCallback(async () => {
+  const loadStickers = useCallback(async (force = false) => {
     if (!allowCustomStickers) return;
+    if (
+      !force &&
+      cachedAdminStickers &&
+      Date.now() - cachedAdminStickersAt < CLIENT_STICKERS_CACHE_TTL_MS
+    ) {
+      setStickers(cachedAdminStickers);
+      return;
+    }
     setLoadingStickers(true);
     try {
-      const res = await fetch("/api/admin/tickets/stickers", { cache: "no-store" });
+      const url = force ? "/api/admin/tickets/stickers?refresh=1" : "/api/admin/tickets/stickers";
+      const res = await fetch(url, force ? { cache: "no-store" } : undefined);
       const data = (await res.json().catch(() => ({}))) as { stickers?: StickerItem[]; error?: string };
       if (!res.ok) {
         toast.error(data.error || `读取收藏表情包失败（HTTP ${res.status}）`);
         return;
       }
-      setStickers(Array.isArray(data.stickers) ? data.stickers : []);
+      const list = Array.isArray(data.stickers) ? data.stickers : [];
+      writeClientStickersCache(list);
+      setStickers(list);
     } catch (err) {
       toast.error(err instanceof Error ? `读取表情包失败：${err.message}` : "读取表情包失败，请重试");
     } finally {
@@ -109,7 +133,11 @@ export function ChatEmojiPickerPopover({
           toast.error(data.error || `收藏失败（HTTP ${res.status}）`);
           return;
         }
-        setStickers((prev) => [data.sticker!, ...prev]);
+        setStickers((prev) => {
+          const next = [data.sticker!, ...prev.filter((item) => item.id !== data.sticker!.id)];
+          writeClientStickersCache(next);
+          return next;
+        });
         toast.success("已添加到我的收藏表情包");
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "上传表情包失败，请重试");
@@ -141,6 +169,18 @@ export function ChatEmojiPickerPopover({
   };
 
   const handleSendSticker = async (sticker: StickerItem) => {
+    if (onSendStickerFile) {
+      setSendingStickerId(sticker.id);
+      try {
+        await onSendStickerFile(sticker);
+        setOpen(false);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "发送表情包失败，请重试");
+      } finally {
+        setSendingStickerId(null);
+      }
+      return;
+    }
     if (!onSendSticker) return;
     setSendingStickerId(sticker.id);
     try {
@@ -176,7 +216,11 @@ export function ChatEmojiPickerPopover({
         toast.error(data.error || `删除失败（HTTP ${res.status}）`);
         return;
       }
-      setStickers((prev) => prev.filter((item) => item.id !== id));
+      setStickers((prev) => {
+        const next = prev.filter((item) => item.id !== id);
+        writeClientStickersCache(next);
+        return next;
+      });
       toast.success("已移除该收藏表情包");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "删除表情包失败，请重试");
@@ -310,26 +354,38 @@ export function ChatEmojiPickerPopover({
                   <span className="text-[11px] text-slate-500">
                     点击即纯图发出 · 支持 Ctrl+V 粘贴 / 拖拽
                   </span>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (file) void uploadStickerFile(file);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    disabled={uploading}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-orange-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-orange-700 disabled:opacity-60"
-                  >
-                    {uploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
-                    收藏新图
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={loadingStickers}
+                      onClick={() => void loadStickers(true)}
+                      title="刷新收藏表情列表"
+                      aria-label="刷新收藏表情列表"
+                      className="flex h-6 w-6 items-center justify-center rounded-lg border border-orange-200/80 bg-white text-slate-500 transition hover:bg-orange-50 hover:text-orange-700 disabled:opacity-50"
+                    >
+                      <RefreshCw className={cn("h-3 w-3", loadingStickers && "animate-spin")} />
+                    </button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) void uploadStickerFile(file);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-orange-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-orange-700 disabled:opacity-60"
+                    >
+                      {uploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                      收藏新图
+                    </button>
+                  </div>
                 </div>
 
                 {loadingStickers ? (

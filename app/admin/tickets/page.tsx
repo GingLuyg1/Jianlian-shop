@@ -232,6 +232,7 @@ export default function AdminTicketsPage() {
   }, []);
 
   const loadingRef = useRef(false);
+  const lastRevisionRef = useRef<number | null>(null);
   const appliedParams = useRef<string | null>(null);
   const loadTicketsFromServer = useCallback(async (quiet = false) => {
     if (loadingRef.current) return;
@@ -240,12 +241,21 @@ export default function AdminTicketsPage() {
     if (!quiet) setLoadingTickets(true);
     try {
       clearLegacyLocalTickets();
-      const response = await fetch("/api/admin/tickets", { cache: "no-store" });
+      const revQuery = quiet && lastRevisionRef.current ? `?sinceRev=${lastRevisionRef.current}` : "";
+      const response = await fetch(`/api/admin/tickets${revQuery}`, { cache: "no-store" });
       if (!response.ok) {
         if (!quiet) toast.error("工单列表加载失败，请刷新重试");
         return;
       }
-      const data = (await response.json()) as { tickets?: TicketItem[] };
+      const data = (await response.json()) as {
+        unchanged?: boolean;
+        revision?: number;
+        tickets?: TicketItem[];
+      };
+      if (typeof data.revision === "number" && Number.isFinite(data.revision)) {
+        lastRevisionRef.current = data.revision;
+      }
+      if (data.unchanged) return;
       const loaded = Array.isArray(data.tickets) ? data.tickets : [];
       if (before !== ticketsRef.current) return;
       setTickets(loaded);
@@ -287,8 +297,8 @@ export default function AdminTicketsPage() {
     const refresh = () => {
       if (!document.hidden) void loadTicketsFromServer(true);
     };
-    // Egress guard: 20s polling; visibilitychange refreshes immediately.
-    const timer = window.setInterval(refresh, 20000);
+    // Incremental sinceRev polling every 10s; unchanged responses return ~30 bytes and skip re-render.
+    const timer = window.setInterval(refresh, 10000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       window.clearInterval(timer);
@@ -460,7 +470,7 @@ export default function AdminTicketsPage() {
   }, []);
 
   const handleSendStickerDirect = useCallback(
-    async (dataUrl: string) => {
+    async (sticker: { fileName: string; previewUrl: string }) => {
       if (!currentTicket || submittingReply) return;
       const ticketId = currentTicket.id;
       const prevSnapshot = ticketsRef.current;
@@ -482,7 +492,7 @@ export default function AdminTicketsPage() {
                     sender: "support" as const,
                     senderName: "Jianlian 官方客服",
                     content: "（已发送图片附件）",
-                    images: [dataUrl],
+                    images: [sticker.previewUrl],
                     createdAt: nowStr,
                   },
                 ],
@@ -498,17 +508,21 @@ export default function AdminTicketsPage() {
           body: JSON.stringify({
             ticketId,
             content: "",
-            images: [dataUrl],
+            stickerFileName: sticker.fileName,
           }),
         });
         const payload = (await response.json().catch(() => ({}))) as {
           error?: string;
+          revision?: number;
           tickets?: TicketItem[];
         };
         if (!response.ok || !Array.isArray(payload.tickets)) {
           setTickets(prevSnapshot);
           toast.error(payload.error || `发送表情包失败（HTTP ${response.status}）`);
           return;
+        }
+        if (typeof payload.revision === "number" && Number.isFinite(payload.revision)) {
+          lastRevisionRef.current = payload.revision;
         }
         setTickets(payload.tickets);
         toast.success("表情包已发送");
@@ -585,6 +599,7 @@ export default function AdminTicketsPage() {
       });
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
+        revision?: number;
         tickets?: TicketItem[];
       };
       if (!response.ok || !Array.isArray(payload.tickets)) {
@@ -595,6 +610,9 @@ export default function AdminTicketsPage() {
         setReplyTarget(prevReplyTarget);
         toast.error(payload.error || "发送官方答复失败，请重试");
         return;
+      }
+      if (typeof payload.revision === "number" && Number.isFinite(payload.revision)) {
+        lastRevisionRef.current = payload.revision;
       }
       syncAdminTicketsState(payload.tickets);
       toast.success(`已回复工单【${ticketId}】`);
@@ -785,7 +803,7 @@ export default function AdminTicketsPage() {
 
               <div className="flex items-center justify-between text-[11px] text-slate-500">
                 <span className="font-medium">会话列表 ({filteredTickets.length})</span>
-                <span className="text-[10px]">20s 自动同步</span>
+                <span className="text-[10px]">10s 自动同步</span>
               </div>
             </div>
 
@@ -1360,7 +1378,7 @@ export default function AdminTicketsPage() {
                           triggerLabel="表情包"
                           buttonTitle="插入表情、颜文字或发送收藏表情包"
                           onSelectText={insertEmojiIntoReply}
-                          onSendSticker={handleSendStickerDirect}
+                          onSendStickerFile={handleSendStickerDirect}
                         />
                       <span className="text-[11px] text-slate-500">
                         发送回复不会自动结单；处理完成后请点击右上角<strong className="font-semibold text-emerald-700">「标记已处理」</strong>。

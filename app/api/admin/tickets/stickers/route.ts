@@ -12,6 +12,10 @@ const SAFE_FILE_RE = /^[a-zA-Z0-9_-]{8,64}\.(png|jpg|jpeg|webp)$/;
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 const MAX_STICKER_BYTES = 2 * 1024 * 1024;
 const MAX_STICKERS_COUNT = 60;
+const STICKERS_CACHE_TTL_MS = 60_000;
+
+let stickersCache: { items: StickerRecord[]; expiresAt: number } | null = null;
+let stickersInFlight: Promise<StickerRecord[]> | null = null;
 
 const EXT_TO_MIME: Record<string, string> = {
   png: "image/png",
@@ -60,32 +64,51 @@ function toStickerResponse(record: StickerRecord) {
 }
 
 async function listStoredStickers(
-  service: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>
+  service: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>,
+  options?: { forceFresh?: boolean }
 ): Promise<StickerRecord[]> {
-  const { data, error } = await service.storage.from(TICKET_MEDIA_BUCKET).list(STICKERS_PREFIX, {
-    limit: 100,
-    sortBy: { column: "created_at", order: "desc" },
-  });
-  if (error) {
-    throw new Error(`读取收藏表情列表失败：${error.message}`);
+  const now = Date.now();
+  if (!options?.forceFresh && stickersCache && now < stickersCache.expiresAt) {
+    return stickersCache.items;
   }
-  if (!Array.isArray(data)) return [];
-  const results: StickerRecord[] = [];
-  for (const item of data) {
-    const fileName = String(item?.name ?? "").trim();
-    if (!SAFE_FILE_RE.test(fileName)) continue;
-    const dotIdx = fileName.lastIndexOf(".");
-    const id = dotIdx > 0 ? fileName.slice(0, dotIdx) : "";
-    const ext = dotIdx > 0 ? fileName.slice(dotIdx + 1).toLowerCase() : "";
-    if (!SAFE_ID_RE.test(id) || !EXT_TO_MIME[ext]) continue;
-    results.push({
-      id,
-      fileName,
-      mimeType: EXT_TO_MIME[ext],
-      createdAt: String(item?.created_at || item?.updated_at || new Date().toISOString()),
+  if (!options?.forceFresh && stickersInFlight) {
+    return stickersInFlight;
+  }
+  const loadPromise = (async () => {
+    const { data, error } = await service.storage.from(TICKET_MEDIA_BUCKET).list(STICKERS_PREFIX, {
+      limit: 100,
+      sortBy: { column: "created_at", order: "desc" },
     });
+    if (error) {
+      throw new Error(`读取收藏表情列表失败：${error.message}`);
+    }
+    if (!Array.isArray(data)) return [];
+    const results: StickerRecord[] = [];
+    for (const item of data) {
+      const fileName = String(item?.name ?? "").trim();
+      if (!SAFE_FILE_RE.test(fileName)) continue;
+      const dotIdx = fileName.lastIndexOf(".");
+      const id = dotIdx > 0 ? fileName.slice(0, dotIdx) : "";
+      const ext = dotIdx > 0 ? fileName.slice(dotIdx + 1).toLowerCase() : "";
+      if (!SAFE_ID_RE.test(id) || !EXT_TO_MIME[ext]) continue;
+      results.push({
+        id,
+        fileName,
+        mimeType: EXT_TO_MIME[ext],
+        createdAt: String(item?.created_at || item?.updated_at || new Date().toISOString()),
+      });
+    }
+    stickersCache = { items: results, expiresAt: Date.now() + STICKERS_CACHE_TTL_MS };
+    return results;
+  })();
+  stickersInFlight = loadPromise;
+  try {
+    return await loadPromise;
+  } finally {
+    if (stickersInFlight === loadPromise) {
+      stickersInFlight = null;
+    }
   }
-  return results;
 }
 
 export async function GET(request: Request) {
@@ -126,7 +149,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const items = await listStoredStickers(service);
+    const forceFresh = url.searchParams.get("refresh") === "1";
+    const items = await listStoredStickers(service, { forceFresh });
     return NextResponse.json({ stickers: items.map(toStickerResponse) });
   } catch (err) {
     return NextResponse.json(
@@ -209,13 +233,19 @@ export async function POST(request: Request) {
     );
   }
 
+  const createdRecord: StickerRecord = {
+    id,
+    fileName,
+    mimeType: detected.mimeType,
+    createdAt: new Date().toISOString(),
+  };
+  stickersCache = {
+    items: [createdRecord, ...existing.filter((item) => item.id !== id)],
+    expiresAt: Date.now() + STICKERS_CACHE_TTL_MS,
+  };
+
   return NextResponse.json({
-    sticker: toStickerResponse({
-      id,
-      fileName,
-      mimeType: detected.mimeType,
-      createdAt: new Date().toISOString(),
-    }),
+    sticker: toStickerResponse(createdRecord),
   });
 }
 
@@ -257,6 +287,11 @@ export async function DELETE(request: Request) {
       { status: 500 }
     );
   }
+
+  stickersCache = {
+    items: existing.filter((item) => item.id !== id),
+    expiresAt: Date.now() + STICKERS_CACHE_TTL_MS,
+  };
 
   return NextResponse.json({ ok: true, id });
 }
