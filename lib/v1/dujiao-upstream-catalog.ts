@@ -7,6 +7,7 @@ import {
   loadAcgCatalogTree,
   uuidToStablePositiveInt,
 } from "@/lib/shared-protocol/acg-faka-catalog";
+import type { AgentPricingConfig } from "@/lib/v1/agent-pricing.mjs";
 
 export type DujiaoUpstreamSkuDto = {
   id: number;
@@ -75,12 +76,16 @@ function parseIniCategoryPrices(configIni: unknown): Array<{ race: string; price
  * into Dujiao-Next 1.0 upstream protocol objects (single source of truth).
  */
 export async function loadDujiaoUpstreamCatalog(
-  service: SupabaseClient
+  service: SupabaseClient,
+  options?: { pricingConfig?: AgentPricingConfig | null }
 ): Promise<{
   products: DujiaoUpstreamProductDto[];
   skuTargetsByNumericId: Map<number, ResolvedDujiaoSkuTarget>;
 }> {
-  const tree = await loadAcgCatalogTree(service, { includeManualAndShipping: false });
+  const tree = await loadAcgCatalogTree(service, {
+    includeManualAndShipping: false,
+    pricingConfig: options?.pricingConfig ?? null,
+  });
   const products: DujiaoUpstreamProductDto[] = [];
   const skuTargetsByNumericId = new Map<number, ResolvedDujiaoSkuTarget>();
 

@@ -8,6 +8,8 @@ import { ipMatchesWhitelist } from "@/lib/auth/agent-v1-auth";
 import { getTrustedClientIp } from "@/lib/security/client-ip";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import type { AgentPricingConfig } from "@/lib/v1/agent-pricing.mjs";
+import { loadApprovedAgentRowWithPricing } from "@/lib/v1/agent-pricing-db";
 
 export const ACG_MAX_BODY_BYTES = 64 * 1024;
 const DUMMY_SECRET_HASH = createHash("sha256")
@@ -24,6 +26,7 @@ export type AcgAuthResult =
       email: string | null;
       appId: string;
       balance: number;
+      pricingConfig: AgentPricingConfig;
       params: AcgParams;
       service: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>;
     }
@@ -259,12 +262,15 @@ export async function authenticateAcgFakaRequest(
     return { ok: false, response: acgJsonError("商户对接鉴权服务暂不可用", 503) };
   }
 
-  const { data: appRow, error: appErr } = await service
-    .from("agent_applications")
-    .select("id,user_id,email,app_id,app_secret_hash,status")
-    .eq("app_id", appId)
-    .eq("status", "approved")
-    .maybeSingle();
+  const {
+    row: appRow,
+    pricingConfig,
+    error: appErr,
+  } = await loadApprovedAgentRowWithPricing(
+    service,
+    appId,
+    "id,user_id,email,app_id,app_secret_hash,status"
+  );
 
   const hasValidRow = !appErr && Boolean(appRow?.user_id) && Boolean(appRow?.app_secret_hash);
   const secretMatched = hasValidRow
@@ -361,6 +367,7 @@ export async function authenticateAcgFakaRequest(
     email: typeof profile.email === "string" ? profile.email : (typeof appRow!.email === "string" ? appRow!.email : null),
     appId: String(appRow!.app_id),
     balance,
+    pricingConfig,
     params,
     service,
   };

@@ -8,6 +8,8 @@ import { getTrustedClientIp } from "@/lib/security/client-ip";
 import { checkRateLimit, getRequestSourceKey, type RateLimitResult } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { normalizeAgentPricingConfig, type AgentPricingConfig } from "@/lib/v1/agent-pricing.mjs";
+import { loadApprovedAgentRowWithPricing } from "@/lib/v1/agent-pricing-db";
 
 export type AgentV1AuthOptions = {
   /**
@@ -30,6 +32,7 @@ export type AgentV1AuthResult =
       appId: string | null;
       authMode: "merchant_bearer" | "session";
       ipWhitelistEnforced: boolean;
+      pricingConfig: AgentPricingConfig;
       rateLimit: {
         limitPerMinute: number;
         remaining: number;
@@ -403,12 +406,15 @@ export async function authenticateAgentV1Request(
     }
 
     const sourceKey = getRequestSourceKey(request);
-    const { data: appRow, error: appErr } = await service
-      .from("agent_applications")
-      .select("id,user_id,email,app_id,app_secret_hash,status")
-      .eq("app_id", merchantIdHeader)
-      .eq("status", "approved")
-      .maybeSingle();
+    const {
+      row: appRow,
+      pricingConfig,
+      error: appErr,
+    } = await loadApprovedAgentRowWithPricing(
+      service,
+      merchantIdHeader,
+      "id,user_id,email,app_id,app_secret_hash,status"
+    );
 
     const hasValidRow = !appErr && Boolean(appRow?.user_id) && Boolean(appRow?.app_secret_hash);
     const secretMatched = hasValidRow
@@ -528,6 +534,7 @@ export async function authenticateAgentV1Request(
       appId: String(appRow!.app_id),
       authMode: "merchant_bearer",
       ipWhitelistEnforced: activeIps.length > 0,
+      pricingConfig,
       rateLimit: {
         limitPerMinute: merchantLimit.limit,
         remaining: merchantLimit.remaining,
@@ -623,6 +630,7 @@ export async function authenticateAgentV1Request(
     appId: null,
     authMode: "session",
     ipWhitelistEnforced: false,
+    pricingConfig: normalizeAgentPricingConfig(null),
     rateLimit: {
       limitPerMinute: sessionLimit.limit,
       remaining: sessionLimit.remaining,

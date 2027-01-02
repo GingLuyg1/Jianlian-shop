@@ -3,6 +3,15 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { extractMetadataCostCny } from "@/lib/admin/metadata-cost.mjs";
+import { createKeyedTtlCache } from "@/lib/cache/server-memory-cache";
+import {
+  buildAiExcludedCategoryIdSet,
+  computeAgentUnitPrice,
+  isAgentPricingDefault,
+  resolveCategorySlugChain,
+  type AgentPricingConfig,
+} from "@/lib/v1/agent-pricing.mjs";
 import {
   isB2bHiddenCatalogProduct,
   normalizeB2bDeliveryType,
@@ -17,13 +26,51 @@ import {
 
 export const ACG_MAX_ORDER_QUANTITY = 50;
 export const ACG_SHOP_NAME = "Jianlian";
-const MAX_CATALOG_PRODUCTS = 500;
-const ALLOWED_AUTO_SUPPLIERS = new Set(["xingxuan", "xiamuid", "didipifa"]);
+const MAX_CATALOG_PRODUCTS = 10_000;
+const CATALOG_PAGE_SIZE = 1000;
+const DEFAULT_USD_CNY_RATE = Number(process.env.CNY_USDT_FIXED_RATE || "7.2") || 7.2;
+const ALLOWED_AUTO_SUPPLIERS = new Set(["xingxuan", "xiamuid", "didipifa", "tigeracc"]);
+
+type CategoryMetaRow = {
+  id: string;
+  name: string;
+  slug: string;
+  parentId: string | null;
+  isActive: boolean;
+};
+
+type CachedCategoryGraph = {
+  categoriesById: Map<string, CategoryMetaRow>;
+  activeCategoryOrder: string[];
+  aiExcludedCategoryIds: Set<string>;
+};
+
+type CachedBaseCatalog = {
+  categoryOrder: string[];
+  categoriesById: Map<string, CategoryMetaRow>;
+  groupedProducts: Map<string, AcgResolvedProduct[]>;
+};
+
+const acgCategoryGraphCache = createKeyedTtlCache<CachedCategoryGraph>({
+  ttlMs: 60_000,
+  staleWhileRevalidateMs: 120_000,
+  maxEntries: 2,
+  namespaces: ["catalog"],
+});
+
+const acgBaseCatalogCache = createKeyedTtlCache<CachedBaseCatalog>({
+  ttlMs: 60_000,
+  staleWhileRevalidateMs: 120_000,
+  maxEntries: 4,
+  namespaces: ["catalog"],
+});
 
 export type AcgResolvedSkuOption = {
   skuId: string;
   raceName: string;
   unitPrice: number;
+  retailUnitPrice: number;
+  unitCostCny: number | null;
   stock: number;
   localStock: number;
   deliveryType: string;
@@ -38,6 +85,7 @@ export type AcgResolvedProduct = {
   stableId: number;
   categoryId: number;
   categoryName: string;
+  categorySlugs: string[];
   name: string;
   description: string;
   cover: string;
@@ -47,6 +95,8 @@ export type AcgResolvedProduct = {
   hasSkus: boolean;
   isMultiSku: boolean;
   unitPrice: number;
+  retailUnitPrice: number;
+  unitCostCny: number | null;
   stock: number;
   localStock: number;
   isSupplierAuto: boolean;
@@ -139,7 +189,7 @@ export function resolveSupplierAutoBinding(
   const supplierSku = String(
     merged.supplier_sku ?? skuMeta.supplier_sku_id ?? productMeta.supplier_sku_id ?? ""
   ).trim();
-  if ((supplier === "xingxuan" || supplier === "xiamuid") && !supplierSku) {
+  if ((supplier === "xingxuan" || supplier === "xiamuid" || supplier === "tigeracc") && !supplierSku) {
     return null;
   }
 
@@ -220,6 +270,43 @@ async function loadLocalAvailableCounts(
 
   const nowIso = new Date().toISOString();
   const PAGE_SIZE = 1000;
+
+  if (productIds.length > 60) {
+    // Full catalog sync: scan available digital_inventory once instead of issuing dozens of IN() queries.
+    const allowedSet = new Set(productIds);
+    let offset = 0;
+    while (true) {
+      const { data, error } = await service
+        .from("digital_inventory")
+        .select("product_id,sku_id,expires_at")
+        .eq("status", "available")
+        .is("order_id", null)
+        .is("reserved_order_id", null)
+        .order("id", { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1);
+
+      if (error) break;
+      const rows = (data ?? []) as Array<{
+        product_id?: string | null;
+        sku_id?: string | null;
+        expires_at?: string | null;
+      }>;
+      for (const row of rows) {
+        if (row.expires_at && row.expires_at <= nowIso) continue;
+        const pid = String(row.product_id ?? "");
+        if (!pid || !allowedSet.has(pid)) continue;
+        const sid = row.sku_id ? String(row.sku_id) : "";
+        if (sid) {
+          bySkuId.set(sid, (bySkuId.get(sid) ?? 0) + 1);
+        } else {
+          byProductNoSku.set(pid, (byProductNoSku.get(pid) ?? 0) + 1);
+        }
+      }
+      if (rows.length < PAGE_SIZE) break;
+      offset += PAGE_SIZE;
+    }
+    return { byProductNoSku, bySkuId };
+  }
 
   for (const batch of chunkIds(productIds, 60)) {
     let offset = 0;
@@ -312,9 +399,69 @@ function buildCommodityPayload(
   };
 }
 
+function extractUnitCostCnyFromMeta(
+  primaryMeta: Record<string, unknown>,
+  fallbackMeta?: Record<string, unknown>
+): number | null {
+  const first = extractMetadataCostCny(primaryMeta, {
+    fallbackUsdCnyRate: DEFAULT_USD_CNY_RATE,
+    allowZero: false,
+  });
+  if (first && first.costCny > 0) return first.costCny;
+  if (fallbackMeta) {
+    const second = extractMetadataCostCny(fallbackMeta, {
+      fallbackUsdCnyRate: DEFAULT_USD_CNY_RATE,
+      allowZero: false,
+    });
+    if (second && second.costCny > 0) return second.costCny;
+  }
+  return null;
+}
+
+export function applyAgentPricingToProduct(
+  product: AcgResolvedProduct,
+  pricingConfig?: AgentPricingConfig | null
+): AcgResolvedProduct {
+  if (!pricingConfig || isAgentPricingDefault(pricingConfig)) {
+    return product;
+  }
+
+  if (product.isMultiSku && product.skuOptions.length > 0) {
+    const pricedSkus = product.skuOptions.map((sku) => {
+      const priced = computeAgentUnitPrice({
+        retailPrice: sku.retailUnitPrice,
+        unitCostCny: sku.unitCostCny,
+        pricingConfig,
+        categorySlugs: product.categorySlugs,
+      });
+      return {
+        ...sku,
+        unitPrice: priced.finalPrice,
+      };
+    });
+    const minPrice = Math.min(...pricedSkus.map((s) => s.unitPrice));
+    return {
+      ...product,
+      unitPrice: roundMoney(minPrice),
+      skuOptions: pricedSkus,
+    };
+  }
+
+  const priced = computeAgentUnitPrice({
+    retailPrice: product.retailUnitPrice,
+    unitCostCny: product.unitCostCny,
+    pricingConfig,
+    categorySlugs: product.categorySlugs,
+  });
+  return {
+    ...product,
+    unitPrice: priced.finalPrice,
+  };
+}
+
 function resolveProductEntry(
   row: Record<string, unknown>,
-  categoriesById: Map<string, { name: string }>,
+  categoryGraph: CachedCategoryGraph,
   skusByProductId: Map<string, Array<Record<string, unknown>>>,
   localCounts: { byProductNoSku: Map<string, number>; bySkuId: Map<string, number> },
   options?: { includeManualAndShipping?: boolean }
@@ -326,10 +473,13 @@ function resolveProductEntry(
   if (isB2bHiddenCatalogProduct(row)) return null;
 
   const categoryIdRaw = String(row.category_id ?? "").trim();
-  const category = categoryIdRaw ? categoriesById.get(categoryIdRaw) : undefined;
-  if (!category) return null;
+  if (!categoryIdRaw || categoryGraph.aiExcludedCategoryIds.has(categoryIdRaw)) return null;
+  const category = categoryGraph.categoriesById.get(categoryIdRaw);
+  if (!category || !category.isActive) return null;
 
+  const categorySlugs = resolveCategorySlugChain(categoryIdRaw, categoryGraph.categoriesById);
   const prodMeta = asRecord(row.metadata);
+  const prodUnitCostCny = extractUnitCostCnyFromMeta(prodMeta);
   const hasSkus = Boolean(row.has_skus);
   const rawSkus = hasSkus ? (skusByProductId.get(productId) ?? []) : [];
 
@@ -337,6 +487,7 @@ function resolveProductEntry(
     skuId: string;
     rawTitle: string;
     unitPrice: number;
+    unitCostCny: number | null;
     stock: number;
     localStock: number;
     deliveryType: string;
@@ -357,6 +508,7 @@ function resolveProductEntry(
 
       const unitPrice = roundMoney(sku.price);
       if (unitPrice <= 0) continue;
+      const skuUnitCostCny = extractUnitCostCnyFromMeta(skuMeta, prodMeta);
 
       if (normDelivery === "automatic") {
         if (requiresBuyerCustomInput({ ...prodMeta, ...skuMeta })) continue;
@@ -370,6 +522,7 @@ function resolveProductEntry(
           skuId,
           rawTitle: String(sku.sku_title ?? sku.sku_code ?? "标准规格"),
           unitPrice,
+          unitCostCny: skuUnitCostCny,
           stock: effectiveStock,
           localStock,
           deliveryType: effDelivery || "automatic",
@@ -385,6 +538,7 @@ function resolveProductEntry(
           skuId,
           rawTitle: String(sku.sku_title ?? sku.sku_code ?? "标准规格"),
           unitPrice,
+          unitCostCny: skuUnitCostCny,
           stock: toSafeInt(sku.stock),
           localStock: 0,
           deliveryType: normDelivery,
@@ -406,6 +560,8 @@ function resolveProductEntry(
       skuId: s.skuId,
       raceName: uniqueNames[idx],
       unitPrice: s.unitPrice,
+      retailUnitPrice: s.unitPrice,
+      unitCostCny: s.unitCostCny,
       stock: s.stock,
       localStock: s.localStock,
       deliveryType: s.deliveryType,
@@ -428,6 +584,7 @@ function resolveProductEntry(
       stableId: uuidToStablePositiveInt(productId),
       categoryId: uuidToStablePositiveInt(categoryIdRaw),
       categoryName: sanitizeB2bText(category.name) ?? "数字商品",
+      categorySlugs,
       name: sanitizeB2bText(String(row.name ?? "")) ?? "标准商品",
       description: sanitizeB2bText(String(row.description ?? "")) ?? "",
       cover: sanitizeB2bImageUrl(row.image_url, undefined, {
@@ -441,6 +598,8 @@ function resolveProductEntry(
       hasSkus: true,
       isMultiSku: true,
       unitPrice: roundMoney(minPrice),
+      retailUnitPrice: roundMoney(minPrice),
+      unitCostCny: prodUnitCostCny,
       stock: totalStock,
       localStock: totalLocalStock,
       isSupplierAuto: skuOptions.some((s) => s.isSupplierAuto),
@@ -468,6 +627,7 @@ function resolveProductEntry(
       stableId: uuidToStablePositiveInt(productId),
       categoryId: uuidToStablePositiveInt(categoryIdRaw),
       categoryName: sanitizeB2bText(category.name) ?? "数字商品",
+      categorySlugs,
       name: sanitizeB2bText(String(row.name ?? "")) ?? "标准商品",
       description: sanitizeB2bText(String(row.description ?? "")) ?? "",
       cover: sanitizeB2bImageUrl(row.image_url, undefined, {
@@ -481,6 +641,8 @@ function resolveProductEntry(
       hasSkus: false,
       isMultiSku: false,
       unitPrice,
+      retailUnitPrice: unitPrice,
+      unitCostCny: prodUnitCostCny,
       stock: effectiveStock,
       localStock,
       isSupplierAuto,
@@ -498,6 +660,7 @@ function resolveProductEntry(
     stableId: uuidToStablePositiveInt(productId),
     categoryId: uuidToStablePositiveInt(categoryIdRaw),
     categoryName: sanitizeB2bText(category.name) ?? "数字商品",
+    categorySlugs,
     name: sanitizeB2bText(String(row.name ?? "")) ?? "标准商品",
     description: sanitizeB2bText(String(row.description ?? "")) ?? "",
     cover: sanitizeB2bImageUrl(row.image_url, undefined, {
@@ -511,6 +674,8 @@ function resolveProductEntry(
     hasSkus: false,
     isMultiSku: false,
     unitPrice,
+    retailUnitPrice: unitPrice,
+    unitCostCny: prodUnitCostCny,
     stock: toSafeInt(row.stock),
     localStock: 0,
     isSupplierAuto: false,
@@ -519,76 +684,188 @@ function resolveProductEntry(
   };
 }
 
-export async function loadAcgCatalogTree(
+async function loadCategoryGraph(
   service: SupabaseClient,
-  options?: { includeManualAndShipping?: boolean }
+  options?: { bypassCache?: boolean }
+): Promise<CachedCategoryGraph> {
+  return acgCategoryGraphCache.getOrLoad(
+    "all_categories",
+    async () => {
+      const { data, error } = await service
+        .from("categories")
+        .select("id,name,slug,parent_id,is_active,sort_order")
+        .order("sort_order", { ascending: true })
+        .order("id", { ascending: true });
+
+      if (error) {
+        throw new Error("CATALOG_LOAD_FAILED");
+      }
+
+      const rawRows = (data ?? []) as Array<Record<string, unknown>>;
+      const aiExcludedCategoryIds = buildAiExcludedCategoryIdSet(rawRows);
+      const categoriesById = new Map<string, CategoryMetaRow>();
+      const activeCategoryOrder: string[] = [];
+
+      for (const c of rawRows) {
+        const id = String(c.id ?? "").trim();
+        if (!id) continue;
+        const isActive = c.is_active !== false;
+        categoriesById.set(id, {
+          id,
+          name: String(c.name ?? "数字商品"),
+          slug: String(c.slug ?? "").trim().toLowerCase(),
+          parentId: c.parent_id ? String(c.parent_id).trim() : null,
+          isActive,
+        });
+        if (isActive && !aiExcludedCategoryIds.has(id)) {
+          activeCategoryOrder.push(id);
+        }
+      }
+
+      return {
+        categoriesById,
+        activeCategoryOrder,
+        aiExcludedCategoryIds,
+      };
+    },
+    options?.bypassCache === true
+  );
+}
+
+async function loadAllActiveCatalogProducts(
+  service: SupabaseClient
 ): Promise<Array<Record<string, unknown>>> {
-  const [catsRes, prodsRes] = await Promise.all([
-    service.from("categories").select("id,name,is_active,sort_order").eq("is_active", true).order("sort_order", { ascending: true }),
-    service
+  const rows: Array<Record<string, unknown>> = [];
+  let offset = 0;
+
+  while (rows.length < MAX_CATALOG_PRODUCTS) {
+    const remaining = MAX_CATALOG_PRODUCTS - rows.length;
+    const pageLimit = Math.min(CATALOG_PAGE_SIZE, remaining);
+    const { data, error } = await service
       .from("products")
-      .select("id,name,slug,category_id,price,stock,status,delivery_type,has_skus,image_url,description,metadata,sort_order")
+      .select(
+        "id,name,slug,category_id,price,stock,status,delivery_type,has_skus,image_url,description,metadata,sort_order"
+      )
       .eq("status", "active")
       .order("sort_order", { ascending: true })
       .order("id", { ascending: true })
-      .limit(MAX_CATALOG_PRODUCTS),
-  ]);
+      .range(offset, offset + pageLimit - 1);
 
-  if (catsRes.error || prodsRes.error) {
-    throw new Error("CATALOG_LOAD_FAILED");
+    if (error) {
+      throw new Error("CATALOG_LOAD_FAILED");
+    }
+
+    const page = (data ?? []) as Array<Record<string, unknown>>;
+    rows.push(...page);
+    if (page.length < pageLimit) break;
+    offset += pageLimit;
   }
 
-  const categoriesById = new Map<string, { name: string }>();
-  const categoryOrder: string[] = [];
-  for (const c of (catsRes.data ?? []) as Array<Record<string, unknown>>) {
-    const id = String(c.id ?? "").trim();
-    if (!id) continue;
-    categoriesById.set(id, { name: String(c.name ?? "数字商品") });
-    categoryOrder.push(id);
-  }
+  return rows;
+}
 
-  const products = (prodsRes.data ?? []) as Array<Record<string, unknown>>;
-  const productIds = products.map((p) => String(p.id ?? "")).filter(Boolean);
-  const multiIds = products.filter((p) => Boolean(p.has_skus) && p.id).map((p) => String(p.id));
+async function loadBaseAcgCatalog(
+  service: SupabaseClient,
+  options?: { includeManualAndShipping?: boolean; bypassCache?: boolean }
+): Promise<CachedBaseCatalog> {
+  const includeManual = options?.includeManualAndShipping !== false;
+  const cacheKey = includeManual ? "base:all" : "base:auto";
+  return acgBaseCatalogCache.getOrLoad(
+    cacheKey,
+    async () => {
+      const [categoryGraph, allProducts] = await Promise.all([
+        loadCategoryGraph(service, { bypassCache: options?.bypassCache }),
+        loadAllActiveCatalogProducts(service),
+      ]);
 
-  const skusByProductId = new Map<string, Array<Record<string, unknown>>>();
-  const [localCounts] = await Promise.all([
-    loadLocalAvailableCounts(service, productIds),
-    (async () => {
-      if (multiIds.length === 0) return;
-      for (const batch of chunkIds(multiIds, 80)) {
-        const { data } = await service
-          .from("product_skus")
-          .select("id,product_id,sku_code,sku_title,price,stock,status,delivery_type,metadata")
-          .in("product_id", batch)
-          .eq("status", "active")
-          .order("id", { ascending: true });
-        for (const sku of (data ?? []) as Array<Record<string, unknown>>) {
-          const pid = String(sku.product_id ?? "").trim();
-          if (!pid) continue;
-          const bucket = skusByProductId.get(pid);
-          if (bucket) bucket.push(sku);
-          else skusByProductId.set(pid, [sku]);
-        }
+      // Pre-filter AI categories and hidden products before SKU/inventory queries.
+      const eligibleProducts = allProducts.filter((row) => {
+        if (isB2bHiddenCatalogProduct(row)) return false;
+        const catId = String(row.category_id ?? "").trim();
+        if (!catId || categoryGraph.aiExcludedCategoryIds.has(catId)) return false;
+        const cat = categoryGraph.categoriesById.get(catId);
+        return Boolean(cat && cat.isActive);
+      });
+
+      const productIds = eligibleProducts.map((p) => String(p.id ?? "")).filter(Boolean);
+      const multiIds = eligibleProducts
+        .filter((p) => Boolean(p.has_skus) && p.id)
+        .map((p) => String(p.id));
+
+      const skusByProductId = new Map<string, Array<Record<string, unknown>>>();
+      const [localCounts] = await Promise.all([
+        loadLocalAvailableCounts(service, productIds),
+        (async () => {
+          if (multiIds.length === 0) return;
+          for (const batch of chunkIds(multiIds, 80)) {
+            let skuOffset = 0;
+            while (true) {
+              const { data } = await service
+                .from("product_skus")
+                .select("id,product_id,sku_code,sku_title,price,stock,status,delivery_type,metadata")
+                .in("product_id", batch)
+                .eq("status", "active")
+                .order("id", { ascending: true })
+                .range(skuOffset, skuOffset + CATALOG_PAGE_SIZE - 1);
+              const skuPage = (data ?? []) as Array<Record<string, unknown>>;
+              for (const sku of skuPage) {
+                const pid = String(sku.product_id ?? "").trim();
+                if (!pid) continue;
+                const bucket = skusByProductId.get(pid);
+                if (bucket) bucket.push(sku);
+                else skusByProductId.set(pid, [sku]);
+              }
+              if (skuPage.length < CATALOG_PAGE_SIZE) break;
+              skuOffset += CATALOG_PAGE_SIZE;
+            }
+          }
+        })(),
+      ]);
+
+      const groupedProducts = new Map<string, AcgResolvedProduct[]>();
+      for (const row of eligibleProducts) {
+        const resolved = resolveProductEntry(row, categoryGraph, skusByProductId, localCounts, {
+          includeManualAndShipping: includeManual,
+        });
+        if (!resolved) continue;
+        const catId = String(row.category_id ?? "").trim();
+        const list = groupedProducts.get(catId) ?? [];
+        list.push(resolved);
+        groupedProducts.set(catId, list);
       }
-    })(),
-  ]);
 
-  const grouped = new Map<string, Array<Record<string, unknown>>>();
-  for (const row of products) {
-    const resolved = resolveProductEntry(row, categoriesById, skusByProductId, localCounts, options);
-    if (!resolved) continue;
-    const catId = String(row.category_id ?? "").trim();
-    const list = grouped.get(catId) ?? [];
-    list.push(buildCommodityPayload(resolved, { configAsObject: false }));
-    grouped.set(catId, list);
+      return {
+        categoryOrder: categoryGraph.activeCategoryOrder,
+        categoriesById: categoryGraph.categoriesById,
+        groupedProducts,
+      };
+    },
+    options?.bypassCache === true
+  );
+}
+
+export async function loadAcgCatalogTree(
+  service: SupabaseClient,
+  options?: {
+    includeManualAndShipping?: boolean;
+    pricingConfig?: AgentPricingConfig | null;
+    bypassCache?: boolean;
   }
+): Promise<Array<Record<string, unknown>>> {
+  const baseCatalog = await loadBaseAcgCatalog(service, options);
+  const pricingConfig = options?.pricingConfig ?? null;
 
   const tree: Array<Record<string, unknown>> = [];
-  for (const catId of categoryOrder) {
-    const children = grouped.get(catId);
-    if (!children || children.length === 0) continue;
-    const cat = categoriesById.get(catId)!;
+  for (const catId of baseCatalog.categoryOrder) {
+    const resolvedItems = baseCatalog.groupedProducts.get(catId);
+    if (!resolvedItems || resolvedItems.length === 0) continue;
+    const cat = baseCatalog.categoriesById.get(catId);
+    if (!cat) continue;
+    const children = resolvedItems.map((item) =>
+      buildCommodityPayload(applyAgentPricingToProduct(item, pricingConfig), {
+        configAsObject: false,
+      })
+    );
     tree.push({
       id: uuidToStablePositiveInt(catId),
       name: sanitizeB2bText(cat.name) ?? "数字商品",
@@ -604,27 +881,34 @@ export async function loadAcgCatalogTree(
 export async function resolveAcgProductByCode(
   service: SupabaseClient,
   code: string,
-  options?: { includeManualAndShipping?: boolean }
+  options?: {
+    includeManualAndShipping?: boolean;
+    pricingConfig?: AgentPricingConfig | null;
+  }
 ): Promise<AcgResolvedProduct | null> {
   const cleanCode = String(code ?? "").trim();
   if (!cleanCode) return null;
 
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanCode);
-  const { data: product, error } = await service
-    .from("products")
-    .select("id,name,slug,category_id,price,stock,status,delivery_type,has_skus,image_url,description,metadata")
-    .eq(isUuid ? "id" : "slug", cleanCode)
-    .eq("status", "active")
-    .maybeSingle();
+  const [{ data: product, error }, categoryGraph] = await Promise.all([
+    service
+      .from("products")
+      .select("id,name,slug,category_id,price,stock,status,delivery_type,has_skus,image_url,description,metadata")
+      .eq(isUuid ? "id" : "slug", cleanCode)
+      .eq("status", "active")
+      .maybeSingle(),
+    loadCategoryGraph(service),
+  ]);
 
   if (error || !product) return null;
   const prodRow = product as Record<string, unknown>;
   const productId = String(prodRow.id ?? "");
   const catId = String(prodRow.category_id ?? "").trim();
-  if (!catId) return null;
+  if (!catId || categoryGraph.aiExcludedCategoryIds.has(catId)) return null;
+  const cat = categoryGraph.categoriesById.get(catId);
+  if (!cat || !cat.isActive) return null;
 
-  const [catRes, skusRes, localCounts] = await Promise.all([
-    service.from("categories").select("id,name,is_active").eq("id", catId).eq("is_active", true).maybeSingle(),
+  const [skusRes, localCounts] = await Promise.all([
     Boolean(prodRow.has_skus)
       ? service
           .from("product_skus")
@@ -636,15 +920,13 @@ export async function resolveAcgProductByCode(
     loadLocalAvailableCounts(service, [productId]),
   ]);
 
-  if (catRes.error || !catRes.data) return null;
-  const categoriesById = new Map<string, { name: string }>([
-    [catId, { name: String((catRes.data as Record<string, unknown>).name ?? "数字商品") }],
-  ]);
   const skusByProductId = new Map<string, Array<Record<string, unknown>>>([
     [productId, (skusRes.data ?? []) as Array<Record<string, unknown>>],
   ]);
 
-  return resolveProductEntry(prodRow, categoriesById, skusByProductId, localCounts, options);
+  const resolved = resolveProductEntry(prodRow, categoryGraph, skusByProductId, localCounts, options);
+  if (!resolved) return null;
+  return applyAgentPricingToProduct(resolved, options?.pricingConfig ?? null);
 }
 
 export function buildAcgItemDetail(product: AcgResolvedProduct): Record<string, unknown> {
@@ -682,6 +964,8 @@ export function resolveSelectedSku(
   skuId: string | null;
   raceName: string | null;
   unitPrice: number;
+  retailUnitPrice: number;
+  unitCostCny: number | null;
   stock: number;
   localStock: number;
   deliveryType: string;
@@ -699,6 +983,8 @@ export function resolveSelectedSku(
       skuId: null,
       raceName: null,
       unitPrice: product.unitPrice,
+      retailUnitPrice: product.retailUnitPrice,
+      unitCostCny: product.unitCostCny,
       stock: product.stock,
       localStock: product.localStock,
       deliveryType: product.deliveryType,
@@ -736,6 +1022,8 @@ export function resolveSelectedSku(
     skuId: exact.skuId,
     raceName: exact.raceName,
     unitPrice: exact.unitPrice,
+    retailUnitPrice: exact.retailUnitPrice,
+    unitCostCny: exact.unitCostCny,
     stock: exact.stock,
     localStock: exact.localStock,
     deliveryType: exact.deliveryType,

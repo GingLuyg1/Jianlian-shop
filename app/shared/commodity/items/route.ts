@@ -14,7 +14,9 @@ export async function POST(request: NextRequest) {
   if (!auth.ok) return auth.response;
 
   try {
-    const items = await loadAcgCatalogTree(auth.service);
+    const items = await loadAcgCatalogTree(auth.service, {
+      pricingConfig: auth.pricingConfig,
+    });
     return acgJsonSuccess(items);
   } catch (err) {
     console.error("[AcgShared] items error:", err instanceof Error ? err.message : String(err));

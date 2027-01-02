@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { sanitizeCustomerDeliveryText } from "@/lib/orders/sanitize-customer-delivery";
 import { applyTgCodeProxiesToDeliveries } from "@/lib/tg-code/proxy-service";
 import { executeAcgSharedTrade } from "@/lib/shared-protocol/acg-faka-trade";
+import type { AgentPricingConfig } from "@/lib/v1/agent-pricing.mjs";
 import { dispatchAgentWebhookForOrder } from "@/lib/v1/agent-webhook-service";
 import {
   normalizeB2bDeliveryType,
@@ -271,6 +272,7 @@ export async function executeDistributionOrder(
     requestNo: string;
     formInput?: Record<string, unknown> | null;
     overrideCallbackUrl?: string | null;
+    pricingConfig?: AgentPricingConfig | null;
   }
 ) {
   return executeAcgSharedTrade(service, {
@@ -285,6 +287,7 @@ export async function executeDistributionOrder(
     requestNo: input.requestNo,
     formInput: input.formInput ?? null,
     allowManualAndShipping: input.channel !== "dujiao_upstream",
+    pricingConfig: input.pricingConfig ?? null,
     channelPrefix: input.channel,
     onDelivered: ({ orderId, orderNo }) => {
       void dispatchAgentWebhookForOrder(service, {

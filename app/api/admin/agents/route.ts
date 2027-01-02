@@ -20,6 +20,13 @@ import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 import { chunkArray, POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { clearAgentHmacSecret, syncAgentHmacSecret } from "@/lib/v1/agent-credentials-store";
+import {
+  buildAiExcludedCategoryIdSet,
+  isAgentPricingDefault,
+  normalizeAgentPricingConfig,
+  validateAgentPricingInput,
+} from "@/lib/v1/agent-pricing.mjs";
+import { isMissingAgentPricingColumnsError } from "@/lib/v1/agent-pricing-db";
 
 export const dynamic = "force-dynamic";
 
@@ -103,12 +110,21 @@ export async function GET(request: Request) {
 
   try {
     let adminRemarkSupported = true;
+    let discountSupported = true;
     const baseAppSelect =
       "id,user_id,email,merchant_name,business_scenario,server_ips,contact,status,app_id,app_secret_prefix,reviewed_at,created_at,updated_at";
-    const [appsInitialRes, whitelistsRes] = await Promise.all([
+
+    const buildAppSelect = (withRemark: boolean, withDiscount: boolean) => {
+      const cols = [baseAppSelect];
+      if (withRemark) cols.push("admin_remark");
+      if (withDiscount) cols.push("discount_rate,category_discounts");
+      return cols.join(",");
+    };
+
+    const [appsInitialRes, whitelistsRes, categoriesRes] = await Promise.all([
       service
         .from("agent_applications")
-        .select(`${baseAppSelect},admin_remark`)
+        .select(buildAppSelect(true, true))
         .order("created_at", { ascending: false })
         .limit(500),
       service
@@ -116,17 +132,45 @@ export async function GET(request: Request) {
         .select("id,application_id,email,merchant_name,app_id,ip,remark,status,created_at")
         .order("created_at", { ascending: false })
         .limit(1000),
+      service
+        .from("categories")
+        .select("id,name,slug,parent_id,is_active,sort_order")
+        .order("sort_order", { ascending: true })
+        .order("id", { ascending: true }),
     ]);
 
     let appsRes = appsInitialRes as { data: unknown[] | null; error: { code?: string; message?: string } | null };
-    if (appsInitialRes.error && isMissingAdminRemarkColumnError(appsInitialRes.error)) {
-      adminRemarkSupported = false;
-      const fallbackRes = await service
+    if (
+      appsInitialRes.error &&
+      (isMissingAdminRemarkColumnError(appsInitialRes.error) ||
+        isMissingAgentPricingColumnsError(appsInitialRes.error))
+    ) {
+      if (isMissingAdminRemarkColumnError(appsInitialRes.error)) {
+        adminRemarkSupported = false;
+      }
+      if (isMissingAgentPricingColumnsError(appsInitialRes.error)) {
+        discountSupported = false;
+      }
+      const secondTry = await service
         .from("agent_applications")
-        .select(baseAppSelect)
+        .select(buildAppSelect(adminRemarkSupported, discountSupported))
         .order("created_at", { ascending: false })
         .limit(500);
-      appsRes = fallbackRes as { data: unknown[] | null; error: { code?: string; message?: string } | null };
+      appsRes = secondTry as { data: unknown[] | null; error: { code?: string; message?: string } | null };
+      if (
+        secondTry.error &&
+        (isMissingAdminRemarkColumnError(secondTry.error) ||
+          isMissingAgentPricingColumnsError(secondTry.error))
+      ) {
+        if (isMissingAdminRemarkColumnError(secondTry.error)) adminRemarkSupported = false;
+        if (isMissingAgentPricingColumnsError(secondTry.error)) discountSupported = false;
+        const thirdTry = await service
+          .from("agent_applications")
+          .select(buildAppSelect(adminRemarkSupported, discountSupported))
+          .order("created_at", { ascending: false })
+          .limit(500);
+        appsRes = thirdTry as { data: unknown[] | null; error: { code?: string; message?: string } | null };
+      }
     }
 
     const schemaReady =
@@ -139,20 +183,49 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "IP 白名单列表读取失败" }, { status: 500 });
     }
 
-    const applications = ((appsRes.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
-      id: String(row.id),
-      email: String(row.email ?? ""),
-      merchantName: String(row.merchant_name ?? ""),
-      businessScenario: String(row.business_scenario ?? ""),
-      adminRemark: adminRemarkSupported ? String(row.admin_remark ?? "") : "",
-      serverIps: Array.isArray(row.server_ips) ? row.server_ips.map((ip) => String(ip)).filter(Boolean) : [],
-      contact: String(row.contact ?? ""),
-      status: String(row.status ?? "pending"),
-      appliedAt: formatDateTime(row.created_at),
-      reviewedAt: row.reviewed_at ? formatDateTime(row.reviewed_at) : undefined,
-      appId: row.app_id ? String(row.app_id) : undefined,
-      appSecret: row.app_secret_prefix ? String(row.app_secret_prefix) : undefined,
-    }));
+    const rawCats = ((categoriesRes.data ?? []) as Array<Record<string, unknown>>);
+    const aiExcludedCatIds = buildAiExcludedCategoryIdSet(rawCats);
+    const catNameById = new Map<string, string>();
+    for (const c of rawCats) {
+      if (c.id) catNameById.set(String(c.id), String(c.name ?? ""));
+    }
+    const discountCategories = rawCats
+      .filter((c) => {
+        const id = String(c.id ?? "").trim();
+        const slug = String(c.slug ?? "").trim().toLowerCase();
+        return Boolean(id && slug) && c.is_active !== false && !aiExcludedCatIds.has(id);
+      })
+      .map((c) => {
+        const parentId = c.parent_id ? String(c.parent_id).trim() : "";
+        const parentName = parentId ? catNameById.get(parentId) || undefined : undefined;
+        return {
+          slug: String(c.slug ?? "").trim().toLowerCase(),
+          name: String(c.name ?? ""),
+          ...(parentName ? { parentName } : {}),
+        };
+      });
+
+    const applications = ((appsRes.data ?? []) as Array<Record<string, unknown>>).map((row) => {
+      const pricing = discountSupported
+        ? normalizeAgentPricingConfig(row)
+        : normalizeAgentPricingConfig(null);
+      return {
+        id: String(row.id),
+        email: String(row.email ?? ""),
+        merchantName: String(row.merchant_name ?? ""),
+        businessScenario: String(row.business_scenario ?? ""),
+        adminRemark: adminRemarkSupported ? String(row.admin_remark ?? "") : "",
+        discountRate: pricing.discountRate,
+        categoryDiscounts: pricing.categoryDiscounts,
+        serverIps: Array.isArray(row.server_ips) ? row.server_ips.map((ip) => String(ip)).filter(Boolean) : [],
+        contact: String(row.contact ?? ""),
+        status: String(row.status ?? "pending"),
+        appliedAt: formatDateTime(row.created_at),
+        reviewedAt: row.reviewed_at ? formatDateTime(row.reviewed_at) : undefined,
+        appId: row.app_id ? String(row.app_id) : undefined,
+        appSecret: row.app_secret_prefix ? String(row.app_secret_prefix) : undefined,
+      };
+    });
 
     const whitelists = ((whitelistsRes.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
       id: String(row.id),
@@ -368,7 +441,15 @@ export async function GET(request: Request) {
     });
 
     return NextResponse.json(
-      { schemaReady, adminRemarkSupported, applications, whitelists, orders },
+      {
+        schemaReady,
+        adminRemarkSupported,
+        discountSupported,
+        discountCategories,
+        applications,
+        whitelists,
+        orders,
+      },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch {
@@ -889,28 +970,97 @@ export async function POST(request: Request) {
       const adminRemarkRaw = String(body?.adminRemark ?? "").trim().slice(0, 500);
       const adminRemarkValue = adminRemarkRaw || null;
 
+      const hasPricingInput =
+        body?.discountRate !== undefined || body?.categoryDiscounts !== undefined;
+      const pricingValidation = hasPricingInput
+        ? validateAgentPricingInput({
+            discountRate: body?.discountRate,
+            categoryDiscounts: body?.categoryDiscounts,
+          })
+        : null;
+      if (pricingValidation && !pricingValidation.ok) {
+        return NextResponse.json({ error: pricingValidation.error }, { status: 400 });
+      }
+
+      // Reject configuring category overrides on AI-excluded descendant slugs.
+      if (pricingValidation?.ok && Object.keys(pricingValidation.config.categoryDiscounts).length > 0) {
+        const { data: catRows } = await service
+          .from("categories")
+          .select("id,slug,parent_id");
+        const rawCats = (catRows ?? []) as Array<Record<string, unknown>>;
+        const aiExcludedIds = buildAiExcludedCategoryIdSet(rawCats);
+        const aiExcludedSlugs = new Set<string>();
+        for (const c of rawCats) {
+          if (c.id && aiExcludedIds.has(String(c.id)) && c.slug) {
+            aiExcludedSlugs.add(String(c.slug).trim().toLowerCase());
+          }
+        }
+        for (const slug of Object.keys(pricingValidation.config.categoryDiscounts)) {
+          if (aiExcludedSlugs.has(slug)) {
+            return NextResponse.json(
+              { error: `分类「${slug}」属于不开放分销的 AI 分类，不能配置分销折扣` },
+              { status: 400 }
+            );
+          }
+        }
+      }
+
       let hasAdminRemarkColumn = true;
+      let hasPricingColumns = true;
       let existingRow: Record<string, unknown> | null = null;
+      const baseReadCols = "id,email,merchant_name,business_scenario,contact,status,app_id";
+      const makeReadCols = (withRemark: boolean, withPricing: boolean) => {
+        const cols = [baseReadCols];
+        if (withRemark) cols.push("admin_remark");
+        if (withPricing) cols.push("discount_rate,category_discounts");
+        return cols.join(",");
+      };
+
       const initialRead = await service
         .from("agent_applications")
-        .select("id,email,merchant_name,business_scenario,contact,admin_remark,status,app_id")
+        .select(makeReadCols(true, true))
         .eq("id", id)
         .maybeSingle();
 
-      if (initialRead.error && isMissingAdminRemarkColumnError(initialRead.error)) {
-        hasAdminRemarkColumn = false;
-        const fallbackRead = await service
+      if (
+        initialRead.error &&
+        (isMissingAdminRemarkColumnError(initialRead.error) ||
+          isMissingAgentPricingColumnsError(initialRead.error))
+      ) {
+        if (isMissingAdminRemarkColumnError(initialRead.error)) hasAdminRemarkColumn = false;
+        if (isMissingAgentPricingColumnsError(initialRead.error)) hasPricingColumns = false;
+        const retryRead = await service
           .from("agent_applications")
-          .select("id,email,merchant_name,business_scenario,contact,status,app_id")
+          .select(makeReadCols(hasAdminRemarkColumn, hasPricingColumns))
           .eq("id", id)
           .maybeSingle();
-        if (fallbackRead.error) {
-          if (isMissingAgentTableError(fallbackRead.error)) {
+        if (
+          retryRead.error &&
+          (isMissingAdminRemarkColumnError(retryRead.error) ||
+            isMissingAgentPricingColumnsError(retryRead.error))
+        ) {
+          if (isMissingAdminRemarkColumnError(retryRead.error)) hasAdminRemarkColumn = false;
+          if (isMissingAgentPricingColumnsError(retryRead.error)) hasPricingColumns = false;
+          const thirdRead = await service
+            .from("agent_applications")
+            .select(makeReadCols(hasAdminRemarkColumn, hasPricingColumns))
+            .eq("id", id)
+            .maybeSingle();
+          if (thirdRead.error) {
+            if (isMissingAgentTableError(thirdRead.error)) {
+              return NextResponse.json({ error: "代理数据表尚未初始化，请先执行数据库迁移" }, { status: 503 });
+            }
+            return NextResponse.json({ error: "读取商户记录失败" }, { status: 500 });
+          }
+          existingRow = (thirdRead.data as Record<string, unknown> | null) ?? null;
+        } else if (retryRead.error) {
+          if (isMissingAgentTableError(retryRead.error)) {
             return NextResponse.json({ error: "代理数据表尚未初始化，请先执行数据库迁移" }, { status: 503 });
           }
           return NextResponse.json({ error: "读取商户记录失败" }, { status: 500 });
+        } else {
+          existingRow = (retryRead.data as Record<string, unknown> | null) ?? null;
         }
-        existingRow = (fallbackRead.data as Record<string, unknown> | null) ?? null;
       } else if (initialRead.error) {
         if (isMissingAgentTableError(initialRead.error)) {
           return NextResponse.json({ error: "代理数据表尚未初始化，请先执行数据库迁移" }, { status: 503 });
@@ -935,6 +1085,26 @@ export async function POST(request: Request) {
         );
       }
 
+      if (
+        !hasPricingColumns &&
+        pricingValidation?.ok &&
+        !isAgentPricingDefault(pricingValidation.config)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "数据库尚未添加代理供货折扣列（discount_rate / category_discounts），请先在 Supabase SQL Editor 执行最新迁移脚本后再设置专属折扣",
+            code: "AGENT_PRICING_COLUMNS_MISSING",
+          },
+          { status: 409 }
+        );
+      }
+
+      const previousPricing = hasPricingColumns
+        ? normalizeAgentPricingConfig(existingRow)
+        : normalizeAgentPricingConfig(null);
+      const nextPricing = pricingValidation?.ok ? pricingValidation.config : previousPricing;
+
       const nowIso = new Date().toISOString();
       const updatePayload: Record<string, unknown> = {
         merchant_name: merchantName,
@@ -944,6 +1114,10 @@ export async function POST(request: Request) {
       };
       if (hasAdminRemarkColumn) {
         updatePayload.admin_remark = adminRemarkValue;
+      }
+      if (hasPricingColumns && pricingValidation?.ok) {
+        updatePayload.discount_rate = nextPricing.discountRate;
+        updatePayload.category_discounts = nextPricing.categoryDiscounts;
       }
 
       const { error: updErr } = await service
@@ -977,12 +1151,24 @@ export async function POST(request: Request) {
           business_scenario: String(existingRow.business_scenario ?? ""),
           contact: String(existingRow.contact ?? ""),
           ...(hasAdminRemarkColumn ? { admin_remark: String(existingRow.admin_remark ?? "") } : {}),
+          ...(hasPricingColumns
+            ? {
+                discount_rate: previousPricing.discountRate,
+                category_discounts: previousPricing.categoryDiscounts,
+              }
+            : {}),
         },
         afterSummary: {
           merchant_name: merchantName,
           business_scenario: businessScenario,
           contact,
           ...(hasAdminRemarkColumn ? { admin_remark: adminRemarkRaw } : {}),
+          ...(hasPricingColumns
+            ? {
+                discount_rate: nextPricing.discountRate,
+                category_discounts: nextPricing.categoryDiscounts,
+              }
+            : {}),
         },
       });
 
@@ -994,6 +1180,8 @@ export async function POST(request: Request) {
           businessScenario,
           contact,
           adminRemark: hasAdminRemarkColumn ? adminRemarkRaw : "",
+          discountRate: hasPricingColumns ? nextPricing.discountRate : 1,
+          categoryDiscounts: hasPricingColumns ? nextPricing.categoryDiscounts : {},
         },
       });
     }

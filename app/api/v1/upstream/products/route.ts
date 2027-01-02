@@ -20,7 +20,9 @@ export async function GET(request: NextRequest) {
     const pageSize =
       Number.isFinite(rawPageSize) && rawPageSize >= 1 ? Math.min(100, Math.trunc(rawPageSize)) : 50;
 
-    const { products } = await loadDujiaoUpstreamCatalog(auth.service);
+    const { products } = await loadDujiaoUpstreamCatalog(auth.service, {
+      pricingConfig: auth.pricingConfig,
+    });
     const total = products.length;
     const offset = (page - 1) * pageSize;
     const items = products.slice(offset, offset + pageSize);

@@ -23,7 +23,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return dujiaoJsonError(400, "invalid_product_id", "商品 ID 格式无效");
     }
 
-    const { products } = await loadDujiaoUpstreamCatalog(auth.service);
+    const { products } = await loadDujiaoUpstreamCatalog(auth.service, {
+      pricingConfig: auth.pricingConfig,
+    });
     const numericId = /^\d+$/.test(cleanId) ? Number(cleanId) : null;
     const matched = products.find(
       (p) => (numericId !== null && p.id === numericId) || p.product_code === cleanId

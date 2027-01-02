@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
       requestNo,
       formInput: auth.params as Record<string, unknown>,
       allowManualAndShipping: true,
+      pricingConfig: auth.pricingConfig,
     });
 
     if (!result.ok) {

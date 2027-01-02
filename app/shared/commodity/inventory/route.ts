@@ -30,7 +30,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const product = await resolveAcgProductByCode(auth.service, sharedCode);
+    const product = await resolveAcgProductByCode(auth.service, sharedCode, {
+      pricingConfig: auth.pricingConfig,
+    });
     if (!product) {
       return acgJsonError("商品不存在或当前已停售");
     }

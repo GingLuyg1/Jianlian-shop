@@ -25,7 +25,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const product = await resolveAcgProductByCode(auth.service, code);
+    const product = await resolveAcgProductByCode(auth.service, code, {
+      pricingConfig: auth.pricingConfig,
+    });
     if (!product) {
       return acgJsonError("商品不存在或未开放自动发货对接");
     }

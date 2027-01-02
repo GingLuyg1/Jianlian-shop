@@ -43,9 +43,12 @@ export async function POST(request: NextRequest) {
       return acgJsonError(selected.msg);
     }
 
-    const availableStock = selected.isSupplierAuto
-      ? Math.max(selected.localStock, selected.stock)
-      : selected.localStock;
+    const availableStock =
+      selected.normalizedDeliveryType !== "automatic"
+        ? selected.stock
+        : selected.isSupplierAuto
+          ? Math.max(selected.localStock, selected.stock)
+          : selected.localStock;
 
     if (availableStock <= 0 || num > availableStock) {
       return acgJsonError("库存不足");

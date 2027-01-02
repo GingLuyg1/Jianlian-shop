@@ -67,6 +67,7 @@ export async function POST(request: NextRequest) {
       contact,
       requestNo,
       formInput: body,
+      pricingConfig: auth.pricingConfig,
     });
 
     if (!result.ok) {

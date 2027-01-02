@@ -50,6 +50,8 @@ export interface ApiApplication {
   merchantName: string;
   businessScenario: string;
   adminRemark?: string;
+  discountRate?: number;
+  categoryDiscounts?: Record<string, number>;
   serverIps: string[];
   contact: string;
   status: "pending" | "approved" | "rejected" | "revoked";
@@ -57,6 +59,12 @@ export interface ApiApplication {
   reviewedAt?: string;
   appId?: string;
   appSecret?: string;
+}
+
+export interface DiscountCategoryOption {
+  slug: string;
+  name: string;
+  parentName?: string;
 }
 
 export interface WhitelistEntry {
@@ -148,6 +156,8 @@ export default function AdminAgentsPage() {
   const [whitelists, setWhitelists] = useState<WhitelistEntry[]>([]);
   const [orders, setOrders] = useState<AgentOrder[]>([]);
   const [adminRemarkSupported, setAdminRemarkSupported] = useState(true);
+  const [discountSupported, setDiscountSupported] = useState(true);
+  const [discountCategories, setDiscountCategories] = useState<DiscountCategoryOption[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [search, setSearch] = useState("");
   const [applicationStatusFilter, setApplicationStatusFilter] = useState<ApplicationStatusFilter>("all");
@@ -168,12 +178,18 @@ export default function AdminAgentsPage() {
   const [addIp, setAddIp] = useState("");
   const [addRemark, setAddRemark] = useState("");
 
-  // 编辑申请/商户与内部备注对话框
+  // 编辑申请/商户与内部备注、供货折扣对话框
   const [editingApp, setEditingApp] = useState<ApiApplication | null>(null);
   const [editMerchantName, setEditMerchantName] = useState("");
   const [editBusinessScenario, setEditBusinessScenario] = useState("");
   const [editContact, setEditContact] = useState("");
   const [editAdminRemark, setEditAdminRemark] = useState("");
+  const [editDiscountPercent, setEditDiscountPercent] = useState("100");
+  const [editCategoryDiscounts, setEditCategoryDiscounts] = useState<
+    Array<{ slug: string; percent: string }>
+  >([]);
+  const [newOverrideSlug, setNewOverrideSlug] = useState("");
+  const [newOverridePercent, setNewOverridePercent] = useState("92");
   const [savingAppEdit, setSavingAppEdit] = useState(false);
 
   // 编辑白名单 IP 备注对话框
@@ -205,6 +221,10 @@ export default function AdminAgentsPage() {
       setWhitelists(Array.isArray(payload?.whitelists) ? payload.whitelists : []);
       setOrders(Array.isArray(payload?.orders) ? payload.orders : []);
       setAdminRemarkSupported(payload?.adminRemarkSupported !== false);
+      setDiscountSupported(payload?.discountSupported !== false);
+      setDiscountCategories(
+        Array.isArray(payload?.discountCategories) ? payload.discountCategories : []
+      );
       notifySidebarBadgesUpdated();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "代理数据加载失败");
@@ -347,12 +367,58 @@ export default function AdminAgentsPage() {
     }
   };
 
+  const formatRateBadge = (rate?: number) => {
+    const r = typeof rate === "number" && Number.isFinite(rate) ? rate : 1;
+    if (r >= 0.9999) return "原价";
+    const zhe = Number((r * 10).toFixed(2));
+    return `${zhe}折`;
+  };
+
+  const categoryLabelMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of discountCategories) {
+      m.set(c.slug, c.parentName ? `${c.parentName} · ${c.name}` : c.name);
+    }
+    return m;
+  }, [discountCategories]);
+
   const openEditApplication = (app: ApiApplication) => {
     setEditingApp(app);
     setEditMerchantName(app.merchantName);
     setEditBusinessScenario(app.businessScenario);
     setEditContact(app.contact);
     setEditAdminRemark(app.adminRemark ?? "");
+    const rate = typeof app.discountRate === "number" && Number.isFinite(app.discountRate) ? app.discountRate : 1;
+    setEditDiscountPercent(String(Number((rate * 100).toFixed(2))));
+    const overrides = Object.entries(app.categoryDiscounts ?? {}).map(([slug, val]) => ({
+      slug,
+      percent: String(Number((Number(val) * 100).toFixed(2))),
+    }));
+    setEditCategoryDiscounts(overrides);
+    setNewOverrideSlug("");
+    setNewOverridePercent("92");
+  };
+
+  const handleAddCategoryOverride = () => {
+    const slug = newOverrideSlug.trim().toLowerCase();
+    if (!slug) {
+      toast.error("请先选择一个分类");
+      return;
+    }
+    const pct = Number(newOverridePercent);
+    if (!Number.isFinite(pct) || pct < 70 || pct > 100) {
+      toast.error("分类折扣百分比必须在 70% ~ 100% 之间");
+      return;
+    }
+    if (editCategoryDiscounts.some((item) => item.slug === slug)) {
+      toast.error("该分类已添加专属折扣，请直接修改其数值");
+      return;
+    }
+    setEditCategoryDiscounts((prev) => [
+      ...prev,
+      { slug, percent: String(Number(pct.toFixed(2))) },
+    ]);
+    setNewOverrideSlug("");
   };
 
   const handleSaveApplicationEdit = async (e: React.FormEvent) => {
@@ -362,6 +428,21 @@ export default function AdminAgentsPage() {
     if (!cleanMerchantName) {
       toast.error("承接网站 / 商户名称不能为空");
       return;
+    }
+    const pctNum = Number(editDiscountPercent);
+    if (!Number.isFinite(pctNum) || pctNum < 70 || pctNum > 100) {
+      toast.error("整站供货折扣率必须在 70% ~ 100% 之间（最低 7 折）");
+      return;
+    }
+    const discountRate = Number((pctNum / 100).toFixed(4));
+    const categoryDiscounts: Record<string, number> = {};
+    for (const item of editCategoryDiscounts) {
+      const p = Number(item.percent);
+      if (!Number.isFinite(p) || p < 70 || p > 100) {
+        toast.error(`分类「${categoryLabelMap.get(item.slug) ?? item.slug}」折扣必须在 70% ~ 100% 之间`);
+        return;
+      }
+      categoryDiscounts[item.slug] = Number((p / 100).toFixed(4));
     }
     setSavingAppEdit(true);
     try {
@@ -375,15 +456,17 @@ export default function AdminAgentsPage() {
           businessScenario: editBusinessScenario.trim(),
           contact: editContact.trim(),
           adminRemark: editAdminRemark.trim(),
+          discountRate,
+          categoryDiscounts,
         }),
       });
       const payload = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(payload?.error || "保存商户信息与备注失败");
-      toast.success(`已保存【${cleanMerchantName}】的信息与备注`);
+      if (!res.ok) throw new Error(payload?.error || "保存商户信息与供货折扣失败");
+      toast.success(`已保存【${cleanMerchantName}】的信息与供货折扣`);
       setEditingApp(null);
       await loadRealAgentData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "保存商户信息与备注失败");
+      toast.error(err instanceof Error ? err.message : "保存商户信息与供货折扣失败");
     } finally {
       setSavingAppEdit(false);
     }
@@ -1093,9 +1176,35 @@ export default function AdminAgentsPage() {
                             ) : null}
                           </td>
                           <td className="px-4 py-3.5">
-                            <span className="inline-block rounded bg-orange-50 px-2 py-0.5 text-xs font-mono font-bold text-primary border border-orange-200">
-                              {app.appId || "MCH_ACTIVE"}
-                            </span>
+                            <div className="flex flex-col items-start gap-1">
+                              <span className="inline-block rounded bg-orange-50 px-2 py-0.5 text-xs font-mono font-bold text-primary border border-orange-200">
+                                {app.appId || "MCH_ACTIVE"}
+                              </span>
+                              {(() => {
+                                const rate = typeof app.discountRate === "number" ? app.discountRate : 1;
+                                const catCount = Object.keys(app.categoryDiscounts ?? {}).length;
+                                const hasDiscount = rate < 0.9999 || catCount > 0;
+                                return (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <span
+                                      className={cn(
+                                        "inline-flex items-center rounded px-1.5 py-0.5 text-[10.5px] font-semibold border",
+                                        hasDiscount
+                                          ? "bg-amber-50 text-amber-800 border-amber-200"
+                                          : "bg-slate-50 text-slate-500 border-slate-200"
+                                      )}
+                                    >
+                                      供货：{formatRateBadge(rate)}
+                                    </span>
+                                    {catCount > 0 ? (
+                                      <span className="inline-flex items-center rounded bg-indigo-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-indigo-700 border border-indigo-200">
+                                        +{catCount}个分类特价
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                );
+                              })()}
+                            </div>
                           </td>
                           <td
                             className="px-4 py-3.5 max-w-[220px] truncate"
@@ -1467,11 +1576,11 @@ export default function AdminAgentsPage() {
           if (!open && !savingAppEdit) setEditingApp(null);
         }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-lg max-h-[88vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
               <Pencil className="h-4 w-4 text-primary" />
-              编辑代理商户与内部备注
+              编辑代理商户、供货折扣与内部备注
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSaveApplicationEdit} className="space-y-3.5 pt-1">
@@ -1521,6 +1630,153 @@ export default function AdminAgentsPage() {
                 className="h-9 text-xs"
               />
             </div>
+
+            {/* 代理专属供货折扣与分类覆盖配置 */}
+            <div className="space-y-2.5 rounded-lg border border-orange-200/80 bg-orange-50/40 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-900">专属供货折扣（支持 70% ~ 100%）</span>
+                <span className="rounded bg-white px-2 py-0.5 text-[11px] font-bold text-primary border border-orange-200">
+                  当前预览：{(() => {
+                    const p = Number(editDiscountPercent);
+                    if (!Number.isFinite(p) || p >= 100) return "原价";
+                    return `${Number((p / 10).toFixed(2))}折（省 ${Number((100 - p).toFixed(1))}%）`;
+                  })()}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    type="number"
+                    min={70}
+                    max={100}
+                    step={0.5}
+                    value={editDiscountPercent}
+                    onChange={(e) => setEditDiscountPercent(e.target.value)}
+                    className="h-8 w-24 bg-white font-mono text-xs"
+                  />
+                  <span className="text-xs font-semibold text-slate-600">%</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {[
+                    { label: "原价", pct: "100" },
+                    { label: "9.5折", pct: "95" },
+                    { label: "9.2折", pct: "92" },
+                    { label: "9折", pct: "90" },
+                    { label: "8.5折", pct: "85" },
+                  ].map((preset) => (
+                    <button
+                      key={preset.pct}
+                      type="button"
+                      onClick={() => setEditDiscountPercent(preset.pct)}
+                      className={cn(
+                        "rounded border px-2 py-1 text-[11px] font-medium transition-colors",
+                        editDiscountPercent === preset.pct
+                          ? "border-primary bg-primary text-white"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                      )}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 可选：按分类单独覆盖折扣 */}
+              <div className="space-y-2 border-t border-orange-200/70 pt-2">
+                <div className="text-[11px] font-semibold text-slate-700">
+                  按分类单独覆盖折扣（可选，优先于整站折率；留空即按整站折率）
+                </div>
+                {editCategoryDiscounts.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {editCategoryDiscounts.map((item, idx) => (
+                      <div
+                        key={item.slug}
+                        className="flex items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <span className="truncate font-medium text-slate-800" title={item.slug}>
+                          {categoryLabelMap.get(item.slug) ?? item.slug}
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Input
+                            type="number"
+                            min={70}
+                            max={100}
+                            step={0.5}
+                            value={item.percent}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              setEditCategoryDiscounts((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, percent: nextVal } : row))
+                              );
+                            }}
+                            className="h-7 w-20 font-mono text-xs"
+                          />
+                          <span className="text-[11px] text-slate-500">%</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditCategoryDiscounts((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="rounded px-1.5 py-0.5 text-[11px] text-rose-600 hover:bg-rose-50"
+                          >
+                            删除
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={newOverrideSlug}
+                    onChange={(e) => setNewOverrideSlug(e.target.value)}
+                    className="h-8 flex-1 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-primary"
+                  >
+                    <option value="">选择要单独设折的分类...</option>
+                    {discountCategories
+                      .filter((c) => !editCategoryDiscounts.some((x) => x.slug === c.slug))
+                      .map((c) => (
+                        <option key={c.slug} value={c.slug}>
+                          {c.parentName ? `${c.parentName} · ${c.name}` : c.name}
+                        </option>
+                      ))}
+                  </select>
+                  <Input
+                    type="number"
+                    min={70}
+                    max={100}
+                    step={0.5}
+                    value={newOverridePercent}
+                    onChange={(e) => setNewOverridePercent(e.target.value)}
+                    className="h-8 w-20 bg-white font-mono text-xs"
+                    placeholder="92"
+                  />
+                  <span className="text-[11px] text-slate-500">%</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleAddCategoryOverride}
+                    className="h-8 px-2.5 text-xs"
+                  >
+                    <Plus className="mr-0.5 h-3 w-3" />
+                    添加
+                  </Button>
+                </div>
+              </div>
+
+              {!discountSupported ? (
+                <p className="rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] text-rose-800">
+                  当前数据库尚未添加 discount_rate / category_discounts 列，请先执行最新迁移脚本后再保存非原价折扣。
+                </p>
+              ) : (
+                <p className="text-[11px] text-emerald-800">
+                  强制成本保护已启用：任何商品折后价永不低于 进货成本 × 1.10（保底 ≥10% 毛利）；未配置进货成本的商品自动按原价结算；AI 分类商品不开放分销。
+                </p>
+              )}
+            </div>
+
             <div className="space-y-1">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-semibold text-slate-700">

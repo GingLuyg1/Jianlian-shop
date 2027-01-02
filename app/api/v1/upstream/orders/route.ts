@@ -53,7 +53,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { skuTargetsByNumericId } = await loadDujiaoUpstreamCatalog(auth.service);
+    const { skuTargetsByNumericId } = await loadDujiaoUpstreamCatalog(auth.service, {
+      pricingConfig: auth.pricingConfig,
+    });
     const target = skuTargetsByNumericId.get(rawSkuId);
     if (!target) {
       return dujiaoJsonError(404, "sku_not_found", "未找到对应的可分销自动发货 SKU");
@@ -71,6 +73,7 @@ export async function POST(request: NextRequest) {
       contact: traceId ? `trace:${traceId}` : "",
       requestNo: downstreamOrderNo,
       overrideCallbackUrl: validatedCallbackUrl,
+      pricingConfig: auth.pricingConfig,
     });
 
     if (!result.ok) {

@@ -28,6 +28,7 @@ import {
   resolveAcgProductByCode,
   resolveSelectedSku,
 } from "@/lib/shared-protocol/acg-faka-catalog";
+import type { AgentPricingConfig } from "@/lib/v1/agent-pricing.mjs";
 
 function roundMoney(value: number): number {
   return Number((Number.isFinite(value) ? value : 0).toFixed(2));
@@ -368,6 +369,7 @@ export async function executeAcgSharedTrade(
     requestNo: string;
     formInput?: Record<string, unknown> | null;
     allowManualAndShipping?: boolean;
+    pricingConfig?: AgentPricingConfig | null;
     channelPrefix?: "acg_shared" | "v1_rest" | "dujiao_upstream";
     onDelivered?: (evt: { orderId: string; orderNo: string }) => void;
     onRefunded?: (evt: { orderId: string; orderNo: string; amount: number; reason: string }) => void;
@@ -413,7 +415,10 @@ export async function executeAcgSharedTrade(
 
   // 2. Resolve eligible product & SKU (automatic + controlled shipping/manual forms)
   const allowManualAndShipping = input.allowManualAndShipping !== false;
-  const product = await resolveAcgProductByCode(service, cleanCode, { includeManualAndShipping: allowManualAndShipping });
+  const product = await resolveAcgProductByCode(service, cleanCode, {
+    includeManualAndShipping: allowManualAndShipping,
+    pricingConfig: input.pricingConfig ?? null,
+  });
   if (!product) {
     return { ok: false, msg: "商品不存在、已下架或未开放 API 对接", code: 0 };
   }
@@ -448,7 +453,11 @@ export async function executeAcgSharedTrade(
     }
   }
 
-  const totalAmount = roundMoney(selected.unitPrice * num);
+  const retailUnitPrice = roundMoney(selected.retailUnitPrice || selected.unitPrice);
+  const finalUnitPrice = roundMoney(selected.unitPrice);
+  const subtotalAmount = roundMoney(retailUnitPrice * num);
+  const totalAmount = roundMoney(finalUnitPrice * num);
+  const discountAmount = roundMoney(Math.max(0, subtotalAmount - totalAmount));
   if (totalAmount <= 0) {
     return { ok: false, msg: "商品价格配置异常", code: 0 };
   }
@@ -514,8 +523,8 @@ export async function executeAcgSharedTrade(
         user_id: input.userId,
         status: "pending_payment",
         payment_status: "unpaid",
-        subtotal: totalAmount,
-        discount_amount: 0,
+        subtotal: subtotalAmount,
+        discount_amount: discountAmount,
         total_amount: totalAmount,
         currency: "CNY",
         customer_email: input.email,
@@ -564,7 +573,9 @@ export async function executeAcgSharedTrade(
   const productSnapshot: Record<string, unknown> = {
     id: product.productId,
     name: product.name,
-    price: selected.unitPrice,
+    price: finalUnitPrice,
+    retail_price: retailUnitPrice,
+    agent_discount_applied: discountAmount > 0,
     currency: "CNY",
     delivery_type: effDeliveryType,
     sku_id: selected.skuId,

@@ -9,6 +9,8 @@ import { getTrustedClientIp } from "@/lib/security/client-ip";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadAgentHmacSecret } from "@/lib/v1/agent-credentials-store";
+import type { AgentPricingConfig } from "@/lib/v1/agent-pricing.mjs";
+import { loadApprovedAgentRowWithPricing } from "@/lib/v1/agent-pricing-db";
 import { timingSafeEqual } from "node:crypto";
 
 export const DUJIAO_MAX_BODY_BYTES = 64 * 1024;
@@ -22,6 +24,7 @@ export type DujiaoUpstreamAuthResult =
       email: string | null;
       appId: string;
       balance: number;
+      pricingConfig: AgentPricingConfig;
       rawBody: string;
       service: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>;
     }
@@ -116,12 +119,15 @@ export async function authenticateDujiaoUpstreamRequest(
     };
   }
 
-  const { data: appRow, error: appErr } = await service
-    .from("agent_applications")
-    .select("id,user_id,email,app_id,status")
-    .eq("app_id", apiKey)
-    .eq("status", "approved")
-    .maybeSingle();
+  const {
+    row: appRow,
+    pricingConfig,
+    error: appErr,
+  } = await loadApprovedAgentRowWithPricing(
+    service,
+    apiKey,
+    "id,user_id,email,app_id,status"
+  );
 
   if (appErr || !appRow?.id || !appRow?.user_id) {
     const failLimit = checkRateLimit("v1_auth_fail", `v1_auth_fail:${sourceKey}`);
@@ -271,6 +277,7 @@ export async function authenticateDujiaoUpstreamRequest(
           : null,
     appId: String(appRow.app_id),
     balance,
+    pricingConfig,
     rawBody,
     service,
   };
