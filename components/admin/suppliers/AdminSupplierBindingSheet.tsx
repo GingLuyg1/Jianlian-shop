@@ -15,6 +15,7 @@ import BitrefillSkuBindingFields from "./BitrefillSkuBindingFields";
 import DidipifaSkuBindingFields from "./DidipifaSkuBindingFields";
 import XingxuanSkuBindingFields from "./XingxuanSkuBindingFields";
 import XiamuidSkuBindingFields from "./XiamuidSkuBindingFields";
+import TigeraccSkuBindingFields from "./TigeraccSkuBindingFields";
 
 function formatSupplierDisplayName(code: string) {
   if (code === "daju") return "大橘（已停用）";
@@ -22,6 +23,7 @@ function formatSupplierDisplayName(code: string) {
   if (code === "kuajingzy") return "跨境资源网（已下线）";
   if (code === "xingxuan") return "星选 AI";
   if (code === "xiamuid") return "下木供应链";
+  if (code === "tigeracc") return "老虎网";
   if (code === "bitrefill") return "Bitrefill";
   return code;
 }
@@ -54,13 +56,15 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
     const sourceMetadata = sku?.metadata ?? product.metadata;
     const metadata = sourceMetadata && typeof sourceMetadata === "object" && !Array.isArray(sourceMetadata) ? sourceMetadata : {};
     setProvider(
-      metadata.supplier === "xiamuid"
-        ? "xiamuid"
-        : metadata.supplier === "xingxuan"
-          ? "xingxuan"
-          : metadata.supplier === "bitrefill" || metadata.supplier_binding_candidate
-            ? "bitrefill"
-            : "didipifa"
+      metadata.supplier === "tigeracc"
+        ? "tigeracc"
+        : metadata.supplier === "xiamuid"
+          ? "xiamuid"
+          : metadata.supplier === "xingxuan"
+            ? "xingxuan"
+            : metadata.supplier === "bitrefill" || metadata.supplier_binding_candidate
+              ? "bitrefill"
+              : "didipifa"
     );
   }, [open, product, sku]);
 
@@ -100,6 +104,7 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
               <div className={glass.providerTabs} role="group" aria-label="选择供应商">
                 {[
                   { value: "didipifa", name: "滴滴批发网", note: "Didipifa · 自动发货与方案C熔断" },
+                  { value: "tigeracc", name: "老虎网", note: "TigerAcc · 全站主力货盘与 ¥500 熔断" },
                   { value: "xiamuid", name: "下木供应链", note: "Apple ID 补充 · 默认关闭门禁" },
                   { value: "xingxuan", name: "星选 AI", note: "Xingxuan · AI 账号/助力自动采购" },
                   { value: "bitrefill", name: "Bitrefill", note: "礼品卡与话费卡规格绑定" },
@@ -114,6 +119,19 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
               {provider === "didipifa" ? (
                 <DidipifaSkuBindingFields
                   key={`didi:${product.id}:${sku?.id ?? "root"}`}
+                  product={product}
+                  sku={sku}
+                  onSaved={saved => {
+                    onSaved({
+                      ...(saved.product && typeof saved.product === "object" ? saved.product : {}),
+                      sku: saved.sku ?? null,
+                    });
+                    onOpenChange(false);
+                  }}
+                />
+              ) : provider === "tigeracc" ? (
+                <TigeraccSkuBindingFields
+                  key={`tigeracc:${product.id}:${sku?.id ?? "root"}`}
                   product={product}
                   sku={sku}
                   onSaved={saved => {

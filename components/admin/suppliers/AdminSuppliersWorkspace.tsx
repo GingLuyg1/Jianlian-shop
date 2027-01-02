@@ -117,6 +117,10 @@ function SupplierErrorDetails({ error }: { error: SupplierError }) {
           ? "请确认服务端已配置滴滴批发网 DIDIPIFA_API_TOKEN 密钥参数。"
           : error.code?.includes("XINGXUAN")
             ? "请确认服务端已配置星选AI XINGXUAN_API_KEY 与 XINGXUAN_API_SECRET 密钥参数。"
+            : error.code?.includes("TIGERACC")
+              ? "请确认服务端已配置老虎网 TIGERACC_API_KEY 与 TIGERACC_API_SECRET 密钥参数。"
+              : error.code?.includes("XIAMUID")
+                ? "请确认服务端已配置下木供应链 XIAMUID_API_KEY 与 XIAMUID_API_SECRET 密钥参数。"
             : error.code?.includes("FIVEMAIL")
               ? "请确认服务端已配置 5mail 供应商密钥参数。"
               : error.code?.includes("FIVESIM")

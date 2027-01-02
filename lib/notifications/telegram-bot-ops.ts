@@ -2,8 +2,11 @@ import "server-only";
 
 import { createBitrefillMcpReadonlyClient } from "@/lib/providers/bitrefill/mcp-readonly-client.mjs";
 import { createDidipifaClient } from "@/lib/providers/didipifa/client";
+import { createEsimaccessClient, isEsimaccessConfigured } from "@/lib/providers/esimaccess/client";
+import { parseEsimaccessLowBalanceThresholdUsd } from "@/lib/providers/esimaccess/protocol.mjs";
 import { fetchFivemailBalance, isFivemailConfigured } from "@/lib/providers/fivemail/client";
 import { fetchFivesimProfile, isFivesimConfigured } from "@/lib/providers/fivesim/client";
+import { createTigeraccClient, isTigeraccConfigured } from "@/lib/providers/tigeracc/client";
 import { createXingxuanClient } from "@/lib/providers/xingxuan/client";
 import { createXiamuidClient, isXiamuidConfigured } from "@/lib/providers/xiamuid/client";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -178,6 +181,22 @@ export async function collectSupplierBalancesData(): Promise<SupplierBalanceRow[
       }
       const res = await fetchFivemailBalance();
       return { amount: res.balance ?? null, currency: "USD", lowThreshold: fivemailThresholdUsd };
+    }),
+    fetchOneSupplierBalance("老虎网", async () => {
+      if (!isTigeraccConfigured()) {
+        throw new Error("NOT_CONFIGURED");
+      }
+      const tigerThreshold = Number(process.env.TIGERACC_LOW_BALANCE_THRESHOLD_CNY) || 50;
+      const bal = await createTigeraccClient().getBalance();
+      return { amount: bal?.balance ?? null, currency: bal?.currency || "CNY", lowThreshold: tigerThreshold };
+    }),
+    fetchOneSupplierBalance("eSIM Access（红茶）", async () => {
+      if (!isEsimaccessConfigured()) {
+        throw new Error("NOT_CONFIGURED");
+      }
+      const esimThresholdUsd = parseEsimaccessLowBalanceThresholdUsd();
+      const bal = await createEsimaccessClient().getBalance();
+      return { amount: bal?.balance ?? null, currency: bal?.currency || "USD", lowThreshold: esimThresholdUsd };
     }),
   ]);
 }

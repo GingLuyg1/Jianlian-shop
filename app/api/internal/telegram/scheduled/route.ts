@@ -77,6 +77,7 @@ export async function POST(request: Request) {
 
   const providedSecret =
     request.headers.get("x-internal-secret") ??
+    request.headers.get("x-internal-job-secret") ??
     request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ??
     "";
 

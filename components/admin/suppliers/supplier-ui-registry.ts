@@ -16,6 +16,13 @@ export const supplierUiRegistry: readonly SupplierUiDefinition[] = [
     supportsProducts: true,
   },
   {
+    code: "tigeracc",
+    name: "老虎网（主力货盘）",
+    capabilities: ["Dujiao-Next 1.0 签名", "余额读取（< ¥50 TG 预警）", "全站 3,100+ 商品与 SKU 目录", "自动采购履约（已启用 · 单笔 ¥500 熔断）", "商品与 SKU 绑定"],
+    adminEndpoint: "/api/admin/suppliers/tigeracc",
+    supportsProducts: true,
+  },
+  {
     code: "xingxuan",
     name: "星选AI",
     capabilities: ["Dujiao-Next 1.0 签名", "余额读取", "商品与 SKU 目录", "自动采购履约（已启用）"],

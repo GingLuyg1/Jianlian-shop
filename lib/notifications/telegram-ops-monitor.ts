@@ -85,7 +85,7 @@ export async function buildDailyBusinessReportForTelegram(targetDateBeijing?: st
     `• 待审核退款：<b>${metrics.pendingRefunds}</b> 笔`,
     `• 待处理工单：<b>${metrics.pendingTickets}</b> 条`,
     "",
-    "<b>💰 5 家上游供应商余额</b>",
+    `<b>💰 ${suppliers.length} 家上游供应商余额</b>`,
   ];
 
   for (const row of suppliers) {
