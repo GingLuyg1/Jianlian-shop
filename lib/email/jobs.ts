@@ -362,6 +362,62 @@ export async function processEmailDeliveryJobWithClient(
       const job = loaded.data as EmailWorkerJob | null;
       return job ? { ok: true as const, job } : { ok: false as const, error: "邮件任务不存在。" };
     },
+    shouldCancelBeforeSend: async (job: EmailWorkerJob) => {
+      if (
+        triggerSource === "manual" ||
+        job.template_code !== "ticket_reply_notification" ||
+        job.business_type !== "ticket" ||
+        !job.business_id
+      ) {
+        return { cancel: false as const };
+      }
+      try {
+        const { hasUnreadSupportReplyForTicket } = await import("@/lib/tickets/server");
+        const meta =
+          job.metadata && typeof job.metadata === "object" && !Array.isArray(job.metadata)
+            ? (job.metadata as Record<string, unknown>)
+            : null;
+        const messageId = typeof meta?.message_id === "string" ? meta.message_id : null;
+        const stillUnread = await hasUnreadSupportReplyForTicket(job.business_id, messageId);
+        if (!stillUnread) {
+          return {
+            cancel: true as const,
+            code: "TICKET_REPLY_ALREADY_READ",
+            reason: "客户已在 10 分钟内查看客服回复，自动取消邮件通知",
+          };
+        }
+      } catch {
+        // Fail open on transient ticket read errors so legitimate notifications are not dropped.
+      }
+      return { cancel: false as const };
+    },
+    cancelJob: async ({
+      job,
+      code,
+      reason,
+      cancelledAt,
+    }: {
+      job: EmailWorkerJob;
+      code: string;
+      reason: string;
+      cancelledAt: Date;
+    }) => {
+      const nowIso = cancelledAt.toISOString();
+      await supabase
+        .from("email_delivery_jobs")
+        .update({
+          status: "cancelled",
+          next_retry_at: null,
+          cancelled_at: nowIso,
+          last_error_code: code,
+          last_error_message: reason,
+          locked_at: null,
+          locked_by: null,
+          updated_at: nowIso,
+        })
+        .eq("id", job.id)
+        .in("status", ["pending", "retrying"]);
+    },
     resolveRecipient: (job: EmailWorkerJob) => resolveTrustedRecipient(supabase, job),
     claimJob: async ({ job, attempts, claimedAt, triggerSource: source }: EmailClaimInput) => {
       const claimedAtIso = claimedAt.toISOString();
@@ -470,6 +526,7 @@ type EmailWorkerJob = EmailDeliveryJobRecord & {
   subject_rendered?: string;
   html_rendered?: string;
   text_rendered?: string;
+  metadata?: Record<string, unknown> | null;
 };
 
 type EmailClaimInput = {

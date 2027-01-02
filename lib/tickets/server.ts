@@ -271,6 +271,60 @@ function escapeTicketEmailHtml(raw: string): string {
 
 const TICKET_REPLY_EMAIL_COOLDOWN_MS = 10 * 60 * 1000;
 
+async function cancelPendingTicketReplyEmails(ticketIds: string[]): Promise<void> {
+  const uniqueIds = Array.from(new Set(ticketIds.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+  const service = getSupabaseServiceRoleClient();
+  if (!service) return;
+  try {
+    const nowIso = new Date().toISOString();
+    const { error } = await service
+      .from("email_delivery_jobs")
+      .update({
+        status: "cancelled",
+        next_retry_at: null,
+        cancelled_at: nowIso,
+        last_error_code: "TICKET_REPLY_ALREADY_READ",
+        last_error_message: "客户已在 10 分钟内查看客服回复，自动取消邮件通知",
+        updated_at: nowIso,
+      })
+      .eq("template_code", "ticket_reply_notification")
+      .eq("business_type", "ticket")
+      .in("business_id", uniqueIds)
+      .in("status", ["pending", "retrying"]);
+    if (error) {
+      console.warn("[tickets] failed to cancel pending reply emails:", error.message);
+    }
+  } catch (err) {
+    console.warn(
+      "[tickets] cancel pending reply emails skipped:",
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
+export async function hasUnreadSupportReplyForTicket(
+  ticketId: string,
+  _messageId?: string | null
+): Promise<boolean> {
+  const cleanId = String(ticketId ?? "").trim();
+  if (!cleanId) return false;
+  try {
+    const all = await readAllServerTickets({ forceFresh: true });
+    const ticket = all.find((t) => t.id === cleanId);
+    if (!ticket) return false;
+    return Boolean(
+      ticket.hasUnreadReply || ticket.messages.some((m) => isUnreadMessage(m, "user"))
+    );
+  } catch (err) {
+    console.warn(
+      "[tickets] unread check before email dispatch failed open:",
+      err instanceof Error ? err.message : String(err)
+    );
+    return true;
+  }
+}
+
 async function enqueueTicketReplyEmailNotification(
   ticket: TicketItem,
   replyMessage: TicketMessage
@@ -296,7 +350,7 @@ async function enqueueTicketReplyEmailNotification(
         .eq("template_code", "ticket_reply_notification")
         .eq("business_type", "ticket")
         .eq("business_id", ticket.id)
-        .in("status", ["pending", "sending", "sent"])
+        .in("status", ["pending", "processing", "retrying", "sent"])
         .gte("created_at", cooldownSinceIso)
         .limit(1);
       if (recentErr) {
@@ -322,14 +376,17 @@ async function enqueueTicketReplyEmailNotification(
       `<p style="margin:0 0 8px">工单编号：<strong>${escapeTicketEmailHtml(ticket.id)}</strong></p>`,
       `<p style="margin:0 0 12px">工单主题：${safeTitle}</p>`,
       `<div style="padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:16px">${safeExcerpt}</div>`,
-      `<p style="margin:0 0 14px;font-size:12px;color:#64748b">为避免重复打扰，10 分钟内多次回复仅发送一次邮件提醒，请点击下方按钮查看完整最新对话。</p>`,
+      `<p style="margin:0 0 14px;font-size:12px;color:#64748b">若您在网页端已查看，系统会自动取消邮件提醒；为避免重复打扰，10 分钟内多次回复仅发送一次邮件通知，请点击下方按钮查看完整最新对话。</p>`,
       `<p style="margin:0"><a href="${ticketUrl}" style="display:inline-block;padding:10px 16px;background:#f97316;color:#fff;text-decoration:none;border-radius:8px;font-weight:600">登录查看并继续回复</a></p>`,
       `</div>`,
     ].join("");
-    const text = `您的工单 ${ticket.id}（${ticket.title || ticket.id}）收到新客服回复：\n${excerpt}\n\n（为避免重复打扰，10 分钟内多次回复仅发送一次邮件提醒）\n请登录查看完整最新对话：${ticketUrl}`;
+    const text = `您的工单 ${ticket.id}（${ticket.title || ticket.id}）收到新客服回复：\n${excerpt}\n\n（若您在网页端已查看，系统会自动取消邮件提醒；为避免重复打扰，10 分钟内多次回复仅发送一次邮件通知）\n请登录查看完整最新对话：${ticketUrl}`;
 
+    // Delay dispatch by 10 minutes via next_retry_at so jianlian-email-worker.timer sends it
+    // ONLY if the customer has not read the reply inside the web UI during that window.
+    const sendAtIso = new Date(Date.now() + TICKET_REPLY_EMAIL_COOLDOWN_MS).toISOString();
     const idempotencyKey = `ticket_reply:${ticket.id}:${replyMessage.id}`;
-    const { data: inserted, error: insertErr } = await service
+    const { error: insertErr } = await service
       .from("email_delivery_jobs")
       .insert({
         user_id: ticket.userId,
@@ -337,6 +394,7 @@ async function enqueueTicketReplyEmailNotification(
         template_code: "ticket_reply_notification",
         recipient_summary: maskTicketEmailSummary(trustedEmail),
         recipient_hash: hashTicketEmailRecipient(trustedEmail),
+        recipient_encrypted_or_reference: `profile:${ticket.userId}`,
         subject_rendered: subject,
         html_rendered: html,
         text_rendered: text,
@@ -345,21 +403,12 @@ async function enqueueTicketReplyEmailNotification(
         business_no: ticket.id,
         idempotency_key: idempotencyKey,
         status: "pending",
-        metadata: { ticket_id: ticket.id, message_id: replyMessage.id },
-      })
-      .select("id")
-      .single();
+        next_retry_at: sendAtIso,
+        metadata: { ticket_id: ticket.id, message_id: replyMessage.id, delay_until: sendAtIso },
+      });
 
-    if (insertErr) {
-      if (insertErr.code !== "23505") {
-        console.warn("[tickets] failed to enqueue reply email:", insertErr.message);
-      }
-      return;
-    }
-
-    if (inserted?.id) {
-      const { processEmailDeliveryJobWithClient } = await import("@/lib/email/jobs");
-      void processEmailDeliveryJobWithClient(service, String(inserted.id), "ticket_reply").catch(() => undefined);
+    if (insertErr && insertErr.code !== "23505") {
+      console.warn("[tickets] failed to enqueue reply email:", insertErr.message);
     }
   } catch (err) {
     console.warn("[tickets] reply email notification skipped:", err instanceof Error ? err.message : String(err));
@@ -1227,6 +1276,19 @@ export async function markTicketMessagesRead(
     });
     if (next.some((ticket, index) => ticket !== existing[index])) {
       await writeAllServerTickets(next, reader.role === "support" ? reader.id : null);
+      if (reader.role === "user") {
+        const readTicketIds = next
+          .filter(
+            (ticket, index) =>
+              ticket !== existing[index] &&
+              !ticket.hasUnreadReply &&
+              !ticket.messages.some((m) => isUnreadMessage(m, "user"))
+          )
+          .map((ticket) => ticket.id);
+        if (readTicketIds.length > 0) {
+          void cancelPendingTicketReplyEmails(readTicketIds).catch(() => undefined);
+        }
+      }
     }
     return { readAt };
   });

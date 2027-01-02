@@ -41,12 +41,25 @@ test("USD-denominated suppliers return authoritative FX rate and UI never hardco
   assert.match(workspace, /payload\.meta\?\.fxRate/);
 });
 
-test("ticket reply email notification enforces 10-minute cooldown to prevent inbox flooding", () => {
+test("ticket reply email notification enforces 10-minute delay, cooldown, and cancel-on-read", () => {
   const src = read("lib/tickets/server.ts");
   assert.match(src, /TICKET_REPLY_EMAIL_COOLDOWN_MS\s*=\s*10\s*\*\s*60\s*\*\s*1000/);
   assert.match(src, /\.eq\("template_code",\s*"ticket_reply_notification"\)/);
   assert.match(src, /\.eq\("business_id",\s*ticket\.id\)/);
-  assert.match(src, /\.in\("status",\s*\["pending",\s*"sending",\s*"sent"\]\)/);
+  assert.match(src, /\.in\("status",\s*\["pending",\s*"processing",\s*"retrying",\s*"sent"\]\)/);
+  assert.doesNotMatch(src, /"sending"/);
   assert.match(src, /\.gte\("created_at",\s*cooldownSinceIso\)/);
-  assert.match(src, /10 分钟内多次回复仅发送一次邮件提醒/);
+  assert.match(src, /next_retry_at:\s*sendAtIso/);
+  assert.match(src, /recipient_encrypted_or_reference:\s*`profile:\$\{ticket\.userId\}`/);
+  assert.match(src, /cancelPendingTicketReplyEmails/);
+  assert.match(src, /hasUnreadSupportReplyForTicket/);
+  assert.match(src, /TICKET_REPLY_ALREADY_READ/);
+  assert.match(src, /10 分钟内多次回复仅发送一次邮件通知/);
+  assert.doesNotMatch(src, /processEmailDeliveryJobWithClient\(service,\s*String\(inserted\.id\),\s*"ticket_reply"\)/);
+
+  const jobs = read("lib/email/jobs.ts");
+  assert.match(jobs, /shouldCancelBeforeSend/);
+  assert.match(jobs, /cancelJob/);
+  assert.match(jobs, /hasUnreadSupportReplyForTicket/);
+  assert.match(jobs, /TICKET_REPLY_ALREADY_READ/);
 });

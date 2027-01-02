@@ -94,6 +94,37 @@ test("a fresh processing job is not claimed or sent", async () => {
   assert.equal(providerCalls, 0);
 });
 
+test("shouldCancelBeforeSend cancels a pending job without claiming or calling provider", async () => {
+  const shared = makeJob({ status: "pending", attempts: 0, updated_at: "2026-08-22T00:00:00.000Z" });
+  let providerCalls = 0;
+  let cancelReason = null;
+  const result = await processEmailDeliveryJobRuntime({
+    jobId: shared.id,
+    triggerSource: "worker",
+    ...makeRuntimeDependencies(shared, {
+      now: () => new Date("2026-08-22T00:12:00.000Z"),
+      shouldCancelBeforeSend: async () => ({
+        cancel: true,
+        code: "TICKET_REPLY_ALREADY_READ",
+        reason: "already read",
+      }),
+      cancelJob: async ({ code, reason }) => {
+        shared.status = "cancelled";
+        cancelReason = `${code}:${reason}`;
+      },
+      send: async () => {
+        providerCalls += 1;
+        return sentResult();
+      },
+    }),
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.deduped, true);
+  assert.equal(providerCalls, 0);
+  assert.equal(shared.status, "cancelled");
+  assert.equal(cancelReason, "TICKET_REPLY_ALREADY_READ:already read");
+});
+
 test("attempt-log failure does not undo a provider-accepted final state or resend", async () => {
   const shared = makeJob();
   let providerCalls = 0;
@@ -154,6 +185,8 @@ function makeRuntimeDependencies(shared, overrides = {}) {
     now: overrides.now ?? (() => new Date()),
     loadJob: async () => ({ ok: true, job: { ...shared } }),
     resolveRecipient: async () => ({ ok: true, email: "masked-test@example.invalid" }),
+    shouldCancelBeforeSend: overrides.shouldCancelBeforeSend,
+    cancelJob: overrides.cancelJob,
     claimJob: async ({ job, attempts, claimedAt, triggerSource }) => {
       await new Promise((resolve) => setImmediate(resolve));
       if (shared.status !== job.status || shared.updated_at !== job.updated_at || shared.locked_at !== job.locked_at) {
