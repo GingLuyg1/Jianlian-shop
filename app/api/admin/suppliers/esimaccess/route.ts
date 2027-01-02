@@ -117,6 +117,8 @@ export async function GET(request: Request) {
         balance: {
           balance: balance.balance,
           currency: balance.currency,
+          usdtCnyRate: meta.fxRate,
+          usdtCnyRateSource: "ESIMACCESS_USD_CNY_RATE",
           name: meta.purchaseEnabled ? "自动采购已开启" : "只读比价模式（采购开关未开）",
         },
         cached,

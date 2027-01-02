@@ -166,7 +166,7 @@ export default function AdminSuppliersWorkspace() {
   const [products, setProducts] = useState<SupplierProduct[]>([]);
   const [upstreamTotal, setUpstreamTotal] = useState<number | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [usdtCnyRate, setUsdtCnyRate] = useState<number>(7.0);
+  const [usdtCnyRate, setUsdtCnyRate] = useState<number | null>(null);
   const [productsLoading, setProductsLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [productsLoaded, setProductsLoaded] = useState(false);
@@ -256,9 +256,13 @@ export default function AdminSuppliersWorkspace() {
         return;
       }
       setBalance(payload.balance as SupplierBalance);
-      if (typeof payload.balance?.usdtCnyRate === "number") {
-        setUsdtCnyRate(payload.balance.usdtCnyRate);
-      }
+      const resolvedFx =
+        typeof payload.balance?.usdtCnyRate === "number" && payload.balance.usdtCnyRate > 0
+          ? payload.balance.usdtCnyRate
+          : typeof payload.meta?.fxRate === "number" && payload.meta.fxRate > 0
+            ? payload.meta.fxRate
+            : null;
+      setUsdtCnyRate(resolvedFx);
       setDetection({ status: "connected", checkedAt: new Date().toISOString(), error: null });
     } catch (error) {
       const nextError =
@@ -429,6 +433,8 @@ export default function AdminSuppliersWorkspace() {
                 aria-pressed={activeSupplier.code === supplier.code}
                 onClick={() => {
                   setActiveSupplierCode(supplier.code);
+                  setBalance(null);
+                  setUsdtCnyRate(null);
                   setProducts([]);
                   setUpstreamTotal(null);
                   setNextCursor(null);
@@ -512,9 +518,11 @@ export default function AdminSuppliersWorkspace() {
                       {balance ? formatSupplierMoney(balance.balance, balance.currency) : "—"}
                     </div>
                     <div className="mt-1 text-[11px] text-slate-400">
-                      {balance?.currency === "USD" && balance.balance
-                        ? `约合 ¥${(Number(balance.balance) * usdtCnyRate).toFixed(2)}（按汇率 ${usdtCnyRate}）`
-                        : "供应商只读余额"}
+                      {balance?.currency === "USD" && balance.balance && usdtCnyRate !== null && usdtCnyRate > 0
+                        ? `约合 ¥${(Number(balance.balance) * usdtCnyRate).toFixed(2)}（按汇率 ${Number(usdtCnyRate.toFixed(2))}）`
+                        : balance?.currency === "USD"
+                          ? "美元账户只读余额"
+                          : "供应商只读余额"}
                     </div>
                   </div>
 
@@ -707,7 +715,9 @@ export default function AdminSuppliersWorkspace() {
                       一键联动调价 (±15%熔断)
                     </Button>
                     <span className="inline-flex items-center rounded-lg border border-orange-200/80 bg-orange-50/70 px-2.5 py-1 text-[11px] font-medium text-orange-800">
-                      USD 计价 · 1 USD ≈ ¥{usdtCnyRate.toFixed(2)}（每日动态汇率联动：礼品卡 +10% / SIM 卡服务 +12% · 异常熔断告警）
+                      {usdtCnyRate !== null && usdtCnyRate > 0
+                        ? `USD 计价 · 1 USD ≈ ¥${usdtCnyRate.toFixed(2)}（每日动态汇率联动：礼品卡 +10% / SIM 卡服务 +12% · 异常熔断告警）`
+                        : "USD 计价（每日动态汇率联动：礼品卡 +10% / SIM 卡服务 +12% · 异常熔断告警）"}
                     </span>
                   </>
                 ) : null}
@@ -779,7 +789,7 @@ export default function AdminSuppliersWorkspace() {
                         ? costSyncReport.updateRetailPrice
                           ? `Bitrefill 价格联动同步完成：扫描 ${costSyncReport.scannedSkus} 个 SKU，更新上限 ${costSyncReport.updatedSkus} 个，双向联动调价 ${costSyncReport.retailUpdatedSkus ?? 0} 个，拦截/异常 ${costSyncReport.anomalyCount} 项（汇率 1 USD = ¥${costSyncReport.usdCnyRate.toFixed(2)}）`
                           : `Bitrefill 风控上限同步完成：扫描 ${costSyncReport.scannedSkus} 个 SKU，更新 ${costSyncReport.updatedSkus} 个，异常 ${costSyncReport.anomalyCount} 项（汇率 1 USD = ¥${costSyncReport.usdCnyRate.toFixed(2)}）`
-                        : `Bitrefill 成本巡检完成：扫描 ${costSyncReport?.scannedSkus ?? 0} 个 SKU，发现异常 ${costSyncReport?.anomalyCount ?? 0} 项（汇率 1 USD = ¥${(costSyncReport?.usdCnyRate ?? usdtCnyRate).toFixed(2)}）`}
+                        : `Bitrefill 成本巡检完成：扫描 ${costSyncReport?.scannedSkus ?? 0} 个 SKU，发现异常 ${costSyncReport?.anomalyCount ?? 0} 项（汇率 1 USD = ¥${(costSyncReport?.usdCnyRate ?? usdtCnyRate ?? 7.2).toFixed(2)}）`}
                     {costSyncReport?.priceReportSent ? " · 已发送调价简报邮件" : ""}
                     {costSyncReport?.emailAlertSent ? " · 已自动发送异常告警邮件" : ""}
                   </div>

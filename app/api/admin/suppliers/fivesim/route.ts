@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { resolveSupplierUsdCnyRate } from "@/lib/providers/core/supplier-usd-rate";
 import {
   fetchFivesimProfile,
   isFivesimAutoPurchaseEnabled,
@@ -38,7 +39,10 @@ export async function GET() {
   }
 
   try {
-    const profile = await fetchFivesimProfile();
+    const [profile, fx] = await Promise.all([
+      fetchFivesimProfile(),
+      resolveSupplierUsdCnyRate(),
+    ]);
     return json({
       supplier: "5SIM 全球接码",
       balance: {
@@ -46,6 +50,8 @@ export async function GET() {
         frozenBalance: String(profile.frozenBalance),
         rating: profile.rating,
         currency: "USD",
+        usdtCnyRate: fx.rate,
+        usdtCnyRateSource: fx.source,
       },
       configured: true,
       purchaseEnabled: isFivesimAutoPurchaseEnabled(),

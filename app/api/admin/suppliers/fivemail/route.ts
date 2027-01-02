@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { resolveSupplierUsdCnyRate } from "@/lib/providers/core/supplier-usd-rate";
 import {
   fetchFivemailBalance,
   fetchFivemailShopProductList,
@@ -43,7 +44,10 @@ export async function GET(request: Request) {
 
   try {
     if (resource === "products") {
-      const list = await fetchFivemailShopProductList();
+      const [list, fx] = await Promise.all([
+        fetchFivemailShopProductList(),
+        resolveSupplierUsdCnyRate(),
+      ]);
       const rawItems = Array.isArray(list) ? list : [];
       const products = rawItems.slice(0, 100).map((item, index) => {
         const row = item as Record<string, unknown>;
@@ -59,18 +63,25 @@ export async function GET(request: Request) {
         supplier: "5mail API 接码邮箱",
         products,
         total: rawItems.length,
+        usdtCnyRate: fx.rate,
+        usdtCnyRateSource: fx.source,
         configured: true,
         purchaseEnabled: isFivemailAutoPurchaseEnabled(),
         requestId,
       });
     }
 
-    const res = await fetchFivemailBalance();
+    const [res, fx] = await Promise.all([
+      fetchFivemailBalance(),
+      resolveSupplierUsdCnyRate(),
+    ]);
     return json({
       supplier: "5mail API 接码邮箱",
       balance: {
         balance: res.balance === null ? "0.00" : String(res.balance),
         currency: "USD",
+        usdtCnyRate: fx.rate,
+        usdtCnyRateSource: fx.source,
       },
       configured: true,
       purchaseEnabled: isFivemailAutoPurchaseEnabled(),

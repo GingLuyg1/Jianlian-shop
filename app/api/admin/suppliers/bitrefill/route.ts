@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
-import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
+import { resolveSupplierUsdCnyRate } from "@/lib/providers/core/supplier-usd-rate";
 import { getPersonalCatalogManager } from "@/lib/providers/bitrefill/catalog-server";
 import type { CatalogProduct } from "@/lib/providers/bitrefill/catalog-management.mjs";
 import { createBitrefillMcpReadonlyClient } from "@/lib/providers/bitrefill/mcp-readonly-client.mjs";
@@ -28,16 +28,8 @@ function readonlyMcp() {
 }
 
 async function getDailyUsdtCnyRate(): Promise<number> {
-  try {
-    const resolved = await resolveStorefrontUsdtRate();
-    if (Number.isFinite(resolved?.rate) && resolved.rate >= 5 && resolved.rate <= 12) {
-      return resolved.rate;
-    }
-  } catch {
-    // Fallback to env rate when daily rate lookup fails
-  }
-  const raw = Number(process.env.BITREFILL_USD_CNY_RATE ?? process.env.CNY_USDT_FIXED_RATE ?? 7.0);
-  return Number.isFinite(raw) && raw > 0 ? raw : 7.0;
+  const fx = await resolveSupplierUsdCnyRate();
+  return fx.rate;
 }
 
 const COUNTRY_ZH: Record<string, string> = {

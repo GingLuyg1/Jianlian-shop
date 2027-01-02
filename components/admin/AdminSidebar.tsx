@@ -241,7 +241,7 @@ export default function AdminSidebar() {
         </Link>
       </div>
 
-      <nav ref={navRef} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 py-3" aria-label="后台主导航">
+      <nav ref={navRef} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-4 pt-3" aria-label="后台主导航">
         <span ref={indicatorRef} aria-hidden="true" className={glass.sidebarSlideIndicator} />
         {adminNavigationItems.map((item) => {
           const Icon = item.icon;
@@ -351,10 +351,6 @@ export default function AdminSidebar() {
           );
         })}
       </nav>
-      <div className="shrink-0 border-t border-[var(--admin-v2-border)] px-3 py-3 text-xs leading-[18px] text-[var(--admin-v2-text-muted)]">
-        <span className="font-medium text-[var(--admin-v2-text-secondary)]">Jianlian</span>
-        <span className="ml-2">运营工作台</span>
-      </div>
     </aside>
   );
 }

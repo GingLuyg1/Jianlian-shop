@@ -269,6 +269,8 @@ function escapeTicketEmailHtml(raw: string): string {
     .replace(/'/g, "&#39;");
 }
 
+const TICKET_REPLY_EMAIL_COOLDOWN_MS = 10 * 60 * 1000;
+
 async function enqueueTicketReplyEmailNotification(
   ticket: TicketItem,
   replyMessage: TicketMessage
@@ -284,6 +286,31 @@ async function enqueueTicketReplyEmailNotification(
       return;
     }
 
+    // Cooldown guard: avoid flooding the customer's inbox when support sends multiple quick replies
+    // within 10 minutes on the same ticket.
+    const cooldownSinceIso = new Date(Date.now() - TICKET_REPLY_EMAIL_COOLDOWN_MS).toISOString();
+    try {
+      const { data: recentJobs, error: recentErr } = await service
+        .from("email_delivery_jobs")
+        .select("id,created_at")
+        .eq("template_code", "ticket_reply_notification")
+        .eq("business_type", "ticket")
+        .eq("business_id", ticket.id)
+        .in("status", ["pending", "sending", "sent"])
+        .gte("created_at", cooldownSinceIso)
+        .limit(1);
+      if (recentErr) {
+        console.warn("[tickets] reply email cooldown check failed:", recentErr.message);
+      } else if (Array.isArray(recentJobs) && recentJobs.length > 0) {
+        return;
+      }
+    } catch (cooldownErr) {
+      console.warn(
+        "[tickets] reply email cooldown check skipped:",
+        cooldownErr instanceof Error ? cooldownErr.message : String(cooldownErr)
+      );
+    }
+
     const excerpt = replyMessage.content.replace(/\s+/g, " ").trim().slice(0, 240);
     const subject = `【Jianlian Shop】工单 ${ticket.id} 有新客服回复`;
     const ticketUrl = "https://www.jianlian.shop/tickets";
@@ -295,10 +322,11 @@ async function enqueueTicketReplyEmailNotification(
       `<p style="margin:0 0 8px">工单编号：<strong>${escapeTicketEmailHtml(ticket.id)}</strong></p>`,
       `<p style="margin:0 0 12px">工单主题：${safeTitle}</p>`,
       `<div style="padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:16px">${safeExcerpt}</div>`,
+      `<p style="margin:0 0 14px;font-size:12px;color:#64748b">为避免重复打扰，10 分钟内多次回复仅发送一次邮件提醒，请点击下方按钮查看完整最新对话。</p>`,
       `<p style="margin:0"><a href="${ticketUrl}" style="display:inline-block;padding:10px 16px;background:#f97316;color:#fff;text-decoration:none;border-radius:8px;font-weight:600">登录查看并继续回复</a></p>`,
       `</div>`,
     ].join("");
-    const text = `您的工单 ${ticket.id}（${ticket.title || ticket.id}）收到新客服回复：\n${excerpt}\n\n请登录查看：${ticketUrl}`;
+    const text = `您的工单 ${ticket.id}（${ticket.title || ticket.id}）收到新客服回复：\n${excerpt}\n\n（为避免重复打扰，10 分钟内多次回复仅发送一次邮件提醒）\n请登录查看完整最新对话：${ticketUrl}`;
 
     const idempotencyKey = `ticket_reply:${ticket.id}:${replyMessage.id}`;
     const { data: inserted, error: insertErr } = await service
